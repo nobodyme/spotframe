@@ -1,0 +1,12 @@
+{
+  "name": "spotframe",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "python3 scripts/build.py",
+    "e2e": "python3 scripts/build.py && node tests/e2e/run.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.0"
+  }
+}

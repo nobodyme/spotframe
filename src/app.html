@@ -1,0 +1,1470 @@
+<title>Spotframe</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Geist:wght@400;500;600&display=swap">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<style>
+/* Layout: Quiet Room. The picture floats in the stage with the app's one shadow and the note field docked under it; the deck below holds transport and the seek strip; a translucent notes sidebar runs down the right. One dark look, by choice. */
+:root {
+  color-scheme: dark;
+  --well: #0c0c0d; --base: #18181a; --panel: #1f1f22; --raised: #2a2a2e; --hover: #323237;
+  --bd: rgba(255,255,255,.07); --bd2: rgba(255,255,255,.12);
+  --t1: #f2f2f3; --t2: #a6a6ad; --t3: #6e6e76;
+  --ice: #6ea8ff; --ice-ink: #06142b; --vio: #9b6bff; --vio-soft: rgba(155,107,255,.16); --vio-text: #c9b3ff;
+  --ok: #34c77b; --warn: #ff8a4c;
+  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --side: 360px;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--base); color: var(--t1); font: 13px/1.45 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { opacity: .35; cursor: default; }
+:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; border-radius: 6px; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+svg { display: block; }
+
+.app { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: 44px minmax(0, 1fr) auto 34px; grid-template-areas: "top top" "stage side" "deck side" "hint hint"; }
+.hint { grid-area: hint; display: flex; align-items: center; gap: 18px; padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); background: var(--well); box-shadow: inset 0 1px 0 var(--bd); font-size: 12px; color: var(--t2); white-space: nowrap; overflow: hidden; }
+.hint span { display: flex; align-items: center; gap: 3px; }
+.hint .sep { color: var(--t3); }
+.hint .meta { margin-left: auto; color: var(--t3); font: 11px var(--mono); }
+.hint kbd { display: inline-block; min-width: 13px; text-align: center; font: 500 11px/1 var(--mono); color: var(--t1); background: var(--raised); padding: 3px 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--bd2), inset 0 -1px 0 rgba(0,0,0,.45); }
+.hint kbd:last-of-type { margin-right: 4px; }
+.app.focus { grid-template-columns: minmax(0, 1fr) 0; }
+.app.focus .side { display: none; }
+
+/* Title bar */
+.top { grid-area: top; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); -webkit-app-region: drag; app-region: drag; min-width: 0; }
+html.installed:not(.fullscreen) .top { padding-left: 84px; }
+.top button, .top .pop { -webkit-app-region: no-drag; app-region: no-drag; }
+.top .l { display: flex; align-items: center; gap: 8px; color: var(--t2); font-weight: 600; min-width: 0; }
+.top .l { color: var(--t1); letter-spacing: -.005em; }
+.top .l svg { flex: none; }
+.top .mid { display: flex; align-items: center; gap: 8px; color: var(--t2); font-weight: 500; min-width: 0; }
+.top .mid::before { content: ""; flex: none; width: 1px; height: 14px; margin-right: 4px; background: var(--bd2); }
+.top .mid .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top .mid b { color: var(--t1); font-weight: 500; }
+.chip { font: 500 11px/1 var(--mono); color: var(--t2); background: var(--raised); padding: 4px 7px; border-radius: 6px; white-space: nowrap; }
+.top .r { justify-self: end; display: flex; align-items: center; gap: 6px; position: relative; }
+.btn { height: 28px; padding: 0 11px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--t2); white-space: nowrap; }
+.btn:not(:disabled):hover { background: var(--raised); color: var(--t1); }
+.btn.pri { background: var(--ice); color: var(--ice-ink); font-weight: 600; }
+.btn.pri:not(:disabled):hover { background: #84b6ff; color: var(--ice-ink); }
+.btn.skill { max-width: 220px; }
+.btn.skill span { overflow: hidden; text-overflow: ellipsis; }
+.btn.skill.set { color: var(--t1); background: var(--raised); }
+
+/* Popover (skill) */
+.pop { position: absolute; right: 0; top: 36px; width: 320px; z-index: 30; background: rgba(31,31,34,.96); backdrop-filter: blur(20px); border-radius: 10px; box-shadow: 0 0 0 1px var(--bd2), 0 18px 50px rgba(0,0,0,.55); padding: 12px; display: grid; gap: 10px; }
+.pop h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.pop p { margin: 0; font-size: 12px; color: var(--t2); }
+.pop input { width: 100%; box-sizing: border-box; height: 32px; padding: 0 10px; border-radius: 7px; border: 0; background: var(--well); box-shadow: inset 0 0 0 1px var(--bd2); outline: none; }
+.pop input:focus { box-shadow: inset 0 0 0 1px var(--ice); }
+.pop .file { font: 12px/1.4 var(--mono); color: var(--t1); background: var(--well); border-radius: 7px; padding: 7px 9px; overflow-wrap: anywhere; }
+.pop .row { display: flex; gap: 6px; flex-wrap: wrap; }
+.pop .sugg { display: flex; gap: 6px; flex-wrap: wrap; }
+.pop .sugg button { font: 500 11px/1 var(--mono); padding: 5px 7px; border-radius: 6px; background: var(--raised); color: var(--t2); }
+.pop .sugg button:hover { color: var(--t1); background: var(--hover); }
+.sendbar { position: relative; padding: 10px 12px 12px; display: grid; gap: 8px; box-shadow: inset 0 1px 0 var(--bd); }
+.sendrow { display: flex; justify-content: flex-start; align-items: center; gap: 6px; min-width: 0; }
+.sendrow .btn { min-width: 0; }
+.sendrow .btn span { overflow: hidden; text-overflow: ellipsis; }
+.btn.send { width: 100%; height: 38px; justify-content: center; font-size: 13px; border-radius: 8px; }
+.pop.up { top: auto; bottom: calc(100% + 6px); left: 12px; right: 12px; width: auto; }
+.btn.route { gap: 7px; }
+.btn.route .rdot { width: 7px; height: 7px; border-radius: 50%; background: var(--t3); }
+.btn.route.on .rdot { background: var(--ok); box-shadow: 0 0 0 3px rgba(52,199,123,.18); }
+.pop .lbl { font-size: 11px; font-weight: 600; color: var(--t3); margin-bottom: -4px; }
+.pop .btn.pick { background: var(--raised); color: var(--t1); }
+.pop .btn.pick:hover { background: var(--hover); }
+.pop .guide { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; box-shadow: 0 -1px 0 var(--bd); font-size: 12px; color: var(--t3); }
+.pop .guide .btn { height: 24px; padding: 0 8px; font-size: 12px; }
+
+/* Stage */
+.stage { grid-area: stage; position: relative; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 12px 24px 14px; overflow: hidden; }
+.stage:focus { outline: none; }
+.frame { position: relative; border-radius: 6px; overflow: hidden; background: #000; box-shadow: 0 8px 30px rgba(0,0,0,.5); flex: none; }
+.frame video, .frame .ab { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.frame .ab { pointer-events: none; }
+.ov { position: absolute; inset: 0; }
+.frame.drawing .ov { cursor: crosshair; background: rgba(0,0,0,.2); }
+.box { position: absolute; border: 2px solid var(--vio); outline: 1px solid #000; border-radius: 3px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,.28); }
+.box.whole { inset: 0 !important; box-shadow: inset 0 0 0 2px var(--vio); border: 0; outline: 0; }
+.box.prev { border-style: dashed; }
+.ab-tag { position: absolute; left: 10px; top: 10px; background: var(--t1); color: var(--base); font: 600 10px/1 var(--mono); padding: 5px 7px; border-radius: 5px; letter-spacing: .04em; }
+
+.composer { flex: none; display: flex; align-items: flex-start; gap: 10px; min-height: 46px; box-sizing: border-box; padding: 8px 8px 8px 10px; border-radius: 11px; background: #29292e; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), inset 0 0 0 1px rgba(255,255,255,.16), 0 8px 24px rgba(0,0,0,.4); transition: box-shadow .15s, background .15s; cursor: text; }
+.composer:hover { background: #2e2e33; }
+.composer.active { background: #2b2933; box-shadow: inset 0 0 0 1.5px var(--vio), 0 0 0 4px var(--vio-soft), 0 8px 24px rgba(0,0,0,.4); }
+.composer .target { flex: none; height: 30px; padding: 0 9px; border-radius: 7px; background: var(--vio-soft); color: var(--vio-text); font: 500 12px/30px var(--mono); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.composer .target::before { content: ""; width: 10px; height: 8px; border: 1.5px solid currentColor; border-radius: 2px; opacity: .8; }
+.composer textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: none; background: transparent; padding: 6px 2px; line-height: 18px; height: 30px; max-height: 96px; font-size: 14px; color: var(--t1); }
+.composer textarea::placeholder { color: #9b9ba3; }
+.composer .ic { flex: none; width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; color: var(--t2); }
+.composer .ic:hover { background: var(--raised); color: var(--t1); }
+.composer .ic.on { background: var(--warn); color: #1a0b03; }
+.composer .ret { flex: none; height: 30px; padding: 0 10px; border-radius: 7px; font: 600 12px/30px var(--sans); color: var(--t2); background: rgba(255,255,255,.07); }
+.composer .ret:hover { color: var(--t1); background: rgba(255,255,255,.11); }
+.composer.active .ret { color: var(--ice-ink); background: var(--ice); }
+
+.empty { margin: auto; max-width: 420px; text-align: center; display: grid; gap: 12px; justify-items: center; color: var(--t2); padding: 36px 32px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd); }
+.empty .glyph { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--vio-soft); color: var(--vio-text); }
+.empty h1 { margin: 0; font-size: 17px; font-weight: 600; color: var(--t1); text-wrap: balance; }
+.empty p { margin: 0; }
+.empty .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.stage.dragover .empty, .stage.dragover .frame { box-shadow: 0 0 0 2px var(--ice), 0 8px 30px rgba(0,0,0,.5); }
+
+.toast { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 20; background: rgba(42,42,46,.96); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--bd2), 0 10px 30px rgba(0,0,0,.4); border-radius: 8px; padding: 7px 12px; font-size: 12px; max-width: calc(100% - 48px); }
+.banner:not([hidden]) ~ .toast { top: 62px; }
+.banner { position: absolute; left: 24px; right: 24px; top: 10px; z-index: 19; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(42,42,46,.96); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--bd2); border-radius: 9px; padding: 8px 8px 8px 12px; font-size: 12px; color: var(--t2); }
+
+/* Deck */
+.deck { grid-area: deck; padding: 0 24px 16px; display: grid; gap: 8px; }
+.ctl { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 36px; }
+.ctl .l, .ctl .r { display: flex; gap: 2px; align-items: center; }
+.ctl .r { justify-self: end; }
+.ctl .c { display: flex; gap: 10px; align-items: center; }
+.ib { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; color: var(--t2); }
+.ib:not(:disabled):hover { background: var(--raised); color: var(--t1); }
+.ib[aria-pressed="true"] { background: var(--raised); color: var(--t1); }
+.ib.play { width: 34px; height: 34px; border-radius: 50%; background: var(--t1); color: var(--base); }
+.ib.play:not(:disabled):hover { background: #fff; color: var(--base); }
+.tcbox { font: 500 17px/1 var(--mono); letter-spacing: -.01em; font-variant-numeric: tabular-nums; min-width: 172px; }
+.tcbox span { color: var(--t3); }
+.rate { font: 500 12px/30px var(--mono); padding: 0 8px; height: 30px; border-radius: 7px; color: var(--t2); }
+.rate:hover { background: var(--raised); color: var(--t1); }
+.seg-sm { display: flex; background: var(--well); border-radius: 7px; padding: 2px; gap: 2px; }
+.seg-sm button { width: 28px; height: 24px; border-radius: 5px; display: grid; place-items: center; color: var(--t3); }
+.seg-sm button[aria-pressed="true"] { background: var(--raised); color: var(--t1); box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+
+.seek { position: relative; height: 64px; cursor: pointer; touch-action: none; user-select: none; }
+.seek.bar { height: 22px; }
+.seek .strip { position: absolute; inset: 0; border-radius: 8px; overflow: hidden; background: var(--well); box-shadow: inset 0 0 0 1px var(--bd); }
+.seek .strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .4s; }
+.seek .strip canvas.ready { opacity: .95; }
+.seek .strip .past { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(24,24,26,.35); }
+.seek .line { display: none; position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.seek .line .fill { height: 100%; width: 0; background: var(--t2); }
+.seek.bar .strip { display: none; }
+.seek.bar .line { display: block; }
+.seek .head { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--t1); border-radius: 1px; box-shadow: 0 0 0 1px rgba(0,0,0,.5); pointer-events: none; }
+.seek.bar .head { top: 3px; bottom: auto; height: 16px; width: 12px; margin-left: -6px; border-radius: 50%; height: 12px; top: 5px; box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.mark { position: absolute; top: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--vio); box-shadow: 0 0 0 2px var(--base); padding: 0; z-index: 2; transition: transform .2s cubic-bezier(.3,1.4,.5,1); }
+.seek.bar .mark { top: 6px; }
+.mark.sel { transform: scale(1.6); }
+.mark:hover { transform: scale(1.4); }
+.mark.prev { top: auto; bottom: -5px; background: var(--t3); }
+.seek.bar .mark.prev { bottom: auto; top: 6px; background: transparent; box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2px var(--base); }
+.mark.prev.fixed { background: var(--ok); }
+.mark.prev.bad { background: var(--warn); }
+.seek.bar .mark.prev.fixed { box-shadow: inset 0 0 0 2px var(--ok), 0 0 0 2px var(--base); }
+.seek.bar .mark.prev.bad { box-shadow: inset 0 0 0 2px var(--warn), 0 0 0 2px var(--base); }
+.hover { position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); pointer-events: none; z-index: 5; display: grid; gap: 4px; justify-items: center; }
+.hover .pic { width: 160px; height: 90px; border-radius: 6px; background-color: var(--well); background-repeat: no-repeat; box-shadow: 0 0 0 1px var(--bd2), 0 10px 30px rgba(0,0,0,.55); }
+.hover .t { font: 500 11px/1 var(--mono); background: rgba(42,42,46,.96); padding: 4px 6px; border-radius: 5px; }
+
+/* Sidebar */
+.side { grid-area: side; background: rgba(31,31,34,.85); backdrop-filter: blur(20px); box-shadow: inset 1px 0 0 var(--bd); display: grid; grid-template-rows: 48px minmax(0, 1fr) auto auto; min-height: 0; }
+.sh { display: flex; align-items: center; justify-content: space-between; padding: 0 14px; }
+.sh .h { font-weight: 600; display: flex; gap: 6px; }
+.sh .h span { color: var(--t3); font-weight: 500; }
+.sh .h { align-items: center; }
+.sh .clr { margin-left: 6px; height: 22px; padding: 0 7px; border-radius: 5px; font-size: 11px; font-weight: 500; color: var(--t3); }
+.sh .clr:hover { background: var(--raised); color: var(--t1); }
+.btn.danger { background: #e5484d; color: #fff; font-weight: 600; }
+.btn.danger:not(:disabled):hover { background: #f0585d; color: #fff; }
+.seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: var(--well); border-radius: 7px; padding: 2px; height: 26px; width: 132px; box-sizing: border-box; }
+.seg .thumb { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); background: var(--raised); border-radius: 5px; box-shadow: 0 1px 2px rgba(0,0,0,.4); transition: transform .3s cubic-bezier(.3,1.4,.5,1); }
+.side[data-view="text"] .seg .thumb { transform: translateX(100%); }
+.seg button { position: relative; font-size: 12px; font-weight: 500; color: var(--t3); }
+.seg button[aria-pressed="true"] { color: var(--t1); }
+.scroll { overflow-y: auto; padding: 2px 8px 12px; display: grid; align-content: start; gap: 14px; }
+.cap { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 6px 2px; font-size: 12px; font-weight: 600; color: var(--t2); }
+.cap span { font-weight: 500; color: var(--t3); }
+.cap-hint { margin: 0; padding: 0 6px 6px; font-size: 12px; line-height: 1.4; color: var(--t3); }
+.empty-notes { margin: 0; padding: 6px; color: var(--t3); font-size: 12px; }
+.notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.note { position: relative; display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 12px; padding: 7px 6px; border-radius: 8px; cursor: pointer; }
+.side[data-view="text"] .note { grid-template-columns: minmax(0, 1fr); }
+.side[data-view="text"] .note .th { display: none; }
+.note:hover { background: rgba(255,255,255,.035); }
+.note.sel { background: var(--raised); }
+.note .th { width: 160px; height: 90px; border-radius: 6px; overflow: hidden; background: var(--well); }
+.note.sel .th { box-shadow: 0 0 0 2px var(--ice); }
+.note .th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.note .nt { min-width: 0; display: grid; align-content: start; gap: 3px; }
+.note .meta { display: flex; align-items: center; gap: 6px; font: 500 11px/18px var(--mono); color: var(--t3); }
+.note .meta .n { color: var(--vio-text); }
+.note .meta .grow { flex: 1; }
+.note .acts { display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+.note:hover .acts, .note.sel .acts, .note .acts:focus-within { opacity: 1; }
+.note .acts button { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; color: var(--t3); }
+.note .acts button:hover { background: var(--hover); color: var(--t1); }
+.note p { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.side[data-view="text"] .note p { -webkit-line-clamp: 3; }
+.note textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; background: var(--well); border: 0; box-shadow: inset 0 0 0 1px var(--ice); border-radius: 6px; padding: 6px 8px; outline: none; font-size: 13px; line-height: 1.4; }
+.note .editrow { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
+.checks { display: flex; gap: 4px; margin-top: 4px; }
+.checks button { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 500; color: var(--t2); background: var(--raised); }
+.checks button:hover { color: var(--t1); }
+.checks button[aria-pressed="true"].fix { background: var(--ok); color: #04170c; }
+.checks button[aria-pressed="true"].wrong { background: var(--warn); color: #1a0b03; }
+.foot { padding: 10px 14px 12px; display: grid; gap: 6px; box-shadow: inset 0 1px 0 var(--bd); font-size: 12px; color: var(--t3); }
+.foot .claude { display: flex; gap: 8px; align-items: flex-start; color: var(--t2); }
+.foot .dot { flex: none; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--t3); }
+.foot[data-state="waiting"] .dot { background: var(--ice); box-shadow: 0 0 0 3px rgba(110,168,255,.2); }
+.foot[data-state="unclaimed"] .dot { background: var(--warn); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.step { display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 8px; font-size: 12px; line-height: 1.4; color: var(--t3); }
+.step i { width: 9px; height: 9px; margin-top: 4px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--t3); }
+.step.done { color: var(--t2); }
+.step.done i { background: var(--ok); box-shadow: none; }
+.step.cur { color: var(--t1); font-weight: 500; }
+.step.cur i { background: var(--ice); box-shadow: 0 0 0 3px rgba(110,168,255,.22); animation: stepPulse 1.4s ease-in-out infinite; }
+.step.err { color: var(--t1); font-weight: 500; }
+.step.err i { background: #e5484d; box-shadow: 0 0 0 3px rgba(229,72,77,.22); }
+.step .d { grid-column: 2; font-size: 11px; font-weight: 400; color: var(--t2); overflow-wrap: anywhere; }
+.step .d.warn { color: var(--warn); }
+@keyframes stepPulse { 50% { box-shadow: 0 0 0 5px rgba(110,168,255,.08); } }
+
+/* Setup sheet */
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 40; padding: 16px; }
+.sheet { width: min(720px, 100%); max-height: 86vh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--bd2), 0 30px 80px rgba(0,0,0,.6); padding: 16px; }
+.sheet.small { width: min(460px, 100%); grid-template-rows: auto auto; gap: 16px; }
+.sheet.small p { font-size: 13px; line-height: 1.5; }
+.sheet h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.sheet p { margin: 4px 0 0; color: var(--t2); font-size: 12px; }
+.sheet code { font: 12px var(--mono); color: var(--t1); }
+.sheet pre { margin: 0; overflow: auto; background: var(--well); border-radius: 8px; padding: 12px; font: 11px/1.55 var(--mono); color: var(--t2); white-space: pre-wrap; }
+.sheet .sf { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.sheet .sf span { flex: 1; font-size: 12px; color: var(--t2); }
+
+@media (max-width: 760px) {
+  body { overflow: auto; }
+  .app { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; grid-template-areas: "top" "stage" "deck" "side"; }
+  .hint { display: none; }
+  .top { grid-template-columns: 1fr auto; }
+  .top .mid { display: none; }
+  .stage { min-height: 70vw; }
+  .note { grid-template-columns: 120px minmax(0, 1fr); }
+  .note .th { width: 120px; height: 68px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .step.cur i { animation: none; } }
+</style>
+
+<div class="app" id="app">
+  <header class="top">
+    <div class="l"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M1.6 5.6V3.2a1.6 1.6 0 0 1 1.6-1.6h2.4M12.4 1.6h2.4a1.6 1.6 0 0 1 1.6 1.6v2.4M16.4 12.4v2.4a1.6 1.6 0 0 1-1.6 1.6h-2.4M5.6 16.4H3.2a1.6 1.6 0 0 1-1.6-1.6v-2.4" stroke="#9b6bff" stroke-width="1.7" stroke-linecap="round"/><path d="M7 5.9v6.2a.5.5 0 0 0 .76.43l5.06-3.1a.5.5 0 0 0 0-.86L7.76 5.47A.5.5 0 0 0 7 5.9z" fill="#f2f2f3"/></svg>Spotframe</div>
+    <div class="mid" id="fileBox" hidden><span class="name" id="fileLabel"></span><span class="chip" id="roundChip" hidden></span></div>
+    <div class="r">
+      <button class="btn" id="openBtn">Open video…</button>
+      <button class="btn skill" id="skillBtn" aria-haspopup="dialog" aria-expanded="false" title="Skill Claude uses for these notes">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 9.6 6l4.9.2-3.8 3 1.3 4.8L8 11.3 4 14l1.3-4.8-3.8-3L6.4 6z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        <span id="skillLabel">Attach skill</span>
+      </button>
+      <div class="pop" id="skillPop" hidden role="dialog" aria-label="Skill for these notes">
+        <div><h3>Skill for these notes</h3><p>Optional. Claude loads it before it applies your notes.</p></div>
+        <div class="lbl">A skill file</div>
+        <div class="row"><button class="btn pick" id="skillPick">Choose skill file…</button></div>
+        <div class="file" id="skillFile" hidden></div>
+        <div class="lbl">Or a skill Claude already has, by name</div>
+        <input id="skillName" type="text" placeholder="e.g. sea-demo-video" autocomplete="off" spellcheck="false">
+        <div class="sugg" id="skillSugg"></div>
+        <div class="row"><button class="btn" id="skillNone">No skill</button></div>
+        <input type="file" id="skillFilePick" accept=".md,.markdown,.txt,text/*" hidden>
+        <div class="guide" id="guideRow" hidden><span id="guideText"></span><button class="btn" id="setupBtn">Install</button></div>
+      </div>
+    </div>
+    <input type="file" id="filePick" accept="video/*" hidden>
+  </header>
+
+  <main class="stage" id="stage" tabindex="-1">
+    <div class="frame" id="frame" hidden>
+      <video id="v" playsinline preload="auto"></video>
+      <img id="abImg" class="ab" alt="" hidden>
+      <div class="ov" id="ov"></div>
+    </div>
+    <div class="composer" id="composer" hidden>
+      <span class="target" id="cTarget">00:00:00:00</span>
+      <textarea id="cText" rows="1" placeholder="Write a note at this frame…  press N first to box an area"></textarea>
+      <button class="ic" id="micBtn" hidden aria-label="Dictate" title="Dictate">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M3.2 7.5a4.8 4.8 0 0 0 9.6 0M8 12.4v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
+      <button class="ret" id="cSave" title="Save note (Return)">Add ↩</button>
+    </div>
+    <div class="empty" id="empty">
+      <div class="glyph"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M6.8 6.2v3.6L10 8z" fill="currentColor"/></svg></div>
+      <h1>Drop a video to review it</h1>
+      <p>Pause anywhere, box the part of the frame you mean, and write what should change. Claude gets every note with the exact frame.</p>
+      <div class="row"><button class="btn pri" id="emptyOpen">Open video…</button><button class="btn" id="sampleBtn">Try a sample clip</button></div>
+    </div>
+    <div class="banner" id="banner" hidden><span id="bannerText"></span><button class="btn" id="bannerBtn" hidden></button></div>
+    <div class="toast" id="toast" hidden role="status"></div>
+  </main>
+
+  <footer class="deck">
+    <div class="ctl">
+      <div class="l">
+        <button class="ib" id="compareBtn" aria-pressed="false" title="Compare with the last render (C)" disabled>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 3v10" stroke="currentColor" stroke-width="1.3"/><path d="M2.4 3.6H8v8.8H2.4z" fill="currentColor" opacity=".3"/></svg>
+        </button>
+        <button class="ib" id="focusBtn" aria-pressed="false" title="Hide notes (⌘B)">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 2.5v11" stroke="currentColor" stroke-width="1.3"/></svg>
+        </button>
+      </div>
+      <div class="c">
+        <button class="ib" id="backFrame" title="Back one frame (,)" aria-label="Back one frame" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="ib play" id="playBtn" aria-label="Play" disabled><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" id="playIco"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg></button>
+        <button class="ib" id="fwdFrame" title="Forward one frame (.)" aria-label="Forward one frame" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="tcbox"><span id="tcNow" style="color:var(--t1)">00:00:00:00</span> <span>/ <span id="tcDur">00:00:00:00</span></span></div>
+      </div>
+      <div class="r">
+        <button class="rate" id="rateBtn" title="Playback speed" disabled>1×</button>
+        <div class="seg-sm" role="group" aria-label="Seek bar style">
+          <button data-seek="bar" aria-pressed="true" title="Simple seek bar" aria-label="Simple seek bar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8h13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="6" cy="8" r="2.2" fill="currentColor"/></svg></button>
+          <button data-seek="film" aria-pressed="false" title="Filmstrip seek bar" aria-label="Filmstrip seek bar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.5" y="4" width="13" height="8" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.8 4v8M10.2 4v8" stroke="currentColor" stroke-width="1.3"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div class="seek bar" id="seek" role="slider" tabindex="0" aria-label="Playhead" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+      <div class="strip"><canvas id="stripCanvas"></canvas><div class="past" id="past"></div></div>
+      <div class="line"><div class="fill" id="fill"></div></div>
+      <div id="marks"></div>
+      <div class="head" id="head"></div>
+      <div class="hover" id="hoverTip" hidden><div class="pic" id="hoverPic"></div><span class="t" id="hoverTc"></span></div>
+    </div>
+  </footer>
+
+  <aside class="side" id="side" data-view="frames">
+    <div class="sh">
+      <span class="h">Notes <span id="noteCount">0</span><button class="clr" id="clearBtn" hidden>Clear all</button></span>
+      <div class="seg" role="group" aria-label="Notes view">
+        <span class="thumb"></span>
+        <button data-view="frames" aria-pressed="true">Frames</button>
+        <button data-view="text" aria-pressed="false">Text</button>
+      </div>
+    </div>
+    <div class="scroll" id="scroll">
+      <div>
+        <p class="empty-notes" id="noNotes">Press N, drag a box over the part of the frame you mean, and write what should change. Or just type in the field under the video.</p>
+        <ol class="notes" id="noteList"></ol>
+      </div>
+      <div id="prevSec" hidden>
+        <div class="cap">Last render <span id="prevCount"></span></div>
+        <p class="cap-hint">Check each earlier note on this version. Still wrong goes back to Claude when you send; Fixed is done.</p>
+        <ol class="notes" id="prevList"></ol>
+      </div>
+    </div>
+    <div class="sendbar">
+      <div class="sendrow">
+        <button class="btn route" id="routeBtn" aria-haspopup="dialog" aria-expanded="false"><span class="rdot" aria-hidden="true"></span><span id="routeLabel">Claude</span></button>
+      </div>
+      <button class="btn pri send" id="sendBtn" disabled>Send to Claude</button>
+      <div class="pop up" id="routePop" hidden role="dialog" aria-label="Where Send goes">
+        <div><h3 id="routeTitle">Where Send goes</h3><p id="routeText"></p></div>
+      </div>
+    </div>
+    <div class="foot" id="foot" data-state="idle" hidden>
+      <ol class="steps" id="steps" hidden aria-label="Claude's progress"></ol>
+      <div class="claude" id="claudeLine" hidden><span class="dot"></span><span id="claudeText"></span></div>
+    </div>
+  </aside>
+
+  <footer class="hint" aria-label="Keyboard shortcuts">
+    <span><kbd>Space</kbd>Play / pause</span>
+    <span><kbd>N</kbd>Add a note</span>
+    <span><kbd>,</kbd><kbd>.</kbd>Step one frame</span>
+    <span><kbd>←</kbd><kbd>→</kbd>Jump 1s</span>
+    <span><kbd>⇧</kbd><kbd>←</kbd><kbd>→</kbd>Jump 5s</span>
+    <span><kbd>C</kbd>Compare last render</span>
+    <span><kbd>⌘</kbd><kbd>B</kbd>Hide notes</span>
+    <span class="meta" id="hintMeta"></span>
+  </footer>
+</div>
+
+<div class="scrim" id="confirm" hidden>
+  <div class="sheet small" role="alertdialog" aria-labelledby="cfTitle" aria-describedby="cfBody">
+    <div><h2 id="cfTitle"></h2><p id="cfBody"></p></div>
+    <div class="sf"><button class="btn" id="cfCancel">Cancel</button><button class="btn" id="cfSend">Send notes first</button><button class="btn pri" id="cfOk">Open anyway</button></div>
+  </div>
+</div>
+
+<div class="scrim" id="setup" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="setupTitle">
+    <div>
+      <h2 id="setupTitle">Set up Claude for Spotframe</h2>
+      <p>This writes a short guide to <code>~/.claude/skills/spotframe/SKILL.md</code>. Claude Code on this Mac then knows how to open a video here, wait for Send to Claude, and read your notes. It replaces any earlier copy of that one file.</p>
+    </div>
+    <pre id="skillPreview"></pre>
+    <div class="sf"><span id="setupState"></span><button class="btn" id="setupClose">Close</button><button class="btn pri" id="setupWrite">Install guide</button></div>
+  </div>
+</div>
+
+<script type="text/plain" id="skillText">@@SKILL@@</script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const FPS = 30;
+  const ROOT = "~/.spotframe";
+  const INBOX = ROOT + "/open.json";
+  const STATUS = ROOT + "/status.json";
+  const DONE = ROOT + "/done.json";
+  const SKILL_PATH = "~/.claude/skills/spotframe/SKILL.md";
+  const WINDOW = { titleBarStyle: "hiddenInset", dragHeight: 44, width: 1360, height: 860, minWidth: 960, minHeight: 600 };
+  const RATES = [1, 0.5, 0.25];
+  const STRIP_N = 48;
+  const SKILL = $("skillText").textContent.trim() + "\n";
+
+  const S = {
+    desk: null, fs: null, room: null, dict: null, comments: null, canSend: "off", claudeHere: "off",
+    video: null, id: null, notes: [], previous: null, prev: null, skill: null,
+    mode: "idle", draft: null, sel: null, compare: false, urls: {},
+    claude: "idle", busy: false, strip: null, stripToken: 0,
+  };
+  const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
+
+  /* ---------- helpers ---------- */
+  const pad = (n) => String(n).padStart(2, "0");
+  function tc(t) {
+    const f = Math.floor((t || 0) * FPS + 1e-6), s = Math.floor(f / FPS);
+    return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f % FPS)}`;
+  }
+  const short = (t) => tc(t).replace(/^00:/, "");
+  const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+  const slug = (s) => s.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "video";
+  const reviewId = (name, size) => `${slug(name)}-${size.toString(36)}`;
+  const dirOf = (id) => `${ROOT}/reviews/${id}`;
+  const basename = (p) => p.split("/").pop();
+  const errText = (e) => (e && e.message) || String(e);
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const lsSet = (k, val) => { try { localStorage.setItem(k, val); } catch {} };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  let toastTimer;
+  function toast(msg, ms = 3200) {
+    const t = $("toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+  }
+  function banner(text, label, onClick) {
+    $("banner").hidden = !text; $("bannerText").textContent = text || "";
+    const b = $("bannerBtn"); b.hidden = !label; b.textContent = label || ""; b.onclick = onClick || null;
+  }
+  function copy(text) {
+    try { return navigator.clipboard.writeText(text).then(() => true, () => false); }
+    catch { return Promise.resolve(false); }
+  }
+
+  /* ---------- layout ---------- */
+  function fit() {
+    if (frame.hidden) return;
+    const r = stage.getBoundingClientRect();
+    const comp = $("composer");
+    const compH = comp.hidden ? 0 : comp.offsetHeight + 14;
+    const ar = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
+    const availW = Math.max(0, r.width - 48), availH = Math.max(0, r.height - 26 - compH);
+    let w = availW, h = w / ar;
+    if (h > availH) { h = availH; w = h * ar; }
+    frame.style.width = Math.round(w) + "px"; frame.style.height = Math.round(h) + "px";
+    comp.style.width = Math.round(Math.max(Math.min(w, 720), Math.min(420, availW))) + "px";
+  }
+  new ResizeObserver(fit).observe(stage);
+
+  function drawBox(rect, cls = "") {
+    ov.querySelectorAll(".box").forEach((b) => b.remove());
+    if (rect === undefined) return;
+    const b = el("div", "box " + cls + (rect ? "" : " whole"));
+    if (rect) Object.assign(b.style, { left: rect.x * 100 + "%", top: rect.y * 100 + "%", width: rect.w * 100 + "%", height: rect.h * 100 + "%" });
+    ov.appendChild(b);
+  }
+
+  /* ---------- open a video ---------- */
+  async function openBlob(blob, meta) {
+    if (S.mode !== "idle") cancelNote();
+    if (v.src) URL.revokeObjectURL(v.src);
+    S.video = { name: meta.name, size: meta.size, path: meta.path || null, duration: 0, width: 0, height: 0, fps: FPS };
+    S.id = reviewId(meta.name, meta.size);
+    S.sel = null; S.prev = null; S.previous = null; S.notes = []; S.skill = null; S.progress = null; S.trackSince = 0;
+    setCompare(false);
+    toast("Opening " + meta.name + "…", 60000);
+    v.src = URL.createObjectURL(blob);
+    await new Promise((res, rej) => {
+      v.onloadedmetadata = () => res();
+      v.onerror = () => rej(new Error("This file can't be played here. Try an H.264 MP4."));
+    });
+    Object.assign(S.video, { duration: v.duration, width: v.videoWidth, height: v.videoHeight });
+    $("empty").hidden = true; frame.hidden = false; $("composer").hidden = false;
+    const name = meta.name.replace(/\.[^.]+$/, ""), ext = meta.name.slice(name.length);
+    $("fileBox").hidden = false;
+    const label = $("fileLabel"); label.textContent = "";
+    label.append(el("span", null, name.length > 18 ? name.slice(0, -10) : ""), el("b", null, (name.length > 18 ? name.slice(-10) : name) + ext));
+    label.title = meta.path || meta.name;
+    ["playBtn", "backFrame", "fwdFrame", "rateBtn"].forEach((id) => { $(id).disabled = false; });
+    $("tcDur").textContent = tc(v.duration);
+    $("hintMeta").textContent = `${v.videoWidth}×${v.videoHeight} · ${FPS} fps`;
+    seekEl.setAttribute("aria-valuemax", String(Math.round(v.duration)));
+    $("toast").hidden = true;
+    if (!(S.desk && S.desk.fs)) banner(null);
+    fit(); drawBox(undefined); showTime(); updateTarget();
+    stage.focus({ preventScroll: true });
+    S.resumeRound = false;
+    await loadReview(meta.previous || null);
+    setClaude(S.resumeRound ? "sent" : "idle");
+    render();
+    buildStrip();
+  }
+
+  async function loadReview(previousId) {
+    let data = null;
+    if (S.fs) {
+      try { data = JSON.parse(await S.fs.readFile(dirOf(S.id) + "/review.json", "utf8")); }
+      catch (e) { if (!errText(e).startsWith("ENOENT")) console.warn(e); }
+    } else {
+      try { data = JSON.parse(lsGet("fn:" + S.id) || "null"); } catch {}
+    }
+    S.notes = (data && data.notes) || [];
+    S.previous = (data && data.previous) || null;
+    S.changedAt = (data && data.changedAt) || 0; S.sentAt = (data && data.sentAt) || 0;
+    S.skill = data && "skill" in data ? data.skill : defaultSkill();
+    if (previousId && previousId !== S.id && (!S.previous || S.previous.review !== previousId)) {
+      S.previous = { review: previousId, checks: {} };
+      await save();
+    }
+    if (S.previous && S.fs) {
+      try {
+        const p = JSON.parse(await S.fs.readFile(dirOf(S.previous.review) + "/review.json", "utf8"));
+        S.prev = { id: S.previous.review, notes: p.notes || [] };
+        if (!(data && "skill" in data) && p.skill) S.skill = p.skill;
+      } catch (e) { S.prev = null; toast("The last render's notes could not be read: " + errText(e)); }
+    }
+    renderSkill();
+    // A round still in progress (for example after the app reloads) keeps showing its steps.
+    if (S.fs && S.sentAt) {
+      const pr = await S.fs.readFile(dirOf(S.id) + "/progress.json", "utf8").then(JSON.parse).catch(() => null);
+      if (pr && pr.step !== "ready" && Date.parse(pr.at || 0) >= S.sentAt - 5000) { S.trackSince = S.sentAt; S.progress = pr; S.resumeRound = true; }
+    }
+  }
+
+  async function save(opts) {
+    if (!S.id) return;
+    if (!(opts && opts.sent)) S.changedAt = Date.now();
+    const data = { version: 1, video: S.video, skill: S.skill, notes: S.notes, previous: S.previous, changedAt: S.changedAt, sentAt: S.sentAt, updatedAt: new Date().toISOString() };
+    if (S.fs) {
+      try {
+        await S.fs.mkdir(dirOf(S.id) + "/frames", { recursive: true });
+        await S.fs.writeFile(dirOf(S.id) + "/review.json", JSON.stringify(data, null, 2), "utf8");
+      } catch (e) { toast("Couldn't save notes: " + errText(e), 6000); }
+    } else {
+      lsSet("fn:" + S.id, JSON.stringify(data));
+    }
+  }
+
+  let preConfirmed = false;
+  async function openPicked(file, viaPicker) {
+    if (!file) return;
+    if (!file.type.startsWith("video/") && !/\.(mp4|m4v|mov|webm)$/i.test(file.name)) { toast("That isn't a video file."); return; }
+    const skip = viaPicker && preConfirmed; preConfirmed = false;
+    (skip ? (go) => go() : (go) => askOpen(file.name, go))(async () => {
+      try { await openBlob(file, { name: file.name, size: file.size, path: null }); }
+      catch (e) { toast(errText(e), 6000); }
+    });
+  }
+
+  /* ---------- deleting notes ---------- */
+  // Asks first in the app's own dialog, then removes the notes and their frame pictures.
+  function confirmDelete(title, body, okLabel, notes) {
+    $("cfTitle").textContent = title; $("cfBody").textContent = body;
+    $("cfSend").hidden = true;
+    $("cfOk").textContent = okLabel; $("cfOk").className = "btn danger";
+    const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
+    $("cfCancel").onclick = done;
+    $("cfOk").onclick = async () => {
+      done();
+      const ids = new Set(notes.map((x) => x.id));
+      S.notes = S.notes.filter((x) => !ids.has(x.id));
+      if (S.sel && ids.has(S.sel)) { S.sel = null; drawBox(undefined); }
+      if (S.fs) for (const x of notes) S.fs.rm(dirOf(S.id) + "/" + x.frame, { force: true }).catch(() => {});
+      await save(); render();
+      toast(notes.length === 1 ? "Note deleted." : `Cleared ${notes.length} notes.`);
+    };
+    $("confirm").hidden = false; $("cfCancel").focus();
+  }
+  $("clearBtn").onclick = () => {
+    const n = S.notes.length; if (!n) return;
+    if (S.mode !== "idle") cancelNote();
+    confirmDelete(n === 1 ? "Clear 1 note?" : `Clear all ${n} notes?`,
+      `This deletes every note on ${S.video.name} and its frame picture. It can't be undone.`, "Clear all notes", S.notes.slice());
+  };
+
+  /* ---------- switching videos with work in progress ---------- */
+  function checkCounts() {
+    const prevN = S.prev ? S.prev.notes.length : 0;
+    const checks = (S.previous && S.previous.checks) || {};
+    const ids = S.prev ? S.prev.notes.map((x) => x.id) : [];
+    const fixed = ids.filter((id) => checks[id] === "fixed").length;
+    const wrong = ids.filter((id) => checks[id] === "still-wrong").length;
+    return { prevN, fixed, wrong, unmarked: prevN - fixed - wrong };
+  }
+  function isDirty() {
+    const checks = S.previous ? Object.keys(S.previous.checks || {}).length : 0;
+    return (S.notes.length > 0 || checks > 0) && (S.changedAt || 0) > (S.sentAt || 0);
+  }
+  const hasDraft = () => S.mode !== "idle" && !!$("cText").value.trim();
+  const needsConfirm = () => !!S.video && (S.notes.length > 0 || isDirty() || hasDraft());
+  function askOpen(name, proceed, opts = {}) {
+    if (!needsConfirm()) return proceed();
+    const n = S.notes.length, parts = [];
+    if (isDirty() && n) parts.push(`You have ${n} note${n === 1 ? "" : "s"} on ${S.video.name} that you haven't sent to Claude. They stay saved with that video and come back when you open it again.`);
+    else if (isDirty()) parts.push(`Your Fixed / Still wrong checks on ${S.video.name} haven't been sent to Claude. They stay saved with that video.`);
+    else if (n) parts.push(`${S.video.name} has ${n} note${n === 1 ? "" : "s"}. They leave the screen when you switch, but stay saved with that video and come back when you open it again.`);
+    if (hasDraft()) parts.push("The note you're writing now will be lost.");
+    $("cfTitle").textContent = opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?";
+    $("cfBody").textContent = parts.join(" ");
+    $("cfSend").hidden = !isDirty();
+    $("cfOk").textContent = "Open anyway"; $("cfOk").className = "btn pri";
+    const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
+    $("cfOk").onclick = () => { done(); proceed(); };
+    $("cfSend").onclick = () => { $("sendBtn").click(); done(); proceed(); };
+    $("cfCancel").onclick = () => { done(); if (opts.onCancel) opts.onCancel(); };
+    $("confirm").hidden = false; $("cfOk").focus();
+  }
+
+  /* ---------- filmstrip ---------- */
+  // A bank of STRIP_N evenly spaced frames feeds both the hover preview and the filmstrip.
+  async function buildStrip() {
+    const token = ++S.stripToken;
+    S.strip = null;
+    const cv = $("stripCanvas"); cv.classList.remove("ready"); cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+    const d = v.duration; if (!d || !isFinite(d)) return;
+    const probe = document.createElement("video");
+    probe.muted = true; probe.preload = "auto"; probe.src = v.src;
+    try { await new Promise((res, rej) => { probe.onloadeddata = res; probe.onerror = rej; }); } catch { return; }
+    const W = 160, H = Math.round(W * (probe.videoHeight / probe.videoWidth || 9 / 16));
+    const sprite = document.createElement("canvas"); sprite.width = W * STRIP_N; sprite.height = H;
+    const g = sprite.getContext("2d");
+    S.strip = { sprite, w: W, h: H, n: 0, url: null };
+    for (let i = 0; i < STRIP_N; i++) {
+      if (token !== S.stripToken) return;
+      probe.currentTime = Math.min(d - 0.05, (i + 0.5) * d / STRIP_N);
+      await new Promise((res) => { probe.onseeked = res; setTimeout(res, 1500); });
+      g.drawImage(probe, i * W, 0, W, H);
+      S.strip.n = i + 1;
+      if (i % 8 === 7) drawStrip();
+    }
+    if (token !== S.stripToken) return;
+    S.strip.url = sprite.toDataURL("image/jpeg", 0.72);
+    drawStrip();
+    probe.removeAttribute("src"); probe.load();
+  }
+
+  // Tiles keep the video's own shape at the strip's height; each shows the moment under its centre.
+  function drawStrip() {
+    const s = S.strip, cv = $("stripCanvas");
+    if (!s || !s.n || seekEl.classList.contains("bar")) return;
+    const r = cv.getBoundingClientRect(); if (!r.width || !r.height) return;
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    const g = cv.getContext("2d");
+    const tileW = r.height * (s.w / s.h), n = Math.ceil(r.width / tileW);
+    for (let i = 0; i < n; i++) {
+      const f = clamp(((i + 0.5) * tileW) / r.width, 0, 0.9999);
+      const idx = Math.floor(f * STRIP_N);
+      if (idx >= s.n) continue;
+      const x = Math.round(i * tileW * dpr);
+      g.drawImage(s.sprite, idx * s.w, 0, s.w, s.h, x, 0, Math.ceil(tileW * dpr), cv.height);
+      if (i) { g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(x, 0, Math.max(1, Math.round(dpr)), cv.height); }
+    }
+    cv.classList.add("ready");
+  }
+  new ResizeObserver(() => drawStrip()).observe(seekEl);
+
+  /* ---------- inbox: videos Claude sends ---------- */
+  async function writeStatus(obj) {
+    try { await S.fs.mkdir(ROOT, { recursive: true }); await S.fs.writeFile(STATUS, JSON.stringify({ ...obj, at: new Date().toISOString() }), "utf8"); }
+    catch (e) { console.warn(e); }
+  }
+  const MIME = { mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+  async function openPath(path, previous) {
+    const wasTracking = !!S.trackSince;
+    await writeStatus({ state: "loading", path });
+    try {
+      const st = await S.fs.stat(path);
+      const bytes = await S.fs.readFile(path);
+      const ext = (path.split(".").pop() || "").toLowerCase();
+      await openBlob(new Blob([bytes], { type: MIME[ext] || "video/mp4" }), { name: basename(path), size: st.size, path, previous });
+      await writeStatus({ state: "loaded", path, review: S.id });
+      toast("Claude opened " + basename(path));
+      if (wasTracking) { S.trackSince = Date.now(); S.progress = { step: "ready", detail: "Opened " + basename(path), at: new Date().toISOString() }; setClaude("sent"); }
+    } catch (e) {
+      await writeStatus({ state: "error", path, message: errText(e) });
+      toast("Couldn't open " + basename(path) + ": " + errText(e), 7000);
+    }
+  }
+  let lastInbox = Number(lsGet("fn:lastInbox") || 0);
+  async function tick() {
+    if (!S.fs || S.busy) return;
+    S.busy = true;
+    try {
+      if (S.mode === "idle") {
+        const st = await S.fs.stat(INBOX).catch(() => null);
+        if (st && st.mtimeMs > lastInbox) {
+          lastInbox = st.mtimeMs; lsSet("fn:lastInbox", String(lastInbox));
+          let req = null;
+          try { req = JSON.parse(await S.fs.readFile(INBOX, "utf8")); } catch (e) { await writeStatus({ state: "error", message: "open.json is not valid JSON: " + errText(e) }); }
+          if (req && typeof req.path === "string") {
+            const go = () => openPath(req.path, typeof req.previous === "string" ? req.previous : null);
+            if (needsConfirm()) askOpen(basename(req.path), go, { fromClaude: true, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
+            else await go();
+          }
+        }
+      }
+      if (S.trackSince && S.id) {
+        const pr = await S.fs.readFile(dirOf(S.id) + "/progress.json", "utf8").then(JSON.parse).catch(() => null);
+        if (pr && Date.parse(pr.at || 0) >= S.trackSince - 5000) { S.progress = pr; if (S.claude === "unclaimed") setClaude("waiting"); }
+        else if (S.claude === "waiting" && Date.now() - S.trackSince > 45000) setClaude("unclaimed");
+        renderSteps();
+      }
+    } finally { S.busy = false; }
+  }
+
+  /* ---------- writing notes ---------- */
+  function updateTarget() {
+    const t = S.draft ? S.draft.t : v.currentTime;
+    const kind = S.draft ? (S.draft.rect ? "box · " : "frame · ") : "";
+    $("cTarget").textContent = kind + short(t);
+  }
+  function startDraft(rect) {
+    v.pause(); setCompare(false);
+    S.mode = "compose"; frame.classList.remove("drawing");
+    if (!S.draft) S.draft = { t: v.currentTime, rect: null };
+    if (rect !== undefined) S.draft.rect = rect;
+    drawBox(S.draft.rect);
+    $("composer").classList.add("active"); updateTarget();
+    const ta = $("cText"); if (document.activeElement !== ta) ta.focus();
+  }
+  function startDraw() {
+    if (!S.video || S.mode === "draw") return;
+    v.pause(); setCompare(false);
+    if (!S.draft) S.draft = { t: v.currentTime, rect: null };
+    S.mode = "draw"; frame.classList.add("drawing"); drawBox(undefined);
+    $("cText").blur();
+    toast("Drag a box over the part you mean, or click a spot. Return for the whole frame, Esc to cancel.", 5000);
+  }
+  function cancelNote() {
+    if (dictating && S.dict) S.dict.stop().catch(() => {});
+    S.mode = "idle"; S.draft = null; dragStart = null;
+    frame.classList.remove("drawing"); $("composer").classList.remove("active");
+    $("cText").value = ""; autosize(); drawBox(undefined); updateTarget();
+    $("toast").hidden = true;
+    stage.focus({ preventScroll: true });
+  }
+  function frac(e) {
+    const r = ov.getBoundingClientRect();
+    return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) };
+  }
+  let dragStart = null;
+  ov.addEventListener("pointerdown", (e) => {
+    if (S.mode !== "draw") return;
+    e.preventDefault(); ov.setPointerCapture(e.pointerId);
+    dragStart = frac(e); drawBox({ x: dragStart.x, y: dragStart.y, w: 0, h: 0 });
+  });
+  ov.addEventListener("pointermove", (e) => {
+    if (S.mode !== "draw" || !dragStart) return;
+    const p = frac(e);
+    drawBox({ x: Math.min(p.x, dragStart.x), y: Math.min(p.y, dragStart.y), w: Math.abs(p.x - dragStart.x), h: Math.abs(p.y - dragStart.y) });
+  });
+  ov.addEventListener("pointerup", (e) => {
+    if (S.mode !== "draw" || !dragStart) return;
+    const p = frac(e), a = dragStart; dragStart = null;
+    let rect = { x: Math.min(p.x, a.x), y: Math.min(p.y, a.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) };
+    if (rect.w < 0.012 && rect.h < 0.012) {
+      const ar = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
+      const w = 0.1, h = 0.1 * ar;
+      rect = { x: clamp(a.x - w / 2, 0, 1 - w), y: clamp(a.y - h / 2, 0, 1 - h), w, h };
+    }
+    $("toast").hidden = true;
+    startDraft(rect);
+  });
+  ov.addEventListener("click", () => { if (S.mode === "idle" && S.video) togglePlay(); });
+
+  function autosize() {
+    const ta = $("cText"); ta.style.height = "30px"; ta.style.height = Math.min(96, ta.scrollHeight) + "px";
+    fit();
+  }
+  $("composer").addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) $("cText").focus(); });
+  $("cText").addEventListener("input", autosize);
+  $("cText").addEventListener("focus", () => { if (S.video && S.mode === "idle") startDraft(); });
+  $("cText").addEventListener("blur", () => {
+    setTimeout(() => {
+      if (S.mode === "compose" && !$("cText").value.trim() && !S.draft?.rect && document.activeElement !== $("cText") && !dictating) cancelNote();
+    }, 120);
+  });
+  $("cText").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveNote(); }
+    if (e.key === "Escape") { e.preventDefault(); cancelNote(); }
+  });
+  $("cSave").addEventListener("click", () => { if (S.mode === "compose") saveNote(); else if (S.video) startDraft(); });
+
+  function snapshot(rect) {
+    const W = Math.min(1600, v.videoWidth || 1600), H = Math.round(W * (v.videoHeight / v.videoWidth || 9 / 16));
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d"); g.drawImage(v, 0, 0, W, H);
+    if (rect) {
+      const lw = Math.max(3, Math.round(W / 420));
+      const x = rect.x * W, y = rect.y * H, w = rect.w * W, h = rect.h * H;
+      g.lineWidth = lw + 2; g.strokeStyle = "#000"; g.strokeRect(x, y, w, h);
+      g.lineWidth = lw; g.strokeStyle = "#9b6bff"; g.strokeRect(x, y, w, h);
+    }
+    return new Promise((res) => c.toBlob(res, "image/jpeg", 0.88));
+  }
+  async function smallThumb(blob) {
+    const bmp = await createImageBitmap(blob);
+    const c = document.createElement("canvas"); c.width = 320; c.height = Math.round(320 * bmp.height / bmp.width);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.72);
+  }
+  const roundRect = (r) => ({ x: +r.x.toFixed(4), y: +r.y.toFixed(4), w: +r.w.toFixed(4), h: +r.h.toFixed(4) });
+
+  let saving = false;
+  async function saveNote() {
+    if (saving || S.mode !== "compose") return;
+    const text = $("cText").value.trim();
+    if (!text) { $("cText").focus(); toast("Write what should change first."); return; }
+    saving = true;
+    try {
+      const d = S.draft;
+      if (Math.abs(v.currentTime - d.t) > 1 / FPS) { v.currentTime = d.t; await new Promise((r) => v.addEventListener("seeked", r, { once: true })); }
+      const id = "n" + Date.now().toString(36);
+      const note = { id, t: +d.t.toFixed(3), tc: tc(d.t), rect: d.rect && roundRect(d.rect), text, frame: `frames/${id}.jpg`, createdAt: new Date().toISOString() };
+      const blob = await snapshot(d.rect);
+      S.urls[S.id + "/" + id] = URL.createObjectURL(blob);
+      if (!S.fs) note.thumb = await smallThumb(blob).catch(() => undefined);
+      if (S.fs) {
+        try {
+          await S.fs.mkdir(dirOf(S.id) + "/frames", { recursive: true });
+          await S.fs.writeFile(dirOf(S.id) + "/" + note.frame, new Uint8Array(await blob.arrayBuffer()));
+        } catch (e) { toast("Couldn't save the frame: " + errText(e), 6000); }
+      }
+      S.notes.push(note); S.notes.sort((a, b) => a.t - b.t);
+      cancelNote(); S.sel = id; drawBox(note.rect);
+      await save(); render();
+      const li = $("noteList").querySelector(`[data-id="${id}"]`); if (li) li.scrollIntoView({ block: "nearest" });
+    } finally { saving = false; }
+  }
+
+  async function thumbUrl(rid, note) {
+    const key = rid + "/" + note.id;
+    if (S.urls[key]) return S.urls[key];
+    if (note.thumb) return note.thumb;
+    if (!S.fs) return "";
+    try {
+      const bytes = await S.fs.readFile(dirOf(rid) + "/" + note.frame);
+      return (S.urls[key] = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" })));
+    } catch { return ""; }
+  }
+
+  const selNote = () => !S.sel ? null : S.sel.startsWith("p:") ? (S.prev && S.prev.notes.find((n) => "p:" + n.id === S.sel)) : S.notes.find((n) => n.id === S.sel);
+  function seek(t) {
+    v.currentTime = clamp(t, 0, v.duration || 0); showTime();
+    if (S.sel && S.mode === "idle") {
+      const n = selNote();
+      if (!n || Math.abs(n.t - v.currentTime) > 0.5 / FPS) { S.sel = null; drawBox(undefined); setCompare(false); render(); }
+    }
+  }
+  function selectNote(note, isPrev) {
+    if (S.mode !== "idle") cancelNote();
+    v.pause(); seek(note.t);
+    S.sel = (isPrev ? "p:" : "") + note.id;
+    setCompare(false);
+    drawBox(note.rect, isPrev ? "prev" : "");
+    render();
+  }
+
+  /* ---------- compare ---------- */
+  async function setCompare(on) {
+    const prevNote = S.sel && S.sel.startsWith("p:") && S.prev && S.prev.notes.find((n) => "p:" + n.id === S.sel);
+    S.compare = !!(on && prevNote);
+    const img = $("abImg");
+    ov.querySelectorAll(".ab-tag").forEach((t) => t.remove());
+    if (S.compare) {
+      img.src = await thumbUrl(S.prev.id, prevNote); img.hidden = !img.src;
+      ov.appendChild(el("div", "ab-tag", "LAST RENDER"));
+    } else { img.hidden = true; }
+    $("compareBtn").setAttribute("aria-pressed", String(S.compare));
+    $("compareBtn").disabled = !prevNote;
+  }
+
+  /* ---------- rendering ---------- */
+  function render() {
+    const list = $("noteList"); list.textContent = "";
+    $("noteCount").textContent = String(S.notes.length);
+    $("clearBtn").hidden = !S.notes.length;
+    $("noNotes").hidden = S.notes.length > 0;
+    S.notes.forEach((n, i) => list.appendChild(noteItem(n, false, i + 1)));
+    const prevList = $("prevList"); prevList.textContent = "";
+    $("prevSec").hidden = !(S.prev && S.prev.notes.length);
+    if (S.prev) {
+      const checks = (S.previous && S.previous.checks) || {};
+      const c = checkCounts();
+      $("prevCount").textContent = [c.fixed && `${c.fixed} fixed`, c.wrong && `${c.wrong} still wrong`, c.unmarked && `${c.unmarked} to check`].filter(Boolean).join(" · ");
+      S.prev.notes.forEach((n, i) => prevList.appendChild(noteItem(n, true, i + 1)));
+    }
+    const rc = $("roundChip");
+    rc.hidden = !S.video; rc.textContent = S.prev ? "round 2+" : "round 1";
+    renderMarks();
+    const total = S.notes.length, checked = S.previous ? Object.keys(S.previous.checks || {}).length : 0;
+    const btn = $("sendBtn"), dirty = isDirty(), cc = checkCounts();
+    const fresh = S.notes.filter((x) => Date.parse(x.createdAt) > (S.sentAt || 0)).length;
+    const plural = (k) => (k === 1 ? "" : "s");
+    const parts = [];
+    if (fresh) parts.push(`${fresh} ${S.sentAt ? "new " : ""}note${plural(fresh)}`);
+    if (cc.wrong) parts.push(`${cc.wrong} still wrong`);
+    const set = (on, text) => { btn.disabled = !on; btn.textContent = text; };
+    if (S.sending) set(false, "Sending…");
+    else if (!S.video) set(false, "Send to Claude");
+    else if (S.sentAt && !dirty) set(false, "Sent ✓ · add a note to send again");
+    else if (parts.length) set(true, "Send " + parts.join(" + "));
+    else if (cc.prevN && !total && !cc.unmarked) set(false, "All fixed ✓");
+    else if (S.sentAt && dirty) set(true, "Send changes");
+    else set(false, cc.prevN && !total ? "Check the last render's notes" : "Send to Claude");
+    $("compareBtn").disabled = !(S.sel && S.sel.startsWith("p:"));
+  }
+
+  const ICON_EDIT = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M10.5 2.5l3 3L6 13H3v-3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  const ICON_DEL = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+
+  function noteItem(n, isPrev, num) {
+    const key = (isPrev ? "p:" : "") + n.id;
+    const li = el("li", "note" + (S.sel === key ? " sel" : "")); li.dataset.id = n.id;
+    const th = el("div", "th"); const img = el("img"); img.alt = ""; th.appendChild(img);
+    thumbUrl(isPrev ? S.prev.id : S.id, n).then((u) => { if (u) img.src = u; });
+    const nt = el("div", "nt");
+    const meta = el("div", "meta");
+    meta.append(el("span", "n", isPrev ? "·" : String(num)), el("span", null, short(n.t) + (n.rect ? "" : " · frame")), el("span", "grow"));
+    const p = el("p", null, n.text);
+    nt.append(meta, p);
+    li.append(th, nt);
+    li.addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) selectNote(n, isPrev); });
+
+    if (isPrev) {
+      const checks = S.previous.checks || (S.previous.checks = {});
+      const row = el("div", "checks");
+      const mk = (label, val, cls) => {
+        const b = el("button", cls, label); b.setAttribute("aria-pressed", String(checks[n.id] === val));
+        b.onclick = async () => { if (checks[n.id] === val) delete checks[n.id]; else checks[n.id] = val; await save(); render(); };
+        return b;
+      };
+      row.append(mk("Fixed", "fixed", "fix"), mk("Still wrong", "still-wrong", "wrong"));
+      nt.appendChild(row);
+      return li;
+    }
+
+    const acts = el("span", "acts");
+    const edit = el("button"); edit.innerHTML = ICON_EDIT; edit.title = "Edit"; edit.setAttribute("aria-label", "Edit note");
+    const del = el("button"); del.innerHTML = ICON_DEL; del.title = "Delete"; del.setAttribute("aria-label", "Delete note");
+    acts.append(edit, del); meta.appendChild(acts);
+    edit.onclick = () => {
+      const open = nt.querySelector("textarea");
+      if (open) { open.focus(); return; }
+      acts.hidden = true;
+      const ta = el("textarea"); ta.value = n.text; ta.setAttribute("aria-label", "Note text");
+      const ok = el("button", "btn pri", "Save"), no = el("button", "btn", "Cancel");
+      const row = el("div", "editrow"); row.append(no, ok);
+      p.replaceWith(ta); nt.appendChild(row); ta.focus();
+      ok.onclick = async () => { const val = ta.value.trim(); if (!val) return; n.text = val; await save(); render(); };
+      no.onclick = () => render();
+      ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ok.click(); } if (e.key === "Escape") { e.stopPropagation(); render(); } });
+    };
+    del.onclick = () => {
+      const excerpt = n.text.length > 60 ? n.text.slice(0, 60) + "…" : n.text;
+      confirmDelete("Delete this note?", `“${excerpt}” at ${short(n.t)} and its frame picture will be deleted. It can't be undone.`, "Delete note", [n]);
+    };
+    return li;
+  }
+
+  function renderMarks() {
+    const m = $("marks"); m.textContent = "";
+    const d = v.duration || 0; if (!d) return;
+    const add = (n, isPrev, num) => {
+      const b = el("button");
+      const check = isPrev && S.previous && S.previous.checks && S.previous.checks[n.id];
+      b.className = "mark" + (isPrev ? " prev" : "") + (check === "fixed" ? " fixed" : check === "still-wrong" ? " bad" : "") + (S.sel === (isPrev ? "p:" : "") + n.id ? " sel" : "");
+      b.style.left = clamp(n.t / d, 0, 1) * 100 + "%";
+      b.title = `${short(n.t)}  ${n.text}`;
+      b.setAttribute("aria-label", `${isPrev ? "Earlier note" : "Note " + num} at ${short(n.t)}`);
+      b.addEventListener("pointerdown", (e) => e.stopPropagation());
+      b.onclick = (e) => { e.stopPropagation(); selectNote(n, isPrev); };
+      m.appendChild(b);
+    };
+    S.notes.forEach((n, i) => add(n, false, i + 1));
+    if (S.prev) S.prev.notes.forEach((n) => add(n, true));
+  }
+
+  function showTime() {
+    const d = v.duration || 0, t = v.currentTime || 0, p = d ? (t / d) * 100 : 0;
+    $("tcNow").textContent = tc(t);
+    $("fill").style.width = p + "%"; $("past").style.width = p + "%"; $("head").style.left = p + "%";
+    seekEl.setAttribute("aria-valuenow", String(Math.round(t))); seekEl.setAttribute("aria-valuetext", tc(t));
+    if (S.mode === "idle") updateTarget();
+  }
+  (function loop() { if (!v.paused) showTime(); requestAnimationFrame(loop); })();
+  v.addEventListener("seeked", showTime);
+  v.addEventListener("timeupdate", showTime);
+  const setPlayIcon = () => {
+    $("playIco").innerHTML = v.paused ? '<path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/>' : '<path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor"/>';
+    $("playBtn").setAttribute("aria-label", v.paused ? "Play" : "Pause");
+  };
+  v.addEventListener("play", () => { setPlayIcon(); if (S.mode === "idle") { drawBox(undefined); setCompare(false); } });
+  v.addEventListener("pause", setPlayIcon);
+
+  /* ---------- transport ---------- */
+  const play = () => v.play().catch(() => {}); // a pause right after play rejects play()'s promise
+  const togglePlay = () => { if (S.video && S.mode === "idle") (v.paused ? play() : v.pause()); };
+  const step = (n) => { if (!S.video) return; v.pause(); const f = Math.floor(v.currentTime * FPS + 1e-6) + n; seek((f + 0.5) / FPS); };
+  $("playBtn").onclick = togglePlay;
+  $("backFrame").onclick = () => step(-1);
+  $("fwdFrame").onclick = () => step(1);
+  $("rateBtn").onclick = () => { const i = (RATES.indexOf(v.playbackRate) + 1) % RATES.length; v.playbackRate = RATES[i]; $("rateBtn").textContent = RATES[i] + "×"; };
+  $("compareBtn").onclick = () => setCompare(!S.compare);
+  $("focusBtn").onclick = () => { const on = $("app").classList.toggle("focus"); $("focusBtn").setAttribute("aria-pressed", String(on)); requestAnimationFrame(fit); };
+
+  function setSeekMode(mode) {
+    seekEl.classList.toggle("bar", mode === "bar");
+    document.querySelectorAll("[data-seek]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.seek === mode)));
+    lsSet("fn:seekStyle", mode);
+    drawStrip();
+  }
+  document.querySelectorAll("[data-seek]").forEach((b) => b.addEventListener("click", () => setSeekMode(b.dataset.seek)));
+  setSeekMode(lsGet("fn:seekStyle") === "film" ? "film" : "bar");
+
+  const fracX = (e) => { const r = seekEl.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };
+  seekEl.addEventListener("pointerdown", (e) => {
+    if (!S.video) return;
+    if (S.mode === "draw" || (S.mode === "compose" && !$("cText").value.trim())) cancelNote();
+    seekEl.setPointerCapture(e.pointerId); seek(fracX(e) * v.duration);
+    seekEl.onpointermove = (ev) => { seek(fracX(ev) * v.duration); hover(ev); };
+  });
+  seekEl.addEventListener("pointerup", () => { seekEl.onpointermove = null; });
+  function hover(e) {
+    if (!S.video) return;
+    const f = fracX(e), tip = $("hoverTip");
+    tip.hidden = false; tip.style.left = clamp(f * 100, 0, 100) + "%";
+    $("hoverTc").textContent = short(f * v.duration);
+    const pic = $("hoverPic");
+    const filmMode = !seekEl.classList.contains("bar");
+    const ready = S.strip && S.strip.url;
+    pic.hidden = !ready || !filmMode;
+    if (ready && filmMode) {
+      const i = clamp(Math.floor(f * STRIP_N), 0, STRIP_N - 1);
+      pic.style.backgroundImage = `url(${S.strip.url})`;
+      pic.style.backgroundSize = `${160 * STRIP_N}px 90px`;
+      pic.style.backgroundPosition = `-${i * 160}px 0`;
+    }
+  }
+  seekEl.addEventListener("pointermove", (e) => { if (!seekEl.onpointermove) hover(e); });
+  seekEl.addEventListener("pointerleave", () => { $("hoverTip").hidden = true; });
+
+  document.addEventListener("keydown", (e) => {
+    const inField = e.target.closest && e.target.closest("textarea, input");
+    if (!$("confirm").hidden) { if (e.key === "Escape") $("cfCancel").click(); return; }
+    if (!$("setup").hidden) { if (e.key === "Escape") $("setup").hidden = true; return; }
+    if (!$("skillPop").hidden && e.key === "Escape") { closeSkill(); return; }
+    if (!$("routePop").hidden && e.key === "Escape") { closeRoute(); return; }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "b" || e.key === "B")) { e.preventDefault(); $("focusBtn").click(); return; }
+    if (inField) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key;
+    if (S.mode === "draw") {
+      if (k === "Escape") { e.preventDefault(); cancelNote(); }
+      if (k === "Enter") { e.preventDefault(); startDraft(null); }
+      return;
+    }
+    if (k === " " || k === "k" || k === "K") { e.preventDefault(); togglePlay(); }
+    else if (k === "n" || k === "N") { e.preventDefault(); startDraw(); }
+    else if (k === ",") step(-1);
+    else if (k === ".") step(1);
+    else if (k === "ArrowLeft") { e.preventDefault(); if (S.video) seek(v.currentTime - (e.shiftKey ? 5 : 1)); }
+    else if (k === "ArrowRight") { e.preventDefault(); if (S.video) seek(v.currentTime + (e.shiftKey ? 5 : 1)); }
+    else if (k === "c" || k === "C") setCompare(!S.compare);
+    else if (k === "Escape" && S.sel) { S.sel = null; drawBox(undefined); setCompare(false); render(); }
+  });
+
+  /* ---------- notes view ---------- */
+  const viewBtns = document.querySelectorAll(".seg [data-view]");
+  viewBtns.forEach((b) => b.addEventListener("click", () => {
+    $("side").dataset.view = b.dataset.view;
+    viewBtns.forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    lsSet("fn:view", b.dataset.view);
+  }));
+  if (lsGet("fn:view") === "text") document.querySelector('.seg [data-view="text"]').click();
+
+  /* ---------- opening files ---------- */
+  const pick = () => $("filePick").click();
+  // With unsent work, ask before the file picker opens rather than after a file is chosen.
+  $("openBtn").onclick = () => { preConfirmed = false; if (!needsConfirm()) return pick(); askOpen(null, () => { preConfirmed = true; pick(); }); };
+  $("emptyOpen").onclick = pick;
+  $("filePick").onchange = (e) => { openPicked(e.target.files[0], true); e.target.value = ""; };
+  $("sampleBtn").onclick = async () => {
+    try {
+      const r = await fetch("sample.mp4");
+      if (!r.ok) throw new Error("the sample clip didn't load (" + r.status + ")");
+      const blob = await r.blob();
+      await openBlob(blob, { name: "sample-clip.mp4", size: blob.size, path: null });
+    } catch (e) { toast(errText(e), 5000); }
+  };
+  stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("dragover"); });
+  stage.addEventListener("dragleave", () => stage.classList.remove("dragover"));
+  stage.addEventListener("drop", (e) => { e.preventDefault(); stage.classList.remove("dragover"); openPicked(e.dataTransfer.files[0]); });
+
+  /* ---------- skill ---------- */
+  function defaultSkill() { try { return JSON.parse(lsGet("fn:skill") || "null"); } catch { return null; } }
+  function skillText(s) { return !s ? "" : s.name ? s.name : s.path ? basename(s.path.replace(/\/SKILL\.md$/i, "")) || basename(s.path) : s.file ? s.file : ""; }
+  function renderSkill() {
+    const s = S.skill, b = $("skillBtn");
+    $("skillLabel").textContent = s ? "Skill · " + skillText(s) : "Attach skill";
+    b.classList.toggle("set", !!s);
+    b.title = s ? (s.path ? "Claude uses the skill at " + s.path : s.file ? "Claude uses the skill file " + s.file : "Claude uses the " + s.name + " skill") : "Pick a skill for Claude to use with these notes";
+    $("skillName").value = s && s.name ? s.name : "";
+    const fileLabel = s && (s.path || (s.file ? s.file + " (its text is sent with the notes)" : ""));
+    $("skillFile").hidden = !fileLabel; $("skillFile").textContent = fileLabel || "";
+  }
+  async function setSkill(s) {
+    S.skill = s; lsSet("fn:skill", JSON.stringify(s)); renderSkill();
+    if (S.id) await save();
+  }
+  function closeSkill() { $("skillPop").hidden = true; $("skillBtn").setAttribute("aria-expanded", "false"); }
+  $("skillBtn").onclick = async () => {
+    const pop = $("skillPop");
+    if (!pop.hidden) { closeSkill(); return; }
+    pop.hidden = false; $("skillBtn").setAttribute("aria-expanded", "true");
+    renderSkill(); $("skillName").focus();
+    const sugg = $("skillSugg"); sugg.textContent = "";
+    if (S.fs) {
+      const ents = await S.fs.readdir("~/.claude/skills").catch(() => []);
+      ents.filter((d) => d.isDirectory && d.name !== "spotframe").slice(0, 12).forEach((d) => {
+        const b = el("button", null, d.name); b.onclick = () => { setSkill({ name: d.name }); closeSkill(); toast("Claude will use the " + d.name + " skill."); }; sugg.appendChild(b);
+      });
+    }
+  };
+  $("skillName").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); const n = $("skillName").value.trim(); setSkill(n ? { name: n } : null); closeSkill(); if (n) toast("Claude will use the " + n + " skill."); }
+  });
+  $("skillName").addEventListener("change", () => { const n = $("skillName").value.trim(); if (n && (!S.skill || S.skill.name !== n)) setSkill({ name: n }); });
+  $("skillNone").onclick = () => { setSkill(null); closeSkill(); };
+  $("skillPick").onclick = async () => {
+    // Outside the installed app the page can't learn a file's path, so it keeps the file's text instead.
+    if (!(S.desk && S.desk.childProcess)) { $("skillFilePick").click(); return; }
+    if (!S.fs) {
+      const p = await S.desk.permissions.request(["full-access"]).catch(() => null);
+      if (!(p && p["full-access"] === "granted")) { toast("Allow file access to choose a skill file.", 5000); return; }
+      await startDesktop();
+    }
+    try {
+      const r = await S.desk.childProcess.exec(`osascript -e 'POSIX path of (choose file with prompt "Choose the skill Claude should use (a SKILL.md or any guide)")'`, { timeout: 300000 });
+      const path = (r.stdout || "").trim();
+      if (r.code !== 0 || !path) return;
+      await setSkill({ path }); closeSkill(); toast("Claude will use " + skillText(S.skill) + ".");
+    } catch (e) { if (!/-128|cancel/i.test(errText(e))) toast("Couldn't open the file picker: " + errText(e), 6000); }
+  };
+  $("skillFilePick").onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    const text = (await f.text()).slice(0, 20000);
+    await setSkill({ file: f.name, text }); closeSkill(); toast("Claude will use " + f.name + ".");
+  };
+  document.addEventListener("pointerdown", (e) => { if (!$("skillPop").hidden && !e.target.closest("#skillPop, #skillBtn")) closeSkill(); });
+
+  /* ---------- where Send goes ---------- */
+  // The platform routes a review sent as a comment to the Claude Code session this app is attached to.
+  const CAN_PANE = ["available", "available_if_summoned", "available_if_opened"];
+  const routeKind = () => S.comments && S.claudeHere === "available" ? "code" : S.room && CAN_PANE.includes(S.canSend) ? "pane" : "copy";
+  async function checkRoutes() {
+    S.claudeHere = S.comments ? await S.comments.canSendToClaude().catch(() => "off") : "off";
+    S.canSend = S.room ? await S.room.canSendToClaudeSession().catch(() => "off") : "off";
+    renderRoute();
+  }
+  function renderRoute() {
+    const k = routeKind();
+    $("routeBtn").classList.toggle("on", k !== "copy");
+    $("routeLabel").textContent = k === "code" ? "Claude Code" : k === "pane" ? "Chat beside the app" : "No Claude attached";
+    $("routeText").textContent = k === "code"
+      ? "Send goes to the Claude Code session Spotframe is attached to, as a review comment. Claude replies in the app's comments. To use a different session, attach Spotframe to it with /artifacts, or paste the app's link into that chat."
+      : k === "pane"
+        ? "Send goes to the Claude chat open beside this app."
+        : S.claudeHere === "no_session"
+          ? "No Claude Code session has Spotframe attached right now. In the session you want, run /artifacts and pick Spotframe, or paste the app's link into the chat. Until then, Send copies a prompt for you to paste."
+          : "Send copies a prompt for you to paste into a chat with Claude. To send straight to Claude Code, attach Spotframe to a session with /artifacts, or paste the app's link into that chat.";
+  }
+  $("routeBtn").onclick = () => {
+    const pop = $("routePop"); const open = pop.hidden;
+    closeSkill(); pop.hidden = !open; $("routeBtn").setAttribute("aria-expanded", String(open));
+    if (open) checkRoutes();
+  };
+  const closeRoute = () => { $("routePop").hidden = true; $("routeBtn").setAttribute("aria-expanded", "false"); };
+  document.addEventListener("pointerdown", (e) => { if (!$("routePop").hidden && !e.target.closest("#routePop, #routeBtn")) closeRoute(); });
+
+  /* ---------- sending to Claude ---------- */
+  function setClaude(state) {
+    S.claude = state; $("foot").dataset.state = state;
+    if (state === "idle" || state === "copied" || state === "pane") S.trackSince = 0;
+    const text = {
+      unclaimed: "No Claude session picked this up. Paste the prompt we copied into a chat with Claude.",
+      pane: "Sent to the chat beside this page.",
+      copied: "Notes copied. Paste them into a chat with Claude.",
+    }[state] || "";
+    $("claudeLine").hidden = !text; $("claudeText").textContent = text;
+    renderSteps();
+    $("foot").hidden = !text && !S.trackSince;
+  }
+
+  // Claude reports each stage in the review folder's progress.json; the app shows it as steps.
+  const STEPS = [["sent", "Sent"], ["received", "Claude has it"], ["working", "Working on your notes"], ["rendering", "Rendering a new version"], ["ready", "New version ready"]];
+  const ago = (ms) => { const sec = Math.max(0, Math.round((Date.now() - ms) / 1000)); return sec < 60 ? `${sec}s ago` : `${Math.round(sec / 60)} min ago`; };
+  function renderSteps() {
+    const ol = $("steps");
+    if (!S.trackSince) { ol.hidden = true; return; }
+    ol.hidden = false; ol.textContent = "";
+    const pr = S.progress;
+    let cur = 0, err = false;
+    if (pr) {
+      const i = STEPS.findIndex((x) => x[0] === pr.step);
+      if (i >= 0) { cur = i; S.lastStep = i; } else if (pr.step === "error") { cur = Math.max(1, S.lastStep || 1); err = true; }
+    }
+    const since = pr ? Date.parse(pr.at) || S.trackSince : S.trackSince;
+    const age = Date.now() - since;
+    STEPS.forEach(([key, label], i) => {
+      const finished = i < cur || (i === cur && key === "ready");
+      const li = el("li", "step " + (finished ? "done" : i === cur ? (err ? "err" : "cur") : "todo"));
+      li.append(el("i"), el("span", null, label));
+      if (i === cur) {
+        let d = pr && pr.detail ? pr.detail : !pr ? (S.claude === "sent" ? "Waiting for Claude Code to pick it up" : "Waiting for a Claude session to pick it up") : "";
+        let warn = false;
+        if (!pr && age > 60000) { d = "Not picked up yet. Is that Claude session still open?"; warn = true; }
+        else if (pr && !err && key !== "ready" && age > 300000) { d = (d ? d + " · " : "") + `no update for ${Math.round(age / 60000)} min`; warn = true; }
+        li.appendChild(el("span", "d" + (warn ? " warn" : ""), (d ? d + " · " : "") + ago(since)));
+      }
+      ol.appendChild(li);
+    });
+  }
+  const skillPhrase = () => !S.skill ? "" : S.skill.path ? ` using the skill at ${S.skill.path}` : S.skill.file ? ` using the skill file ${S.skill.file} (its text follows the notes)` : ` using the ${S.skill.name} skill`;
+  function payload() {
+    const sk = S.skill && S.skill.file ? { file: S.skill.file, text: S.skill.text.slice(0, 1200) } : S.skill;
+    const out = { label: "Spotframe: " + S.video.name, video: S.video.name, duration: +S.video.duration.toFixed(2), fps: FPS, skill: sk, notes: [] };
+    let size = JSON.stringify(out).length;
+    for (const n of S.notes) {
+      const item = { t: n.t, tc: n.tc, rect: n.rect, text: n.text.slice(0, 600) };
+      const add = JSON.stringify(item).length + 1;
+      if (size + add > 3800) { out.more = S.notes.length - out.notes.length; break; }
+      out.notes.push(item); size += add;
+    }
+    return out;
+  }
+  const notesText = () => `Spotframe review of ${S.video.name}${skillPhrase()}\n` + S.notes.map((n) => `- ${n.tc}${n.rect ? ` box x${Math.round(n.rect.x * 100)}% y${Math.round(n.rect.y * 100)}% w${Math.round(n.rect.w * 100)}% h${Math.round(n.rect.h * 100)}%` : " whole frame"}: ${n.text}`).join("\n")
+    + (S.skill && S.skill.file ? `\n\nSkill file ${S.skill.file}:\n${S.skill.text}` : "");
+
+  const bytes = (t) => new TextEncoder().encode(t).length;
+  function commentText(prevSent) {
+    const n = S.notes.length, c = checkCounts();
+    const pl = (k) => (k === 1 ? "" : "s");
+    const head = [`${n} note${pl(n)}`];
+    if (c.prevN) head.push(`last render: ${c.wrong} still wrong, ${c.fixed} fixed, ${c.unmarked} not checked`);
+    let t = `Spotframe review of ${S.video.name}: ${head.join("; ")}${skillPhrase()}.` + (S.fs ? `\nReview folder with frames: ${dirOf(S.id)}/` : "") + "\n";
+    if (c.prevN) {
+      const checks = S.previous.checks || {};
+      const box = (x) => x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame";
+      const group = (label, pick) => {
+        const items = S.prev.notes.filter(pick);
+        if (!items.length) return;
+        t += `${label} (from ${S.previous.review}):\n`;
+        for (const x of items) { const line = `- ${x.tc}${box(x)}: ${x.text}\n`; if (bytes(t + line) > 3000) { t += "- …more in the review folder\n"; break; } t += line; }
+      };
+      group("Still wrong, redo these", (x) => checks[x.id] === "still-wrong");
+      group("Not checked yet", (x) => !checks[x.id]);
+      if (n) t += "New notes on this render:\n";
+    }
+    let shown = 0;
+    for (const x of S.notes) {
+      const isNew = prevSent && Date.parse(x.createdAt) > prevSent;
+      const line = `- ${isNew ? "[new] " : ""}${x.tc}${x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame"}: ${x.text}\n`;
+      if (bytes(t + line) > 3600) break;
+      t += line; shown++;
+    }
+    if (shown < n) t += `…and ${n - shown} more in the review folder.\n`;
+    if (S.skill && S.skill.file) { const room = 3900 - bytes(t); if (room > 200) t += `\nSkill file ${S.skill.file}:\n` + S.skill.text.slice(0, Math.floor(room / 2)); }
+    return t;
+  }
+
+  $("sendBtn").onclick = () => {
+    if (!S.video || S.sending) return;
+    const prevSent = S.sentAt || 0;
+    S.sending = true; S.sentAt = Date.now(); S.trackSince = S.sentAt; S.progress = null; S.lastStep = 0;
+    save({ sent: true }); render();
+    const finish = (state) => { S.sending = false; setClaude(state); render(); };
+    const fail = (msg) => { S.sentAt = prevSent; save({ sent: true }); S.trackSince = 0; finish("idle"); toast(msg, 7000); };
+    if (S.fs) S.fs.rm(dirOf(S.id) + "/progress.json", { force: true }).catch(() => {});
+    if (routeKind() === "code") {
+      copy(S.fs ? `Apply the Spotframe review in ${dirOf(S.id)}/${skillPhrase()}` : notesText());
+      S.comments.anchorFor($("side"))
+        .then((anchor) => S.comments.sendToClaude({ anchor, text: commentText(prevSent) }))
+        .then(() => finish("sent"))
+        .catch(() => { fail("Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude."); checkRoutes(); });
+      return;
+    }
+    if (S.fs) {
+      copy(`Apply the Spotframe review in ${dirOf(S.id)}/${skillPhrase()}`);
+      (async () => {
+        try {
+          await save({ sent: true });
+          await S.fs.writeFile(DONE, JSON.stringify({ review: S.id, dir: dirOf(S.id), notes: S.notes.length, skill: S.skill, at: new Date().toISOString() }), "utf8");
+          finish("waiting");
+        } catch (e) { fail("Couldn't signal Claude: " + errText(e)); }
+      })();
+      return;
+    }
+    if (S.room && ["available", "available_if_summoned", "available_if_opened"].includes(S.canSend)) {
+      S.room.sendToClaudeSession(payload(), { deliver: "send" }).then(() => finish("pane")).catch(() => { copy(notesText()); finish("copied"); });
+      return;
+    }
+    copy(notesText()).then((ok) => { finish(ok ? "copied" : "idle"); if (!ok) toast("Couldn't copy the notes."); });
+  };
+
+  /* ---------- Claude setup ---------- */
+  async function refreshSetup() {
+    let current = null;
+    try { current = await S.fs.readFile(SKILL_PATH, "utf8"); } catch {}
+    const same = current === SKILL;
+    $("guideRow").hidden = false;
+    $("guideText").textContent = same ? "Spotframe guide for Claude: installed" : current ? "Spotframe guide for Claude: older copy" : "Spotframe guide for Claude (optional)";
+    $("setupBtn").textContent = same ? "View" : current ? "Update" : "Install";
+    $("setupState").textContent = same ? "Installed and up to date." : current ? "An older copy is installed." : "Not installed yet.";
+    $("setupWrite").textContent = current ? "Update guide" : "Install guide";
+  }
+  $("setupBtn").onclick = () => { closeSkill(); $("skillPreview").textContent = SKILL; $("setup").hidden = false; $("setupWrite").focus(); };
+  $("setupClose").onclick = () => { $("setup").hidden = true; };
+  $("setupWrite").onclick = async () => {
+    try {
+      await S.fs.mkdir(SKILL_PATH.replace(/\/[^/]+$/, ""), { recursive: true });
+      await S.fs.writeFile(SKILL_PATH, SKILL, "utf8");
+      await refreshSetup(); $("setup").hidden = true; toast("Guide installed. New Claude Code sessions know Spotframe.");
+    } catch (e) { $("setupState").textContent = "Couldn't write it: " + errText(e); }
+  };
+
+  /* ---------- app icon ---------- */
+  function drawIcon() {
+    const c = document.createElement("canvas"); c.width = c.height = 256;
+    const g = c.getContext("2d");
+    const grd = g.createLinearGradient(0, 0, 0, 256); grd.addColorStop(0, "#2a2a2e"); grd.addColorStop(1, "#141416");
+    g.fillStyle = grd; g.beginPath(); g.roundRect(8, 8, 240, 240, 56); g.fill();
+    // Viewfinder corners (the "spot") around a play triangle (the "frame").
+    g.strokeStyle = "#9b6bff"; g.lineWidth = 14; g.lineCap = "round"; g.lineJoin = "round";
+    const a = 62, b = 194, L = 40;
+    [[a, a + L, a, a, a + L, a], [b - L, a, b, a, b, a + L], [b, b - L, b, b, b - L, b], [a + L, b, a, b, a, b - L]].forEach(([x1, y1, x2, y2, x3, y3]) => {
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.lineTo(x3, y3); g.stroke();
+    });
+    g.fillStyle = "#f2f2f3"; g.beginPath(); g.moveTo(108, 92); g.lineTo(108, 164); g.lineTo(168, 128); g.closePath(); g.fill();
+    return c.toDataURL("image/png");
+  }
+
+  /* ---------- dictation ---------- */
+  let dictating = false, dictBase = "";
+  $("micBtn").onclick = () => {
+    if (!S.dict) return;
+    if (dictating) { S.dict.stop().catch(() => {}); return; }
+    const cur = $("cText").value;
+    dictBase = cur && !/\s$/.test(cur) ? cur + " " : cur;
+    S.dict.start().catch((e) => { if (e && e.code === "not_granted") $("micBtn").hidden = true; });
+    if (S.mode === "idle" && S.video) startDraft(); else $("cText").focus();
+  };
+
+  /* ---------- start ---------- */
+  async function startDesktop() {
+    if (S.started) return;
+    S.started = true;
+    S.fs = S.desk.fs;
+    $("skillPick").hidden = false;
+    banner(null);
+    await refreshSetup();
+    setInterval(tick, 1000);
+    tick();
+  }
+
+  /* ---------- file access ---------- */
+  const ACCESS_HELP = "Use the menu bar: Spotframe → Permissions → Full access.";
+  const accessState = (desk) => desk.permissions.state("full-access").catch(() => "unavailable");
+  async function turnOnAccess(desk) {
+    // Called from the banner button's click, so the app can show its own Allow dialog.
+    let r = null;
+    try { r = await desk.permissions.request(["full-access"]); }
+    catch (e) { toast(ACCESS_HELP, 8000); return; }
+    const st = r && r["full-access"];
+    if (st === "granted") return startDesktop();
+    if (st === "denied") {
+      try { await desk.permissions.manage(); }
+      catch (e) { toast(ACCESS_HELP, 8000); }
+      if ((await accessState(desk)) === "granted") return startDesktop();
+      return showAccess(desk, "denied");
+    }
+    showAccess(desk, st || "unavailable");
+    toast(ACCESS_HELP, 8000);
+  }
+  let shownAccess = null;
+  function showAccess(desk, st) {
+    if (shownAccess === st) return;
+    shownAccess = st;
+    const text = st === "denied"
+      ? "File access is turned off, so Claude can't send you videos or read your notes."
+      : st === "prompt"
+        ? "Spotframe needs file access to open the videos Claude sends and to save notes where Claude can read them."
+        : "Waiting for the desktop app to confirm file access (status: " + st + "). You can also turn it on yourself.";
+    banner(text, "Turn on file access", () => turnOnAccess(desk));
+  }
+  async function setupAccess(desk) {
+    // The desktop app can answer "unavailable" while it is still loading this window, so keep checking.
+    const check = async () => {
+      if (S.started) return;
+      const st = await accessState(desk);
+      if (st === "granted") return startDesktop();
+      showAccess(desk, st);
+    };
+    await check();
+    const timer = setInterval(() => { if (S.started) clearInterval(timer); else check(); }, 3000);
+    window.addEventListener("focus", check);
+  }
+
+  async function init() {
+    renderSkill(); renderRoute();
+    const claude = window.claude;
+    if (!claude || !claude.use) { banner("Open Spotframe in the Claude desktop app to install it as an app. You can still review a video you open here."); return; }
+    const [desk, room, dict, comments] = await Promise.all([
+      claude.use("desktop").catch(() => null), claude.use("room").catch(() => null), claude.use("dictation").catch(() => null), claude.use("comments").catch(() => null),
+    ]);
+    S.desk = desk; S.room = room; S.dict = dict; S.comments = comments;
+    checkRoutes(); setInterval(checkRoutes, 15000); window.addEventListener("focus", checkRoutes);
+    if (dict) {
+      $("micBtn").hidden = false;
+      dict.onPartial(({ text }) => { if (dictating) { $("cText").value = dictBase + text; autosize(); } });
+      dict.onFinal(({ text }) => { dictBase += text + " "; $("cText").value = dictBase; autosize(); });
+      dict.onState(({ state }) => { dictating = state === "listening"; $("micBtn").classList.toggle("on", dictating); $("micBtn").setAttribute("aria-label", dictating ? "Stop dictating" : "Dictate"); });
+    }
+    if (desk && desk.fs) {
+      document.documentElement.classList.add("installed");
+      // In full screen macOS hides the traffic lights, so the title bar drops the space kept for them.
+      const fsCheck = () => document.documentElement.classList.toggle("fullscreen", Math.abs(innerWidth - screen.width) < 4 && Math.abs(innerHeight - screen.height) < 4);
+      fsCheck(); window.addEventListener("resize", fsCheck);
+      desk.app.dock.setIcon(drawIcon()).catch(() => {});
+      desk.window.setOptions(WINDOW).catch(() => {});
+      await setupAccess(desk);
+      return;
+    }
+    const installState = desk && desk.install ? await desk.install.state().catch(() => "unavailable") : "unavailable";
+    if (installState === "available") banner("Install Spotframe as an app so it can open the videos Claude renders and save notes for Claude.", "Install as app", () => desk.install.request().catch(() => {}));
+    else if (installState === "installed") banner("Spotframe is installed. Open it from your Applications to get videos from Claude.");
+    else banner("Open this page in the Claude desktop app and install it as an app, so it can open Claude's renders and save notes for Claude. You can still review a video here.");
+  }
+
+  init();
+})();
+</script>
