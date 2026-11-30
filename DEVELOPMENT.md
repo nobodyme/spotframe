@@ -1,0 +1,64 @@
+# Developing Spotframe
+
+Spotframe is one HTML page published as a Claude artifact and installed as a desktop app. The original is https://claude.ai/artifact/UnQhkBPLBhUCkUjZWRb8t6 ; [README.md](README.md) says how to publish your own.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/app.html` | The app: one page, no build step beyond folding in the guide |
+| `src/skill.md` | The `spotframe` skill: how a Claude session opens videos in the app and applies reviews. The app's "Claude guide" installs it to `~/.claude/skills/spotframe/` |
+| `src/sample.mp4` | The "Try a sample clip" video |
+| `scripts/build.py` | Writes `build/spotframe.html` (the page to publish), `build/SKILL.md` and `build/sample.mp4`. `make build URL=<artifact link>` points the guide at that copy |
+| `scripts/screenshots.mjs` | Redraws `docs/screenshots/` (the icon and two screenshots) and `build/workflow.gif` and `.mp4` |
+| `tests/e2e/` | The end-to-end test. `harness.mjs` (server, throwaway home folder, browser session) is shared with the screenshots |
+
+## How the app talks to Claude
+
+| Direction | How |
+|---|---|
+| Claude → app | Claude writes `~/.spotframe/open.json` with a video path; the app opens it and answers in `status.json` |
+| App → Claude | Send posts a review comment on the artifact; the platform delivers it to the attached Claude Code session. Fallbacks: the chat beside the app, then a copied prompt |
+| Notes | `~/.spotframe/reviews/<video>-<size>/review.json` and `frames/*.jpg` |
+| Progress | Claude writes `reviews/<id>/progress.json`; the app shows it as steps under Send |
+
+## Testing
+
+```bash
+npm install --offline   # Playwright, from the local npm cache
+make verify             # build, then the end-to-end test
+```
+
+Two layers. Each catches what the other can't.
+
+| Layer | Command | Catches | Blind to |
+|---|---|---|---|
+| End-to-end | `make e2e` (~30 s, headless) | Every feature, driven with real mouse and keys in Chromium: opening videos, notes (box, spot, whole frame), edit, delete, Clear all, frame stepping and shortcuts, both seek bars, Frames/Text, ⌘B, skills, Send and its states, Claude's progress steps, a new version from Claude, Last render checks and Compare, the switch confirmations, the file-access banner, the browser-tab mode. Checks the screen, the files on disk and what would be sent to Claude | The real Claude desktop runtime |
+| Manual | The list below, in the installed app | What only the desktop app and the platform do | Nothing, but it's slow |
+
+The end-to-end test swaps the Claude desktop runtime (`window.claude`) for a stand-in, `tests/e2e/fake-claude.js`: file access goes to a throwaway folder, Allow answers yes, and Send is recorded instead of posted. Everything else is the real page in a real browser. It writes `build/e2e/report.md`, screenshots and a video per session, and exits 0 only if every check passed. It never touches your screen.
+
+When you fix a bug, add the check that would have caught it to `tests/e2e/run.mjs` first, and see it fail.
+
+### Manual checks (installed app)
+
+Run these after a change that touches them, and after a platform update:
+
+- [ ] File access: after publishing a new version, the app asks again; **Turn on file access** (or Spotframe → Permissions → Full access) turns it on.
+- [ ] A video Claude sends opens on its own (or asks first when notes are open).
+- [ ] Send reaches the attached Claude Code session as one comment, the first time after asking to allow comments.
+- [ ] Choose skill file… opens the Finder dialog.
+- [ ] The Dock icon and title-bar logo match after a restart.
+- [ ] Dictation (fn twice) types into the note field.
+
+## README pictures
+
+```bash
+make screenshots        # ~2 min, needs ffmpeg
+```
+
+Renders a made-up "Lumen" launch card in two versions, then drives the real page with the test's stand-in runtime and plays Claude's part through the files it would write: notes, Send, progress, the new version and the checks. Writes `docs/screenshots/icon.png` (as the app draws it for the Dock), `review.png` and `last-render.png`, and the round as `build/workflow.gif` (1536 wide, under GitHub's 10 MB upload limit, so it autoplays in the README) and an HD `build/workflow.mp4` (2720 wide). Neither goes in the repo: drag the GIF into a GitHub comment or the README editor to upload it, and use the `https://github.com/user-attachments/assets/...` link it gives as the README's `<img src>`. It also scans the recording for one-frame flashes, the one check here that sees pixels: a flash the app causes is a bug, so fix it and add the end-to-end check that would have caught it. Rerun after a visible change and commit the pictures with it.
+
+## Publishing
+
+`make build URL=<artifact link>`, then publish `build/spotframe.html` (with `build/sample.mp4` as `sample.mp4`, capabilities desktop, room, dictation and comments) to that link, and copy `build/SKILL.md` to `~/.claude/skills/spotframe/SKILL.md` (or use **Install** next to the Claude guide in the app). Without `URL`, the build is for the original.
