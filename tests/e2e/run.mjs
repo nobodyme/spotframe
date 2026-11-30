@@ -9,17 +9,12 @@
 // Writes build/e2e/report.md, a screenshot per section and a video of each session.
 // Exit code 0 only if every check passed. Headless, so it never touches your screen.
 import { chromium } from "playwright";
-import http from "node:http";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { ROOT, BUILD, serve, makeHome, openSession, sleep, until } from "./harness.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const BUILD = path.join(ROOT, "build");
 const OUT = path.join(BUILD, "e2e");
 const CLIP = path.join(ROOT, "tests/fixtures/clip.mp4");
-const FAKE = fs.readFileSync(path.join(ROOT, "tests/e2e/fake-claude.js"), "utf8");
 const FPS = 30;
 
 fs.rmSync(OUT, { recursive: true, force: true });
@@ -32,76 +27,15 @@ function check(name, ok, detail = "") {
   results.push({ section, name, ok: !!ok, detail: ok ? "" : String(detail) });
   console.log(`${ok ? "✓" : "✗"} ${name}${ok ? "" : "  — " + detail}`);
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(fn, timeout = 4000, step = 100) {
-  const end = Date.now() + timeout;
-  for (;;) {
-    let v;
-    try { v = await fn(); } catch { v = undefined; }
-    if (v) return v;
-    if (Date.now() > end) return v;
-    await sleep(step);
-  }
-}
+const { server, url: URL_ } = await serve();
 
-/* ---------- static server for the built page ---------- */
-const TYPES = { ".html": "text/html; charset=utf-8", ".mp4": "video/mp4", ".js": "text/javascript" };
-const server = http.createServer((req, res) => {
-  const name = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "spotframe.html";
-  const file = path.join(BUILD, path.basename(name === "index.html" ? "spotframe.html" : name));
-  if (!fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
-  res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
-  fs.createReadStream(file).pipe(res);
-});
-await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const URL_ = `http://127.0.0.1:${server.address().port}/`;
-
-/* ---------- the throwaway home folder behind the fake fs ---------- */
-function makeHome() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "spotframe-e2e-"));
-}
-function bridge(home) {
-  const real = (p) => (p.startsWith("~/") ? path.join(home, p.slice(2)) : p.startsWith("/") ? p : path.join(home, p));
-  return async (_src, op, p, arg) => {
-    try {
-      const f = real(p);
-      switch (op) {
-        case "readFile": return { value: arg ? fs.readFileSync(f, "utf8") : fs.readFileSync(f).toString("base64") };
-        case "writeFile": fs.writeFileSync(f, arg.text !== undefined ? arg.text : Buffer.from(arg.b64, "base64")); return { value: undefined };
-        case "appendFile": fs.appendFileSync(f, arg.text); return { value: undefined };
-        case "mkdir": fs.mkdirSync(f, { recursive: !!(arg && arg.recursive) }); return { value: undefined };
-        case "stat": { const s = fs.statSync(f); return { value: { size: s.size, mtimeMs: s.mtimeMs, isFile: s.isFile(), isDirectory: s.isDirectory() } }; }
-        case "exists": return { value: fs.existsSync(f) };
-        case "rm": fs.rmSync(f, { recursive: !!(arg && arg.recursive), force: !!(arg && arg.force) }); return { value: undefined };
-        case "readdir": return { value: fs.readdirSync(f, { withFileTypes: true }).map((d) => ({ name: d.name, isFile: d.isFile(), isDirectory: d.isDirectory() })) };
-        default: return { error: "EINVAL: unknown op " + op };
-      }
-    } catch (e) {
-      return { error: `${e.code || "EIO"}: ${e.message}` };
-    }
-  };
-}
 const slug = (s) => s.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "video";
 const reviewIdFor = (file) => `${slug(path.basename(file))}-${fs.statSync(file).size.toString(36)}`;
 const readJSON = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
 
 /* ---------- sessions ---------- */
 const browser = await chromium.launch();
-async function session(name, cfg, home = makeHome()) {
-  const context = await browser.newContext({
-    viewport: { width: 1360, height: 860 },
-    recordVideo: { dir: path.join(OUT, "video", name), size: { width: 1360, height: 860 } },
-  });
-  await context.exposeBinding("__fsBridge", bridge(home));
-  await context.addInitScript({ content: `window.__SF_CONFIG = ${JSON.stringify(cfg)};\n${FAKE}` });
-  const page = await context.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error" && !/fonts\.(googleapis|gstatic)/.test(m.text())) errors.push(m.text()); });
-  await page.goto(URL_);
-  await page.waitForLoadState("domcontentloaded");
-  return { context, page, errors, home };
-}
+const session = (name, cfg, home = makeHome()) => openSession(browser, URL_, cfg, { home, video: path.join(OUT, "video", name) });
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
 
 /* ---------- page helpers ---------- */
@@ -278,10 +212,10 @@ try {
   /* ================= 8. Attach a skill ================= */
   section = "Skill";
   await page.click("#skillBtn");
-  await page.fill("#skillName", "sea-demo-video");
+  await page.fill("#skillName", "video-review");
   await page.press("#skillName", "Enter");
-  check("Attach skill by name updates the button", await until(async () => (await text(page, "#skillLabel")) === "Skill · sea-demo-video"), await text(page, "#skillLabel"));
-  check("The skill is saved with the review", readJSON(path.join(rdir, "review.json"))?.skill?.name === "sea-demo-video");
+  check("Attach skill by name updates the button", await until(async () => (await text(page, "#skillLabel")) === "Skill · video-review"), await text(page, "#skillLabel"));
+  check("The skill is saved with the review", readJSON(path.join(rdir, "review.json"))?.skill?.name === "video-review");
 
   /* ================= 9. Send ================= */
   section = "Send";
@@ -294,7 +228,7 @@ try {
   await sleep(500);
   let sent = await comments(page);
   check("A double click sends the review once", sent.length === 1, `${sent.length} sends`);
-  check("The review names the video, the notes and the skill", sent[0] && sent[0].startsWith("Spotframe review of clip.mp4: 2 notes") && sent[0].includes("using the sea-demo-video skill") && sent[0].includes("Box note one, edited"), sent[0]);
+  check("The review names the video, the notes and the skill", sent[0] && sent[0].startsWith("Spotframe review of clip.mp4: 2 notes") && sent[0].includes("using the video-review skill") && sent[0].includes("Box note one, edited"), sent[0]);
   check("The message goes at the top of the review", sent[0] && /Message from the reviewer:\nMake it punchier for the booth/.test(sent[0]), sent[0]);
   check("The message box clears after sending", (await page.inputValue("#msgText")) === "");
   check("The message is saved with the review for Claude", readJSON(path.join(rdir, "review.json"))?.message?.text === "Make it punchier for the booth");
@@ -383,9 +317,12 @@ try {
   section = "Clear all";
   await page.evaluate(() => { document.getElementById("v").currentTime = 1; });
   await sleep(200);
-  await typedNote(page, "temp a");
-  await typedNote(page, "temp b");
+  // Return, then N straight away: the first note is still being written to disk when the second starts.
+  await drawBoxNote(page, "temp a", [0.1, 0.1], [0.3, 0.3]);
+  await drawBoxNote(page, "temp b", [0.6, 0.6], [0.8, 0.8]);
   const v2dir = path.join(s.home, ".spotframe/reviews", reviewIdFor(v2));
+  check("Two boxed notes in quick succession both save", await until(async () => (await noteCount(page)) === 2 && readJSON(path.join(v2dir, "review.json"))?.notes.filter((n) => n.rect).length === 2, 3000),
+    `${await noteCount(page)} notes`);
   await page.click("#clearBtn");
   const cl = await confirmDialog(page);
   check("Clear all asks to confirm", cl && cl.title === "Clear all 2 notes?", JSON.stringify(cl));

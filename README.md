@@ -1,57 +1,63 @@
-# Spotframe
+<p align="center">
+  <img src="docs/screenshots/icon.png" width="96" alt="Spotframe app icon">
+</p>
 
-A Mac app for reviewing rendered videos with Claude. Pause anywhere, box the part of the frame you mean, write or dictate what should change, and send the notes to the Claude Code session the app is attached to. Claude re-renders and sends the new version back, and you mark each earlier note Fixed or Still wrong.
+<h1 align="center">Spotframe</h1>
 
-It is a Claude artifact installed as a desktop app: https://claude.ai/artifact/UnQhkBPLBhUCkUjZWRb8t6
+A Mac app for reviewing the videos Claude renders. Pause on a frame, box the spot you mean, say what should change, and send it to Claude Code. Claude re-renders and opens the new version for you, so you can check each note: Fixed or Still wrong.
 
-## Layout
+<p align="center">
+  <img src="docs/screenshots/workflow.gif" width="880" alt="Boxing two spots on a launch card and writing notes, sending them to Claude Code, Claude's progress steps, then the new version opening with each earlier note marked Fixed or Still wrong">
+</p>
 
-| Path | What |
-|---|---|
-| `src/app.html` | The app: one page, no build step beyond folding in the guide |
-| `src/skill.md` | The `spotframe` skill: how a Claude session opens videos in the app and applies reviews. The app's "Claude guide" installs it to `~/.claude/skills/spotframe/` |
-| `src/sample.mp4` | The "Try a sample clip" video |
-| `scripts/build.py` | Writes `build/spotframe.html` (the page to publish), `build/SKILL.md` and `build/sample.mp4` |
-| `tests/e2e/` | The end-to-end test |
+- **Point at the frame, not the timestamp.** Press **N** and drag a box over the part you mean, click a spot, or just type for the whole frame. Every note keeps its timecode and a picture of the frame with your box on it.
+- **Talk instead of typing.** The mic button dictates a note.
+- **Send once, watch it land.** **Send** hands the notes and an optional message to the Claude Code session the app is attached to. Steps under the button follow Claude: received, working on note 2 of 3, rendering, new version ready.
+- **Check the new version against the last.** Claude opens its re-render in the app with your earlier notes beside it. Mark each one Fixed or Still wrong, press **C** to flip to the last render's frame, and send back only what's still wrong.
+- **Bring your own skill.** Attach a skill by name or file, such as your video-making skill, and Claude applies the notes with it.
+- **Frame-accurate keys.** **Space** plays, **,** and **.** step one frame, **←** **→** jump a second, **⇧** with them jumps five, **⌘B** hides the notes.
+- **Everything stays on your Mac.** Notes and frames are plain files in `~/.spotframe/`, which is where Claude reads them.
 
-## How the app talks to Claude
+<p align="center">
+  <img src="docs/screenshots/review.png" width="440" alt="Three notes on a launch card: two boxed spots and one on the whole frame, with a message for Claude above Send">
+  <img src="docs/screenshots/last-render.png" width="440" alt="The new version open, with the earlier notes marked Fixed, Fixed and Still wrong, and Send offering the one still wrong">
+</p>
 
-| Direction | How |
-|---|---|
-| Claude → app | Claude writes `~/.spotframe/open.json` with a video path; the app opens it and answers in `status.json` |
-| App → Claude | Send posts a review comment on the artifact; the platform delivers it to the attached Claude Code session. Fallbacks: the chat beside the app, then a copied prompt |
-| Notes | `~/.spotframe/reviews/<video>-<size>/review.json` and `frames/*.jpg` |
-| Progress | Claude writes `reviews/<id>/progress.json`; the app shows it as steps under Send |
+## Install your own copy
 
-## Testing
+Spotframe is a Claude artifact that you install as a Mac app from the Claude desktop app. Publish your own copy from your own account. An artifact gets file access, dictation and **Send** only for its owner's account, so a copy someone else published can play videos and take notes but can't reach your files or your Claude Code.
+
+### What you need
+
+- A Mac with the [Claude desktop app](https://claude.ai/download), signed in, with Claude Code.
+- `git` and Python 3. macOS offers to install both (the Command Line Tools) the first time you run `git`.
+
+### 1. Get the code
 
 ```bash
-npm install --offline   # Playwright, from the local npm cache
-make verify             # build, then the end-to-end test
+git clone https://github.com/nobodyme/spotframe.git
 ```
 
-Two layers. Each catches what the other can't.
+### 2. Publish it
 
-| Layer | Command | Catches | Blind to |
-|---|---|---|---|
-| End-to-end | `make e2e` (~30 s, headless) | Every feature, driven with real mouse and keys in Chromium: opening videos, notes (box, spot, whole frame), edit, delete, Clear all, frame stepping and shortcuts, both seek bars, Frames/Text, ⌘B, skills, Send and its states, Claude's progress steps, a new version from Claude, Last render checks and Compare, the switch confirmations, the file-access banner, the browser-tab mode. Checks the screen, the files on disk and what would be sent to Claude | The real Claude desktop runtime |
-| Manual | The list below, in the installed app | What only the desktop app and the platform do | Nothing, but it's slow |
+Open the `spotframe` folder in Claude Code and ask:
 
-The end-to-end test swaps the Claude desktop runtime (`window.claude`) for a stand-in, `tests/e2e/fake-claude.js`: file access goes to a throwaway folder, Allow answers yes, and Send is recorded instead of posted. Everything else is the real page in a real browser. It writes `build/e2e/report.md`, screenshots and a video per session, and exits 0 only if every check passed. It never touches your screen.
+> Run `make build`, then publish `build/spotframe.html` as a new artifact with `build/sample.mp4` served as `sample.mp4` and the capabilities desktop, room, dictation and comments. Then run `make build URL=<the new artifact's link>` and republish it to that link.
 
-When you fix a bug, add the check that would have caught it to `tests/e2e/run.mjs` first, and see it fail.
+The second build writes your link into the guide Claude reads, so your sessions point at your copy.
 
-### Manual checks (installed app)
+### 3. Install the app
 
-Run these after a change that touches them, and after a platform update:
+1. Open your artifact's link in the Claude desktop app and click **Install as app**. Spotframe appears in Applications and Spotlight.
+2. In Spotframe's menu bar, choose **Spotframe → Permissions → Full access**, so it can open Claude's renders and save notes where Claude reads them.
+3. Click **Attach skill**, then **Install** next to the Claude guide. New Claude Code sessions then know how to open a video in Spotframe and apply a review.
 
-- [ ] File access: after publishing a new version, the app asks again; **Turn on file access** (or Spotframe → Permissions → Full access) turns it on.
-- [ ] A video Claude sends opens on its own (or asks first when notes are open).
-- [ ] Send reaches the attached Claude Code session as one comment, the first time after asking to allow comments.
-- [ ] Choose skill file… opens the Finder dialog.
-- [ ] The Dock icon and title-bar logo match after a restart.
-- [ ] Dictation (fn twice) types into the note field.
+## Use it
 
-## Publishing
+- **Your own video:** click **Open video…**, or drop a file on the window.
+- **A video Claude rendered:** ask in any Claude Code session to "show it in Spotframe", and Claude opens it in the app.
+- **Send** goes to the Claude Code session the artifact is attached to: the one that published it, or one you attach it to by pasting its link.
 
-`make build`, then publish `build/spotframe.html` (with `build/sample.mp4` as `sample.mp4`) to the artifact URL above, and copy `build/SKILL.md` to `~/.claude/skills/spotframe/SKILL.md`.
+## Development
+
+[DEVELOPMENT.md](DEVELOPMENT.md) covers the layout, how the app and Claude talk through files, the end-to-end test (`make verify`) and the README pictures (`make screenshots`).
