@@ -73,6 +73,11 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 .sendrow { display: flex; justify-content: flex-start; align-items: center; gap: 6px; min-width: 0; }
 .sendrow .btn { min-width: 0; }
 .sendrow .btn span { overflow: hidden; text-overflow: ellipsis; }
+.msg { display: block; width: 100%; box-sizing: border-box; min-height: 54px; max-height: 140px; resize: none; border: 0; outline: none; border-radius: 8px; padding: 8px 10px; background: var(--well); box-shadow: inset 0 0 0 1px var(--bd2); color: var(--t1); font-size: 13px; line-height: 1.4; }
+.msg::placeholder { color: var(--t3); }
+.msg:focus { box-shadow: inset 0 0 0 1px var(--ice); }
+.note .meta > span { white-space: nowrap; }
+.note .meta .sentmark { color: var(--ok); font-size: 12px; }
 .btn.send { width: 100%; height: 38px; justify-content: center; font-size: 13px; border-radius: 8px; }
 .pop.up { top: auto; bottom: calc(100% + 6px); left: 12px; right: 12px; width: auto; }
 .btn.route { gap: 7px; }
@@ -363,6 +368,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       <div class="sendrow">
         <button class="btn route" id="routeBtn" aria-haspopup="dialog" aria-expanded="false"><span class="rdot" aria-hidden="true"></span><span id="routeLabel">Claude</span></button>
       </div>
+      <textarea class="msg" id="msgText" rows="2" placeholder="Message to Claude (optional): what these changes are about as a whole" aria-label="Message to Claude"></textarea>
       <button class="btn pri send" id="sendBtn" disabled>Send to Claude</button>
       <div class="pop up" id="routePop" hidden role="dialog" aria-label="Where Send goes">
         <div><h3 id="routeTitle">Where Send goes</h3><p id="routeText"></p></div>
@@ -527,6 +533,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     }
     S.notes = (data && data.notes) || [];
     S.previous = (data && data.previous) || null;
+    S.message = (data && data.message) || null;
+    $("msgText").value = lsGet("fn:msg:" + S.id) || "";
     S.changedAt = (data && data.changedAt) || 0; S.sentAt = (data && data.sentAt) || 0;
     S.skill = data && "skill" in data ? data.skill : defaultSkill();
     if (previousId && previousId !== S.id && (!S.previous || S.previous.review !== previousId)) {
@@ -551,7 +559,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   async function save(opts) {
     if (!S.id) return;
     if (!(opts && opts.sent)) S.changedAt = Date.now();
-    const data = { version: 1, video: S.video, skill: S.skill, notes: S.notes, previous: S.previous, changedAt: S.changedAt, sentAt: S.sentAt, updatedAt: new Date().toISOString() };
+    const data = { version: 1, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, changedAt: S.changedAt, sentAt: S.sentAt, updatedAt: new Date().toISOString() };
     if (S.fs) {
       try {
         await S.fs.mkdir(dirOf(S.id) + "/frames", { recursive: true });
@@ -922,10 +930,12 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     const parts = [];
     if (fresh) parts.push(`${fresh} ${S.sentAt ? "new " : ""}note${plural(fresh)}`);
     if (cc.wrong) parts.push(`${cc.wrong} still wrong`);
+    const msg = $("msgText").value.trim();
+    if (msg) parts.push("message");
     const set = (on, text) => { btn.disabled = !on; btn.textContent = text; };
     if (S.sending) set(false, "Sending…");
     else if (!S.video) set(false, "Send to Claude");
-    else if (S.sentAt && !dirty) set(false, "Sent ✓ · add a note to send again");
+    else if (S.sentAt && !dirty && !msg) set(false, "Sent ✓ · add a note to send again");
     else if (parts.length) set(true, "Send " + parts.join(" + "));
     else if (cc.prevN && !total && !cc.unmarked) set(false, "All fixed ✓");
     else if (S.sentAt && dirty) set(true, "Send changes");
@@ -943,7 +953,15 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     thumbUrl(isPrev ? S.prev.id : S.id, n).then((u) => { if (u) img.src = u; });
     const nt = el("div", "nt");
     const meta = el("div", "meta");
-    meta.append(el("span", "n", isPrev ? "·" : String(num)), el("span", null, short(n.t) + (n.rect ? "" : " · frame")), el("span", "grow"));
+    meta.append(el("span", "n", isPrev ? "·" : String(num)), el("span", null, short(n.t) + (n.rect ? "" : " · frame")));
+    // A note is sent when it was written, or last edited, before the latest Send.
+    if (!isPrev && S.sentAt && Date.parse(n.editedAt || n.createdAt) <= S.sentAt) {
+      const mark = el("span", "sentmark", "✓");
+      mark.title = "Sent to Claude at " + new Date(S.sentAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      mark.setAttribute("aria-label", "Sent to Claude");
+      meta.appendChild(mark);
+    }
+    meta.appendChild(el("span", "grow"));
     const p = el("p", null, n.text);
     nt.append(meta, p);
     li.append(th, nt);
@@ -974,7 +992,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       const ok = el("button", "btn pri", "Save"), no = el("button", "btn", "Cancel");
       const row = el("div", "editrow"); row.append(no, ok);
       p.replaceWith(ta); nt.appendChild(row); ta.focus();
-      ok.onclick = async () => { const val = ta.value.trim(); if (!val) return; n.text = val; await save(); render(); };
+      ok.onclick = async () => { const val = ta.value.trim(); if (!val) return; n.text = val; n.editedAt = new Date().toISOString(); await save(); render(); };
       no.onclick = () => render();
       ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ok.click(); } if (e.key === "Escape") { e.stopPropagation(); render(); } });
     };
@@ -1252,7 +1270,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   const skillPhrase = () => !S.skill ? "" : S.skill.path ? ` using the skill at ${S.skill.path}` : S.skill.file ? ` using the skill file ${S.skill.file} (its text follows the notes)` : ` using the ${S.skill.name} skill`;
   function payload() {
     const sk = S.skill && S.skill.file ? { file: S.skill.file, text: S.skill.text.slice(0, 1200) } : S.skill;
-    const out = { label: "Spotframe: " + S.video.name, video: S.video.name, duration: +S.video.duration.toFixed(2), fps: FPS, skill: sk, notes: [] };
+    const out = { label: "Spotframe: " + S.video.name, video: S.video.name, duration: +S.video.duration.toFixed(2), fps: FPS, skill: sk, message: S.message ? S.message.text.slice(0, 800) : undefined, notes: [] };
     let size = JSON.stringify(out).length;
     for (const n of S.notes) {
       const item = { t: n.t, tc: n.tc, rect: n.rect, text: n.text.slice(0, 600) };
@@ -1262,16 +1280,17 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     }
     return out;
   }
-  const notesText = () => `Spotframe review of ${S.video.name}${skillPhrase()}\n` + S.notes.map((n) => `- ${n.tc}${n.rect ? ` box x${Math.round(n.rect.x * 100)}% y${Math.round(n.rect.y * 100)}% w${Math.round(n.rect.w * 100)}% h${Math.round(n.rect.h * 100)}%` : " whole frame"}: ${n.text}`).join("\n")
+  const notesText = (message) => `Spotframe review of ${S.video.name}${skillPhrase()}\n` + (message ? `Message from the reviewer:\n${message}\n` : "") + S.notes.map((n) => `- ${n.tc}${n.rect ? ` box x${Math.round(n.rect.x * 100)}% y${Math.round(n.rect.y * 100)}% w${Math.round(n.rect.w * 100)}% h${Math.round(n.rect.h * 100)}%` : " whole frame"}: ${n.text}`).join("\n")
     + (S.skill && S.skill.file ? `\n\nSkill file ${S.skill.file}:\n${S.skill.text}` : "");
 
   const bytes = (t) => new TextEncoder().encode(t).length;
-  function commentText(prevSent) {
+  function commentText(prevSent, message) {
     const n = S.notes.length, c = checkCounts();
     const pl = (k) => (k === 1 ? "" : "s");
     const head = [`${n} note${pl(n)}`];
     if (c.prevN) head.push(`last render: ${c.wrong} still wrong, ${c.fixed} fixed, ${c.unmarked} not checked`);
     let t = `Spotframe review of ${S.video.name}: ${head.join("; ")}${skillPhrase()}.` + (S.fs ? `\nReview folder with frames: ${dirOf(S.id)}/` : "") + "\n";
+    if (message) t += `Message from the reviewer:\n${message.slice(0, 1200)}\n`;
     if (c.prevN) {
       const checks = S.previous.checks || {};
       const box = (x) => x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame";
@@ -1299,16 +1318,22 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 
   $("sendBtn").onclick = () => {
     if (!S.video || S.sending) return;
-    const prevSent = S.sentAt || 0;
+    const prevSent = S.sentAt || 0, prevMessage = S.message;
+    const message = $("msgText").value.trim();
     S.sending = true; S.sentAt = Date.now(); S.trackSince = S.sentAt; S.progress = null; S.lastStep = 0;
+    S.message = message ? { text: message, at: new Date(S.sentAt).toISOString() } : null;
     save({ sent: true }); render();
-    const finish = (state) => { S.sending = false; setClaude(state); render(); };
-    const fail = (msg) => { S.sentAt = prevSent; save({ sent: true }); S.trackSince = 0; finish("idle"); toast(msg, 7000); };
+    const finish = (state) => {
+      S.sending = false;
+      if (state !== "idle") { $("msgText").value = ""; lsSet("fn:msg:" + S.id, ""); }
+      setClaude(state); render();
+    };
+    const fail = (msg) => { S.sentAt = prevSent; S.message = prevMessage; save({ sent: true }); S.trackSince = 0; finish("idle"); toast(msg, 7000); };
     if (S.fs) S.fs.rm(dirOf(S.id) + "/progress.json", { force: true }).catch(() => {});
     if (routeKind() === "code") {
-      copy(S.fs ? `Apply the Spotframe review in ${dirOf(S.id)}/${skillPhrase()}` : notesText());
+      copy(S.fs ? `Apply the Spotframe review in ${dirOf(S.id)}/${skillPhrase()}` : notesText(message));
       S.comments.anchorFor($("side"))
-        .then((anchor) => S.comments.sendToClaude({ anchor, text: commentText(prevSent) }))
+        .then((anchor) => S.comments.sendToClaude({ anchor, text: commentText(prevSent, message) }))
         .then(() => finish("sent"))
         .catch(() => { fail("Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude."); checkRoutes(); });
       return;
@@ -1318,18 +1343,29 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       (async () => {
         try {
           await save({ sent: true });
-          await S.fs.writeFile(DONE, JSON.stringify({ review: S.id, dir: dirOf(S.id), notes: S.notes.length, skill: S.skill, at: new Date().toISOString() }), "utf8");
+          await S.fs.writeFile(DONE, JSON.stringify({ review: S.id, dir: dirOf(S.id), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() }), "utf8");
           finish("waiting");
         } catch (e) { fail("Couldn't signal Claude: " + errText(e)); }
       })();
       return;
     }
     if (S.room && ["available", "available_if_summoned", "available_if_opened"].includes(S.canSend)) {
-      S.room.sendToClaudeSession(payload(), { deliver: "send" }).then(() => finish("pane")).catch(() => { copy(notesText()); finish("copied"); });
+      S.room.sendToClaudeSession(payload(), { deliver: "send" }).then(() => finish("pane")).catch(() => { copy(notesText(message)); finish("copied"); });
       return;
     }
-    copy(notesText()).then((ok) => { finish(ok ? "copied" : "idle"); if (!ok) toast("Couldn't copy the notes."); });
+    copy(notesText(message)).then((ok) => { finish(ok ? "copied" : "idle"); if (!ok) toast("Couldn't copy the notes."); });
   };
+
+  // The message box: kept as a draft per video, ⌘↩ sends, and the Send label follows it.
+  $("msgText").addEventListener("input", () => {
+    const ta = $("msgText"); ta.style.height = "auto"; ta.style.height = Math.min(140, Math.max(54, ta.scrollHeight)) + "px";
+    if (S.id) lsSet("fn:msg:" + S.id, ta.value);
+    render();
+  });
+  $("msgText").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!$("sendBtn").disabled) $("sendBtn").click(); }
+    if (e.key === "Escape") { e.preventDefault(); $("msgText").blur(); }
+  });
 
   /* ---------- Claude setup ---------- */
   async function refreshSetup() {

@@ -15,7 +15,7 @@ Everything goes through `~/.spotframe/`:
 | `status.json` | the app | `{"state": "loading" / "loaded" / "error", "path", "review", "message", "at"}` |
 | `reviews/<id>/review.json` | the app | the notes (below) |
 | `reviews/<id>/frames/<note id>.jpg` | the app | the frame the person paused on, with their box drawn on it |
-| `done.json` | the app | `{"review", "dir", "notes", "skill", "at"}`, written when the person presses Send to Claude |
+| `done.json` | the app | `{"review", "dir", "notes", "skill", "message", "at"}`, written when the person presses Send to Claude |
 | `reviews/<id>/progress.json` | Claude | `{"step", "detail", "at"}`: what Claude is doing with the review, shown as steps under Send |
 
 A review id is the video's file name without its extension, then `-`, then its size in bytes in base 36. The same file always maps to the same review.
@@ -56,6 +56,7 @@ This starts when the wait above ends, when a comment sent to Claude on the Spotf
 1. Show the person you have it: `rm -f ~/.spotframe/done.json` and report `received` (see "Report progress" below). If the review came as a comment, also reply in that thread in one line that you are on it. The review id is the folder name in the comment's "Review folder" line. Notes marked `[new]` in the comment were added since the last Send; the others you have seen before.
 2. Read `reviews/<id>/review.json`:
    - `skill`: the skill the person picked in the app for this review, or null. `{"name": "<skill>"}` means load that skill with the Skill tool. `{"path": "/abs/file"}` means read that file and follow it as the guide for these changes, together with any files it points to. `{"file": "<name>", "text": "..."}` means the person picked a file where the app could not see its path: follow `text` as the guide. Load it before step 3. If a named skill is not available in this session, say so and ask the person how to go on rather than guessing.
+   - `message`: `{text, at}` or null: what the person wrote in the message box with their latest Send, about the changes as a whole (a review comment carries it as "Message from the reviewer"). Read it first: it is their overall direction for this round and can apply to every note, or be a request on its own with no notes at all.
    - `video`: `name`, `path` (null when the person opened the file themselves: find it by name), `duration`, `width`, `height`, `fps`.
    - `notes[]`: `t` in seconds, `tc` as HH:MM:SS:FF, `rect` as the box in fractions of the frame from its top-left (`x`, `y`, `w`, `h`; null means the whole frame), `text`, and `frame`, the image path relative to the review folder.
    - `previous`: `{review, checks}` or null. `checks` maps each note id of the earlier review (`reviews/<previous.review>/review.json`) to `fixed` or `still-wrong`. **Still wrong** notes are open work again: redo them in this round. **Fixed** notes are done: leave them alone. Earlier notes with no check are unconfirmed: don't redo them, but name them in your summary so the person can check. A review comment lists these groups too ("Still wrong, redo these", "Not checked yet"), then the new notes.

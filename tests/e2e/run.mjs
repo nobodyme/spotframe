@@ -286,6 +286,8 @@ try {
   /* ================= 9. Send ================= */
   section = "Send";
   check("Send says how many notes go", (await text(page, "#sendBtn")) === "Send 2 notes", await text(page, "#sendBtn"));
+  await page.fill("#msgText", "Make it punchier for the booth");
+  check("A message adds to what Send says", await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes + message"), await text(page, "#sendBtn"));
   await page.click("#sendBtn");
   await page.click("#sendBtn", { force: true }).catch(() => {});
   await until(async () => (await comments(page)).length >= 1, 3000);
@@ -293,6 +295,10 @@ try {
   let sent = await comments(page);
   check("A double click sends the review once", sent.length === 1, `${sent.length} sends`);
   check("The review names the video, the notes and the skill", sent[0] && sent[0].startsWith("Spotframe review of clip.mp4: 2 notes") && sent[0].includes("using the sea-demo-video skill") && sent[0].includes("Box note one, edited"), sent[0]);
+  check("The message goes at the top of the review", sent[0] && /Message from the reviewer:\nMake it punchier for the booth/.test(sent[0]), sent[0]);
+  check("The message box clears after sending", (await page.inputValue("#msgText")) === "");
+  check("The message is saved with the review for Claude", readJSON(path.join(rdir, "review.json"))?.message?.text === "Make it punchier for the booth");
+  check("Sent notes show a green sent mark", (await page.locator("#noteList .sentmark").count()) === 2, await page.locator("#noteList .sentmark").count());
   check("After sending, Send is greyed out and says so", await page.isDisabled("#sendBtn") && (await text(page, "#sendBtn")).startsWith("Sent ✓"), await text(page, "#sendBtn"));
   check("The step list starts at Sent", await until(async () => (await text(page, "#steps .step.cur")).startsWith("Sent")), await text(page, "#steps"));
   const progress = (step, detail) => fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step, detail, at: new Date().toISOString() }));
@@ -310,11 +316,19 @@ try {
   await sleep(300);
   await typedNote(page, "Late new note");
   check("Adding a note re-enables Send and says one new note", await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note"), await text(page, "#sendBtn"));
+  check("The new note has no sent mark until it is sent", (await page.locator("#noteList .sentmark").count()) === 2 && (await noteCount(page)) === 3);
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length >= 2, 3000);
   sent = await comments(page);
   const lines = (sent[1] || "").split("\n").filter((l) => l.startsWith("- "));
   check("The second send marks only the new note [new]", lines.filter((l) => l.includes("[new]")).length === 1 && lines.find((l) => l.includes("[new]"))?.includes("Late new note"), sent[1]);
+  check("Once sent, the new note gets its sent mark too", await until(async () => (await page.locator("#noteList .sentmark").count()) === 3));
+  await page.fill("#msgText", "Also keep the pacing calm");
+  check("A message alone can be sent", await until(async () => (await text(page, "#sendBtn")) === "Send message" && !(await page.isDisabled("#sendBtn"))), await text(page, "#sendBtn"));
+  await page.locator("#msgText").press("Meta+Enter");
+  await until(async () => (await comments(page)).length >= 3, 3000);
+  sent = await comments(page);
+  check("⌘↩ in the message box sends a message-only review", sent[2] && sent[2].includes("Message from the reviewer:\nAlso keep the pacing calm") && !sent[2].includes("[new]"), sent[2]);
 
   /* ================= 10. Switching videos ================= */
   section = "Switch videos";
@@ -358,9 +372,9 @@ try {
   check("Last render counts the marks", await until(async () => (await text(page, "#prevCount")) === "1 fixed · 1 still wrong · 1 to check"), await text(page, "#prevCount"));
   check("Send offers the still-wrong note", (await text(page, "#sendBtn")) === "Send 1 still wrong", await text(page, "#sendBtn"));
   await page.click("#sendBtn");
-  await until(async () => (await comments(page)).length >= 3, 3000);
+  await until(async () => (await comments(page)).length >= 4, 3000);
   sent = await comments(page);
-  check("The send lists the still-wrong and unchecked notes by name", sent[2] && /last render: 1 still wrong, 1 fixed, 1 not checked/.test(sent[2]) && /Still wrong, redo these[^]*Box note one, edited/.test(sent[2]) && /Not checked yet[^]*Late new note/.test(sent[2]), sent[2]);
+  check("The send lists the still-wrong and unchecked notes by name", sent[3] && /last render: 1 still wrong, 1 fixed, 1 not checked/.test(sent[3]) && /Still wrong, redo these[^]*Box note one, edited/.test(sent[3]) && /Not checked yet[^]*Late new note/.test(sent[3]), sent[3]);
   await page.locator("#prevList > li").nth(0).locator("button.fix").click();
   await page.locator("#prevList > li").nth(2).locator("button.fix").click();
   check("When everything is fixed and nothing is new, Send says All fixed", await until(async () => (await text(page, "#sendBtn")) === "All fixed ✓" && (await page.isDisabled("#sendBtn"))), await text(page, "#sendBtn"));
