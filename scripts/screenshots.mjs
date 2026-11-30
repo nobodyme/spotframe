@@ -1,11 +1,11 @@
-// Redraws the README pictures in docs/screenshots/. Run with `make screenshots`.
+// Redraws the README pictures. Run with `make screenshots`.
 //
 // Renders a short, made-up title-card clip in two versions (the second with two of the
 // notes fixed), then drives the built app with the end-to-end test's stand-in runtime,
 // playing Claude's part through the files it would write: a review of the first version,
-// Send, Claude's progress, the new version and the Last render checks. Saves two
-// screenshots, the round as build/workflow.gif and .mp4 (uploaded elsewhere, not
-// kept in the repo), and the app icon exactly as the app draws it.
+// Send, Claude's progress, the new version and the Last render checks. Saves the round as
+// build/workflow.gif and .mp4 (uploaded to GitHub, not kept in the repo) and the app icon,
+// exactly as the app draws it, to docs/screenshots/icon.png.
 import { chromium } from "playwright";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -96,18 +96,10 @@ try {
     document.body.appendChild(c);
     addEventListener("mousemove", (e) => { c.style.transform = `translate(${e.clientX - 2}px,${e.clientY - 1}px)`; }, true);
   });
-  const cursor = (on) => page.evaluate((v) => { document.getElementById("__cursor").style.visibility = v ? "visible" : "hidden"; }, on);
 
   // Record the round as 2x frames (about 15 a second), each stamped with when it was taken.
   const cdp = await page.context().newCDPSession(page);
   const CLIP = { x: 0, y: 0, width: 1360, height: 860, scale: 2 };
-  // Screenshots go through the same capture as the recording, so the page never resizes mid-run.
-  const shot = async (name) => {
-    await cursor(false);
-    const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip: CLIP });
-    fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(data, "base64"));
-    await cursor(true);
-  };
   const frames = [];
   let recording = false, recorder = null;
   const record = () => {
@@ -176,7 +168,6 @@ try {
   await sleep(400);
   await page.locator("#noteList > li").nth(1).locator("p").click();
   await sleep(500);
-  await shot("review");
 
   // Send. Claude reports its progress, then sends the new version back.
   await clickOn(page.locator("#sendBtn"));
@@ -203,21 +194,26 @@ try {
   await clickOn(prev(1).locator("p"));
   await until(async () => !(await visible(page, "#toast")), 5000);
   await sleep(1500);
-  await shot("last-render");
   await sleep(1200);
   recording = false; await recorder;
 
-  // Frames to an HD video, then to a GIF that autoplays in the README: 1536 wide so it stays
-  // under GitHub's 10 MB upload limit, one palette, error-diffusion dither so gradients stay
+  // Frames to an HD video, then to a GIF that autoplays in the README: as wide as fits
+  // under GitHub's 10 MB upload limit (1536 or less), one palette, error-diffusion dither so gradients stay
   // smooth, and only the changed rectangle of each frame redrawn.
   const list = frames.map((f, i) => `file '${f.file}'\nduration ${((frames[i + 1]?.at ?? f.at + 1.5) - f.at).toFixed(3)}`).join("\n");
   fs.writeFileSync(path.join(WORK, "frames.txt"), list + `\nfile '${frames.at(-1).file}'\n`);
   const mp4 = path.join(BUILD, "workflow.mp4");
   execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(WORK, "frames.txt"),
     "-vf", "fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "14", "-movflags", "+faststart", mp4]);
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", mp4,
-    "-vf", "fps=12,scale=1536:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff:max_colors=256[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle",
-    "-loop", "0", path.join(BUILD, "workflow.gif")]);
+  // The size depends on what's on screen, so step the width down until it fits.
+  const gif = path.join(BUILD, "workflow.gif"), LIMIT = 10e6;
+  for (const width of [1536, 1440, 1344, 1280]) {
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-i", mp4,
+      "-vf", `fps=12,scale=${width}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff:max_colors=256[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle`,
+      "-loop", "0", gif]);
+    if (fs.statSync(gif).size < LIMIT) { console.log(`GIF is ${width} wide`); break; }
+  }
+  if (fs.statSync(gif).size >= LIMIT) console.warn("⚠ The GIF is still over GitHub's 10 MB upload limit");
 
   // Flicker scan: a frame that differs from both neighbours while they match each other is a
   // one-frame flash. The end-to-end test can't see pixels; this is the pass that can.
@@ -235,7 +231,7 @@ try {
 
   if (errors.length) throw new Error("page errors: " + errors.join("; "));
   const size = (f) => (fs.statSync(f).size / 1e6).toFixed(1) + " MB";
-  console.log(`wrote docs/screenshots/ (icon.png, review.png, last-render.png), build/workflow.gif (${size(path.join(BUILD, "workflow.gif"))}) and build/workflow.mp4 (${size(mp4)}) from ${frames.length} frames. Send said: ${await text(page, "#sendBtn")}`);
+  console.log(`wrote docs/screenshots/icon.png, build/workflow.gif (${size(path.join(BUILD, "workflow.gif"))}) and build/workflow.mp4 (${size(mp4)}) from ${frames.length} frames. Send said: ${await text(page, "#sendBtn")}`);
 } finally {
   await browser.close();
   server.close();

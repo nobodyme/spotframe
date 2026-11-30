@@ -10,7 +10,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | `src/skill.md` | The `spotframe` skill: how a Claude session opens videos in the app and applies reviews. The app's "Claude guide" installs it to `~/.claude/skills/spotframe/` |
 | `src/sample.mp4` | The "Try a sample clip" video |
 | `scripts/build.py` | Writes `build/spotframe.html` (the page to publish), `build/SKILL.md` and `build/sample.mp4`. `make build URL=<artifact link>` points the guide at that copy |
-| `scripts/screenshots.mjs` | Redraws `docs/screenshots/` (the icon and two screenshots) and `build/workflow.gif` and `.mp4` |
+| `scripts/screenshots.mjs` | Redraws `docs/screenshots/icon.png` and records `build/workflow.gif` and `.mp4` |
 | `tests/e2e/` | The end-to-end test. `harness.mjs` (server, throwaway home folder, browser session) is shared with the screenshots |
 
 ## How the app talks to Claude
@@ -57,7 +57,7 @@ Run these after a change that touches them, and after a platform update:
 make screenshots        # ~2 min, needs ffmpeg
 ```
 
-Renders a made-up "Lumen" launch card in two versions, then drives the real page with the test's stand-in runtime and plays Claude's part through the files it would write: notes, Send, progress, the new version and the checks. Writes `docs/screenshots/icon.png` (as the app draws it for the Dock), `review.png` and `last-render.png`, and the round as `build/workflow.gif` (1536 wide, under GitHub's 10 MB upload limit, so it autoplays in the README) and an HD `build/workflow.mp4` (2720 wide). Neither goes in the repo: drag the GIF into a GitHub comment or the README editor to upload it, and use the `https://github.com/user-attachments/assets/...` link it gives as the README's `<img src>`. It also scans the recording for one-frame flashes, the one check here that sees pixels: a flash the app causes is a bug, so fix it and add the end-to-end check that would have caught it. Rerun after a visible change and commit the pictures with it.
+Renders a made-up "Lumen" launch card in two versions, then drives the real page with the test's stand-in runtime and plays Claude's part through the files it would write: notes, Send, progress, the new version and the checks. Writes `docs/screenshots/icon.png` (as the app draws it for the Dock) and the round as `build/workflow.gif` (up to 1536 wide, stepped down until it's under GitHub's 10 MB upload limit, so it autoplays in the README) and an HD `build/workflow.mp4` (2720 wide). Neither goes in the repo: drag the GIF into a GitHub comment or the README editor to upload it, and use the `https://github.com/user-attachments/assets/...` link it gives as the README's `<img src>`. It also scans the recording for one-frame flashes, the one check here that sees pixels: a flash the app causes is a bug, so fix it and add the end-to-end check that would have caught it. Rerun after a visible change: commit the icon, and upload the new GIF.
 
 ## Publishing
 

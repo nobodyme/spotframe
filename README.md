@@ -11,21 +11,15 @@ A Mac app for reviewing the videos Claude renders. Pause on a frame, box the spo
 </p>
 
 - **Point at the frame, not the timestamp.** Press **N** and drag a box over the part you mean, click a spot, or just type for the whole frame. Every note keeps its timecode and a picture of the frame with your box on it.
-- **Talk instead of typing.** The mic button dictates a note.
 - **Send once, watch it land.** **Send** hands the notes and an optional message to the Claude Code session the app is attached to. Steps under the button follow Claude: received, working on note 2 of 3, rendering, new version ready.
 - **Check the new version against the last.** Claude opens its re-render in the app with your earlier notes beside it. Mark each one Fixed or Still wrong, press **C** to flip to the last render's frame, and send back only what's still wrong.
 - **Bring your own skill.** Attach a skill by name or file, such as your video-making skill, and Claude applies the notes with it.
 - **Frame-accurate keys.** **Space** plays, **,** and **.** step one frame, **←** **→** jump a second, **⇧** with them jumps five, **⌘B** hides the notes.
 - **Everything stays on your Mac.** Notes and frames are plain files in `~/.spotframe/`, which is where Claude reads them.
 
-<p align="center">
-  <img src="docs/screenshots/review.png" width="440" alt="Three notes on a launch card: two boxed spots and one on the whole frame, with a message for Claude above Send">
-  <img src="docs/screenshots/last-render.png" width="440" alt="The new version open, with the earlier notes marked Fixed, Fixed and Still wrong, and Send offering the one still wrong">
-</p>
-
 ## Install your own copy
 
-Spotframe is a Claude artifact that you install as a Mac app from the Claude desktop app. Publish your own copy from your own account. An artifact gets file access, dictation and **Send** only for its owner's account, so a copy someone else published can play videos and take notes but can't reach your files or your Claude Code.
+Spotframe is a Claude artifact that you install as a Mac app from the Claude desktop app. Publish your own copy from your own account. An artifact gets file access and **Send** only for its owner's account, so a copy someone else published can play videos and take notes but can't reach your files or your Claude Code.
 
 ### What you need
 
@@ -60,4 +54,4 @@ The second build writes your link into the guide Claude reads, so your sessions 
 
 ## Development
 
-[DEVELOPMENT.md](DEVELOPMENT.md) covers the layout, how the app and Claude talk through files, the end-to-end test (`make verify`) and the README pictures (`make screenshots`).
+[DEVELOPMENT.md](DEVELOPMENT.md) covers the layout, how the app and Claude talk through files, the end-to-end test (`make verify`) and the README GIF and icon (`make screenshots`).

@@ -6,7 +6,7 @@ help:
 	@echo "              URL=https://claude.ai/artifact/<id> builds for your own copy"
 	@echo "make e2e      Run the end-to-end test (headless Chromium, ~30 s)"
 	@echo "make verify   Build, then the end-to-end test"
-	@echo "make screenshots  Redraw the README pictures in docs/screenshots/"
+	@echo "make screenshots  Redraw the icon and record the README GIF"
 	@echo "make clean    Delete build output"
 
 build:
