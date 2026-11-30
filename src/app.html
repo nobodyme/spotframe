@@ -277,7 +277,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
         <div class="row"><button class="btn pick" id="skillPick">Choose skill file…</button></div>
         <div class="file" id="skillFile" hidden></div>
         <div class="lbl">Or a skill Claude already has, by name</div>
-        <input id="skillName" type="text" placeholder="e.g. sea-demo-video" autocomplete="off" spellcheck="false">
+        <input id="skillName" type="text" placeholder="e.g. video-review" autocomplete="off" spellcheck="false">
         <div class="sugg" id="skillSugg"></div>
         <div class="row"><button class="btn" id="skillNone">No skill</button></div>
         <input type="file" id="skillFilePick" accept=".md,.markdown,.txt,text/*" hidden>
@@ -836,31 +836,36 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   }
   const roundRect = (r) => ({ x: +r.x.toFixed(4), y: +r.y.toFixed(4), w: +r.w.toFixed(4), h: +r.h.toFixed(4) });
 
-  let saving = false;
-  async function saveNote() {
-    if (saving || S.mode !== "compose") return;
+  // Saving frees the note field at once, so the next note can start straight away; the
+  // frame is grabbed first, and the slow part (encoding, writing to disk) runs in order behind.
+  let saveQueue = Promise.resolve();
+  function saveNote() {
+    if (S.mode !== "compose") return;
     const text = $("cText").value.trim();
     if (!text) { $("cText").focus(); toast("Write what should change first."); return; }
-    saving = true;
-    try {
-      const d = S.draft;
-      if (Math.abs(v.currentTime - d.t) > 1 / FPS) { v.currentTime = d.t; await new Promise((r) => v.addEventListener("seeked", r, { once: true })); }
-      const id = "n" + Date.now().toString(36);
-      const note = { id, t: +d.t.toFixed(3), tc: tc(d.t), rect: d.rect && roundRect(d.rect), text, frame: `frames/${id}.jpg`, createdAt: new Date().toISOString() };
-      const blob = await snapshot(d.rect);
-      S.urls[S.id + "/" + id] = URL.createObjectURL(blob);
+    const d = S.draft, rid = S.id;
+    const id = "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const note = { id, t: +d.t.toFixed(3), tc: tc(d.t), rect: d.rect && roundRect(d.rect), text, frame: `frames/${id}.jpg`, createdAt: new Date().toISOString() };
+    const shot = Math.abs(v.currentTime - d.t) > 1 / FPS
+      ? new Promise((r) => { v.addEventListener("seeked", r, { once: true }); v.currentTime = d.t; }).then(() => snapshot(d.rect))
+      : snapshot(d.rect);
+    cancelNote(); S.sel = id; drawBox(note.rect);
+    saveQueue = saveQueue.then(async () => {
+      const blob = await shot;
+      if (S.id !== rid) return;
+      S.urls[rid + "/" + id] = URL.createObjectURL(blob);
       if (!S.fs) note.thumb = await smallThumb(blob).catch(() => undefined);
       if (S.fs) {
         try {
-          await S.fs.mkdir(dirOf(S.id) + "/frames", { recursive: true });
-          await S.fs.writeFile(dirOf(S.id) + "/" + note.frame, new Uint8Array(await blob.arrayBuffer()));
+          await S.fs.mkdir(dirOf(rid) + "/frames", { recursive: true });
+          await S.fs.writeFile(dirOf(rid) + "/" + note.frame, new Uint8Array(await blob.arrayBuffer()));
         } catch (e) { toast("Couldn't save the frame: " + errText(e), 6000); }
       }
+      if (S.id !== rid) return;
       S.notes.push(note); S.notes.sort((a, b) => a.t - b.t);
-      cancelNote(); S.sel = id; drawBox(note.rect);
       await save(); render();
       const li = $("noteList").querySelector(`[data-id="${id}"]`); if (li) li.scrollIntoView({ block: "nearest" });
-    } finally { saving = false; }
+    }).catch((e) => toast("Couldn't save the note: " + errText(e), 6000));
   }
 
   async function thumbUrl(rid, note) {

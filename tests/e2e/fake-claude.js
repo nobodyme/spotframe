@@ -45,7 +45,7 @@
       manage: async () => { sf.manageCalls++; },
     },
     window: { setOptions: async (o) => ({ applied: "now", reloading: false, options: o }) },
-    app: { dock: { setIcon: async () => ({ written: true }) } },
+    app: { dock: { setIcon: async (icon) => { sf.dockIcon = icon; return { written: true }; } } },
     fs,
     childProcess: {
       exec: async (cmd) => {
