@@ -122,7 +122,12 @@ try {
   check("Hidden panels stay hidden at start (setup sheet, confirm dialog, hover preview, note field)",
     !(await visible(page, "#setup")) && !(await visible(page, "#confirm")) && !(await visible(page, "#hoverTip")) && !(await visible(page, "#composer")));
   check("No file-access banner when access is already on", await until(async () => !(await text(page, "#bannerText")).includes("file access"), 3000), await text(page, "#bannerText"));
-  check("Before Claude Code is set up, a banner offers to set it up", await until(async () => (await text(page, "#bannerBtn")) === "Set up Claude Code", 3000), await text(page, "#banner"));
+  // The start screen is a checklist: file access, Claude Code, then a video.
+  const startSteps = () => page.$$eval("#startList li", (lis) => lis.map((li) => [li.className, li.querySelector("b").textContent, [...li.querySelectorAll(".acts button")].map((b) => b.textContent).join("+")].join(" | ")));
+  check("Before Claude Code is set up, the start screen lists three steps, with step 2 offering the setup or Skip",
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["done | File access is on | ", "now | Let Claude Code pick up your reviews | Skip+Set up…", "later | Open a video | "]), 3000),
+    JSON.stringify(await startSteps()));
+  check("There's no setup banner over the start screen any more", !(await visible(page, "#banner")), await text(page, "#banner"));
   const hint = await text(page, ".hint");
   check("Hint bar lists the shortcuts", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Hide notes"].every((k) => hint.includes(k)), hint);
   check("Send's destination reads Sends to Claude Code, with an info icon that says it opens more", (await until(async () => (await text(page, "#routeLabel")) === "Sends to Claude Code", 3000)) && (await visible(page, "#routeBtn .info")), await text(page, "#routeLabel"));
@@ -169,7 +174,9 @@ try {
     fs.existsSync(path.join(s.home, ".claude/skills/spotframe/SKILL.md")) && fs.existsSync(path.join(s.home, ".claude/skills/spotframe/spotframe.sh"))
     && fs.readFileSync(path.join(s.home, ".claude/skills/spotframe/spotframe.sh"), "utf8") === fs.readFileSync(path.join(BUILD, "spotframe.sh"), "utf8"));
   check("Once set up, the skill menu says Claude is ready", await until(async () => (await text(page, "#guideText")).includes("ready"), 2000), await text(page, "#guideText"));
-  check("Once set up, the setup banner goes", await until(async () => !(await visible(page, "#banner")), 2000), await text(page, "#banner"));
+  check("Once set up, step 2 ticks off and step 3 offers Open video",
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["done | File access is on | ", "done | Claude Code is set up | ", "now | Open a video | Open video…"]), 2000),
+    JSON.stringify(await startSteps()));
   await page.keyboard.press("Escape");
   await runSetup();
   await sleep(300);
@@ -181,6 +188,35 @@ try {
     await until(async () => (await text(page, "#setupState")).includes("isn't valid JSON"), 2000) && fs.readFileSync(settingsFile, "utf8") === "{ not json",
     await text(page, "#setupState"));
   await page.click("#setupClose");
+  // Rules in place, guide out of date (a new Spotframe version changed it): it updates itself, no step to click.
+  fs.writeFileSync(settingsFile, JSON.stringify({ permissions: { allow: RULES } }, null, 2));
+  const guideFile = path.join(s.home, ".claude/skills/spotframe/SKILL.md");
+  fs.writeFileSync(guideFile, "an older guide\n");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  check("With the rules in place, a changed guide updates itself and nothing asks",
+    await until(async () => fs.readFileSync(guideFile, "utf8") === fs.readFileSync(path.join(BUILD, "SKILL.md"), "utf8"), 3000)
+      && JSON.stringify(await startSteps()) === JSON.stringify(["done | File access is on | ", "done | Claude Code is set up | ", "now | Open a video | Open video…"]),
+    JSON.stringify(await startSteps()));
+  // A new version needs a rule the earlier setup didn't have: step 2 comes back naming only that.
+  fs.writeFileSync(settingsFile, JSON.stringify({ permissions: { allow: RULES.slice(0, 2) } }, null, 2));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  check("A rule the earlier setup lacked brings step 2 back, naming only what's new",
+    await until(async () => (await startSteps())[1] === "now | Allow one more thing for Claude Code | Later+Review…", 3000)
+      && (await text(page, "#startList li:nth-child(2)")).includes("show you each new version") && !(await text(page, "#startList li:nth-child(2)")).includes("read your notes"),
+    JSON.stringify(await startSteps()));
+  await page.click('#startList li:nth-child(2) button:has-text("Later")');
+  check("Later skips it for now, and Open video is offered",
+    await until(async () => JSON.stringify((await startSteps()).slice(1)) === JSON.stringify(["done | Claude Code setup skipped | Set up…", "now | Open a video | Open video…"]), 2000),
+    JSON.stringify(await startSteps()));
+  await page.click('#startList li:nth-child(2) button:has-text("Set up…")');
+  check("The sheet marks the new permission as New, and only that one",
+    await until(async () => (await visible(page, "#setup")) && (await page.evaluate(() => document.getElementById("permOpen").classList.contains("new") && !document.getElementById("permNotes").classList.contains("new"))), 2000));
+  await page.click("#scriptMore");
+  check("What the script does opens a plain summary", await visible(page, "#scriptExplain") && (await text(page, "#scriptExplain")).includes("Wait for you"), await text(page, "#scriptExplain"));
+  await page.click("#setupWrite");
+  check("Allow adds just the missing rule and step 2 ticks off",
+    await until(async () => JSON.stringify(readJSON(settingsFile)?.permissions.allow) === JSON.stringify(RULES) && (await startSteps())[1] === "done | Claude Code is set up | ", 3000),
+    JSON.stringify(readJSON(settingsFile)) + " " + JSON.stringify(await startSteps()));
 
   /* ================= 2. Open a video ================= */
   section = "Open a video";
@@ -392,6 +428,7 @@ try {
   // A session without the Spotframe guide never writes progress.json, and a busy one or one
   // waiting on a permission prompt writes it late. The comment was delivered, so after a
   // minute of silence the app must not suggest the session is closed.
+  check("The review comment tells the session to load the Spotframe guide, so one started before the guide changed reads the current one", sent[0] && sent[0].includes("Load the spotframe skill first"), sent[0]);
   check("The review comment tells Claude where to report progress", sent[0] && sent[0].includes(`~/.spotframe/reviews/${rid}/progress.json`), sent[0]);
   await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 90000; });
   const quiet = await until(async () => { const g = await prog(); return /\d+ min ago/.test(g.time) ? g.detail : null; }, 3000);
@@ -544,8 +581,8 @@ try {
   section = "File access";
   s = await session("access", { access: "prompt" });
   page = s.page;
-  check("With access off, the start screen asks for file access instead of offering Open video",
-    await until(async () => (await visible(page, "#emptyAccess")) && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
+  check("With access off, the start screen's first step asks for file access, and Open video waits",
+    await until(async () => (await text(page, "#startList li:first-child")).includes("Turn on file access") && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
     await text(page, "#empty"));
   check("With access off, there's no separate file-access banner", !(await visible(page, "#banner")), await text(page, "#banner"));
   await page.evaluate(() => {
@@ -556,11 +593,11 @@ try {
   await sleep(500);
   check("With access off, a dropped video isn't opened, and the app says why",
     (await page.evaluate(() => document.getElementById("frame").hidden)) && (await text(page, "#toast")).includes("file access"), await text(page, "#toast"));
-  await page.click("#emptyAccess");
-  check("Turn on file access asks once, then Open video appears",
-    await until(async () => (await visible(page, "#emptyOpen")) && (await visible(page, "#openBtn")) && !(await visible(page, "#emptyAccess")), 4000)
-      && (await page.evaluate(() => window.__sf.permissionRequests)) === 1, await text(page, "#empty"));
-  check("Once access is on, the next banner offers the Claude Code setup", await until(async () => (await text(page, "#bannerBtn")) === "Set up Claude Code", 3000), await text(page, "#banner"));
+  await page.click('#startList li:first-child button:has-text("Turn on")');
+  const steps2 = () => page.$$eval("#startList li", (lis) => lis.map((li) => li.className + " | " + li.querySelector("b").textContent));
+  check("Turn on file access asks once, then step 1 ticks off and the Claude Code step is next",
+    await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["done | File access is on", "now | Let Claude Code pick up your reviews", "later | Open a video"]), 4000)
+      && (await visible(page, "#openBtn")) && (await page.evaluate(() => window.__sf.permissionRequests)) === 1, JSON.stringify(await steps2()));
   check("No script errors in the access session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -667,6 +704,13 @@ try {
   check("Picking it brings it back where you left it: same frame, its note, no dialog",
     await until(async () => (await text(page, "#fileLabel")).includes("b.mp4") && (await text(page, "#tcNow")) === "00:00:02:15" && (await noteCount(page)) === 1, 4000) && !(await visible(page, "#confirm")),
     `${await text(page, "#fileLabel")} ${await text(page, "#tcNow")} ${await noteCount(page)} notes`);
+  // a.mp4's new version was left before its earlier note was checked, so it still waits on you.
+  await page.click("#swBtn");
+  check("A new version left before its earlier notes were checked stays in the switcher, with how many are left",
+    await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Yours", "b.mp4 | On screen · 1 note not sent", "a.mp4 | 1 note to check"]), 2000), JSON.stringify(await swRows()));
+  await page.click('#swPop .vrow:has-text("a.mp4")');
+  check("Picking it reopens that version with the note to check",
+    await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

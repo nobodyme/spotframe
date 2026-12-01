@@ -218,8 +218,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .sh .h { font-weight: 600; display: flex; gap: 6px; }
 .sh .h span { color: var(--t3); font-weight: 500; }
 .sh .h { align-items: center; }
-.sh .clr { margin-left: 6px; height: 22px; padding: 0 7px; border-radius: 5px; font-size: 11px; font-weight: 500; color: var(--t3); }
-.sh .clr:hover { background: var(--raised); color: var(--t1); }
+.sh .clr { margin-left: 8px; height: 22px; padding: 0 8px; border-radius: 5px; font-size: 11px; font-weight: 500; color: var(--t1); background: var(--raised); box-shadow: inset 0 0 0 1px var(--bd2); }
+.sh .clr:hover { background: var(--hover); }
 .btn.danger { background: #e5484d; color: #fff; font-weight: 600; }
 .btn.danger:not(:disabled):hover { background: #f0585d; color: #fff; }
 .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: var(--well); border-radius: 7px; padding: 2px; height: 26px; width: 132px; box-sizing: border-box; }
@@ -289,8 +289,34 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .sheet p { margin: 4px 0 0; color: var(--t2); font-size: 12px; }
 .sheet code { font: 12px var(--mono); color: var(--t1); }
 .sheet pre { margin: 0; overflow: auto; background: var(--well); border-radius: 8px; padding: 12px; font: 11px/1.55 var(--mono); color: var(--t2); white-space: pre-wrap; }
-.sheet .setup-list { margin: 8px 0 0; padding-left: 18px; color: var(--t2); font-size: 12px; display: grid; gap: 4px; }
-.sheet .rules { display: grid; gap: 2px; margin-top: 4px; }
+.sheet.setup { width: min(560px, 100%); grid-template-rows: minmax(0, 1fr) auto; }
+.sheet .sbody { overflow: auto; display: grid; gap: 10px; align-content: start; }
+.sheet .aside { color: var(--t3); }
+.perm { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 3px 10px; padding: 11px 12px; border-radius: 9px; background: var(--well); box-shadow: inset 0 0 0 1px var(--bd); font-size: 12.5px; color: var(--t2); }
+.perm > :not(.ic) { grid-column: 2; }
+.perm .ic { grid-row: 1 / span 4; grid-column: 1; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--vio-soft); color: var(--vio-text); }
+.perm b { color: var(--t1); font-weight: 500; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+.perm .newtag { font: 600 10px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ice-ink); background: var(--ice); padding: 3px 5px; border-radius: 4px; }
+.perm.new { box-shadow: inset 0 0 0 1px var(--ice); }
+.perm code, .sheet .sbody code { font: 11.5px var(--mono); color: var(--t1); background: var(--raised); padding: 1px 5px; border-radius: 4px; }
+.more { justify-self: start; color: var(--ice); font-size: 12px; }
+.more:hover { text-decoration: underline; }
+.explain { display: grid; gap: 5px; padding: 9px 11px; border-radius: 7px; background: var(--raised); font-size: 12px; color: var(--t2); }
+.explain ol { margin: 0; padding-left: 16px; display: grid; gap: 3px; }
+.explain b { color: var(--t1); font-weight: 500; }
+/* Start screen: the three steps to a first review */
+.empty.steps0 { text-align: left; justify-items: stretch; padding: 10px; width: min(440px, 100%); box-sizing: border-box; gap: 0; }
+.empty.steps0 > :not(.start) { display: none; }
+.start { list-style: none; margin: 0; padding: 0; display: grid; }
+.start li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; }
+.start li + li { box-shadow: inset 0 1px 0 var(--bd); }
+.start .m { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 600 11px var(--mono); box-shadow: inset 0 0 0 1.5px var(--t3); color: var(--t3); }
+.start .done .m { background: rgba(52,199,123,.16); box-shadow: none; color: var(--ok); }
+.start .now .m { box-shadow: inset 0 0 0 1.5px var(--ice); color: var(--ice); }
+.start .w b { display: block; color: var(--t1); font-weight: 500; font-size: 13px; }
+.start .later .w b { color: var(--t3); }
+.start .w span { display: block; font-size: 12px; color: var(--t2); }
+.start .acts { display: flex; gap: 4px; }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; margin: 14px 0 2px; align-items: center; font-size: 13px; }
 .keys dt { display: flex; gap: 3px; justify-content: flex-end; }
 .keys dd { margin: 0; color: var(--t2); }
@@ -359,6 +385,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <h1 id="emptyTitle">Drop a video to review it</h1>
       <p id="emptyText">Pause anywhere, box the part of the frame you mean, and write what should change. Claude gets every note with the exact frame.</p>
       <div class="row"><button class="btn pri" id="emptyOpen">Open video…</button><button class="btn pri" id="emptyAccess" hidden>Turn on file access</button></div>
+      <ol class="start" id="startList" aria-label="Getting started"></ol>
     </div>
     <div class="banner" id="banner" hidden><span id="bannerText"></span><button class="btn" id="bannerBtn" hidden></button></div>
     <div class="banner ready" id="readyBar" hidden><span id="readyText"></span><button class="btn pri" id="readyBtn">Open</button></div>
@@ -460,18 +487,25 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 </div>
 
 <div class="scrim" id="setup" hidden>
-  <div class="sheet" role="dialog" aria-labelledby="setupTitle">
-    <div>
-      <h2 id="setupTitle">Set up Claude for Spotframe</h2>
-      <p>Claude Code on this Mac then opens videos here, picks up what you send and shows its progress, without asking you about Spotframe's files each time.</p>
-      <ul class="setup-list">
-        <li>Writes the Spotframe guide and its helper script to <code>~/.claude/skills/spotframe/</code>, replacing any earlier copy.</li>
-        <li>Adds these rules to <code>~/.claude/settings.json</code>, so Claude Code reads and writes Spotframe's review files without asking. Your other settings stay as they are.<span class="rules" id="setupRules"></span></li>
-      </ul>
-      <p>Claude still asks before it changes your project or renders a new version. For hands-off reviews, run that Claude Code session in Auto mode.</p>
+  <div class="sheet setup" role="dialog" aria-labelledby="setupTitle">
+    <div class="sbody">
+      <h2 id="setupTitle">Let Claude Code work with Spotframe</h2>
+      <p>Claude Code gets two permissions, both limited to Spotframe’s own files. It still asks before it changes your project or renders.</p>
+      <p class="aside">This is separate from the file access you gave Spotframe: that lets this app save your notes. These let Claude Code, a different program, read them without asking.</p>
+      <div class="perm" id="permNotes"><span class="ic" aria-hidden="true">✎</span><b>Read your notes and show its progress <span class="newtag" hidden>New</span></b><span>Only covers Spotframe’s folder (<code>~/.spotframe/**</code>). For anything else, Claude Code asks you as usual.</span></div>
+      <div class="perm" id="permOpen"><span class="ic" aria-hidden="true">▶</span><b>Show you each new version <span class="newtag" hidden>New</span></b><span>Lets Claude put each new version in front of you in Spotframe, without stopping to ask.</span>
+        <button class="more" id="scriptMore" aria-expanded="false">What the script does ›</button>
+        <div class="explain" id="scriptExplain" hidden>
+          <b>spotframe.sh · two commands</b>
+          <ol><li><b>Open a video:</b> tells Spotframe which new version to show you, then waits a moment to hear back that it opened.</li>
+          <li><b>Wait for you:</b> only needed when Spotframe isn’t connected to a Claude Code session. It lets Claude sit and wait while you review, and tells Claude as soon as you press Send.</li></ol>
+          <span>Reads and writes only <code>~/.spotframe/</code>. No network, no other programs, and it deletes only its own two status files there.</span>
+        </div>
+      </div>
+      <p>Also installs the guide Claude reads, in <code>~/.claude/skills/spotframe/</code>. <button class="more" id="guideMore" aria-expanded="false">Show the guide ›</button></p>
+      <pre id="skillPreview" hidden></pre>
     </div>
-    <pre id="skillPreview"></pre>
-    <div class="sf"><span id="setupState"></span><button class="btn" id="setupClose">Close</button><button class="btn pri" id="setupWrite">Set up</button></div>
+    <div class="sf"><span id="setupState"></span><button class="btn" id="setupClose">Not now</button><button class="btn pri" id="setupWrite">Allow</button></div>
   </div>
 </div>
 
@@ -659,7 +693,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     render();
     buildStrip();
     rememberRecent(S.video); buildMenu();
-    restorePlace(); refreshSwitch();
+    restorePlace(); notePending(); refreshSwitch();
+    lsSet("fn:opened", "1"); renderStart();
   }
 
   async function loadReview(previousId) {
@@ -699,7 +734,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       await S.fs.mkdir(dirOf(S.id) + "/frames", { recursive: true });
       await S.fs.writeFile(dirOf(S.id) + "/review.json", JSON.stringify(data, null, 2), "utf8");
     } catch (e) { toast("Couldn't save notes: " + errText(e), 6000); }
-    noteUnsent();
+    notePending();
   }
 
   let preConfirmed = false;
@@ -994,11 +1029,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const loadMap = (k) => { try { return JSON.parse(lsGet(k) || "{}"); } catch { return {}; } };
   const unsentOf = () => S.notes.filter((x) => Date.parse(x.editedAt || x.createdAt) > (S.sentAt || 0)).length;
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  function noteUnsent() {
-    const map = loadMap("fn:unsent"), n = unsentOf();
-    if (n && S.video.path) map[S.id] = { name: S.video.name, path: S.video.path, count: n, at: Date.now() };
+  // Videos you've left something on: notes not sent yet, or a new version's earlier notes not checked yet.
+  // The switcher lists them under Yours until both are done.
+  function notePending() {
+    const map = loadMap("fn:pending"), unsent = unsentOf(), check = S.prev ? checkCounts().unmarked : 0;
+    if ((unsent || check) && S.video.path) map[S.id] = { name: S.video.name, path: S.video.path, unsent, check, at: Date.now() };
     else delete map[S.id];
-    lsSet("fn:unsent", JSON.stringify(map));
+    lsSet("fn:pending", JSON.stringify(map));
   }
   function rememberPlace() {
     if (!S.id) return;
@@ -1048,8 +1085,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       if (S.trackSince && !(S.progress && S.progress.step === "ready")) bits.push(stageText(S.progress));
       rows.push({ group: "Yours", dot: "d-idle", here: true, name: S.video.name, sub: bits.join(" · ") });
     }
-    for (const [id, u] of Object.entries(loadMap("fn:unsent")).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at))
-      rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: `${plural(u.count, "note")} not sent`, end: ago(u.at), go: () => askOpen(u.name, () => openLocal(u.path, null).catch((e) => toast(errText(e), 7000))) });
+    for (const [id, u] of Object.entries(loadMap("fn:pending")).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at)) {
+      const bits = [u.unsent && `${plural(u.unsent, "note")} not sent`, u.check && `${plural(u.check, "note")} to check`].filter(Boolean);
+      rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: bits.join(" · "), end: ago(u.at), go: () => askOpen(u.name, () => openLocal(u.path, null).catch((e) => toast(errText(e), 7000))) });
+    }
     return rows;
   }
   async function renderSwitch() {
@@ -1681,6 +1720,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (c.prevN) head.push(`last render: ${c.wrong} still wrong, ${c.fixed} fixed, ${c.unmarked} not checked`);
     // The progress line lets a session without the Spotframe guide still show the reviewer it has the review.
     let t = `Spotframe review of ${S.video.name}: ${head.join("; ")}${skillPhrase()}.` + `\nReview folder with frames: ${dirOf(S.id)}/`
+      // A session started before the guide changed may not have read it; this makes it load the current one.
+      + "\nLoad the spotframe skill first if you have it: it says how to apply this review, and when to pass it to this video's own session."
       + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json with the Write tool as {"step":"received|working|rendering|ready|error","detail":"under 80 chars","at":"<UTC ISO time>"}, starting with received now.` + "\n";
     if (message) t += `Message from the reviewer:\n${message.slice(0, 1200)}\n`;
     if (c.prevN) {
@@ -1764,37 +1805,62 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     } catch { return { bad: "isn't valid JSON" }; }
   }
   const missingRules = (settings) => RULES.filter((r) => !(settings.permissions?.allow || []).includes(r));
+  // What each permission card stands for, so a new version that adds a rule can name just that card.
+  const PERMS = [["permNotes", RULES.slice(0, 2), "read your notes and show its progress"], ["permOpen", RULES.slice(2), "show you each new version"]];
+  async function writeGuide() {
+    await S.fs.mkdir(SKILL_PATH.replace(/\/[^/]+$/, ""), { recursive: true });
+    await S.fs.writeFile(SKILL_PATH, SKILL, "utf8");
+    await S.fs.writeFile(HELPER_PATH, HELPER, "utf8");
+    lsSet("fn:setupAt", String(Date.now()));
+  }
+  // S.setup: "ready", "none" (never set up), "new" (set up before, and this version needs a rule it lacks) or "bad"
+  // (settings.json can't be added to). Once the rules are in place, a new guide or helper installs itself:
+  // only a new rule is something to decide.
   async function refreshSetup() {
     let guide = null, helper = null;
     try { guide = await S.fs.readFile(SKILL_PATH, "utf8"); } catch {}
     try { helper = await S.fs.readFile(HELPER_PATH, "utf8"); } catch {}
     const st = await readSettings();
-    const rulesOk = !st.bad && missingRules(st.settings).length === 0;
-    const ready = guide === SKILL && helper === HELPER && rulesOk;
-    const started = guide !== null;
+    const missing = st.bad ? [] : missingRules(st.settings);
+    if (!st.bad && !missing.length && (guide !== SKILL || helper !== HELPER)) {
+      try { await writeGuide(); guide = SKILL; helper = HELPER; } catch {}
+    }
+    const ready = !st.bad && !missing.length && guide === SKILL && helper === HELPER;
+    S.setup = st.bad ? { state: "bad", why: st.bad } : ready ? { state: "ready" }
+      : guide !== null && missing.length < RULES.length ? { state: "new", missing } : { state: "none", missing };
+    for (const [id, rules] of PERMS) {
+      const isNew = S.setup.state === "new" && rules.some((r) => missing.includes(r));
+      $(id).classList.toggle("new", isNew); $(id).querySelector(".newtag").hidden = !isNew;
+    }
+    const at = +lsGet("fn:setupAt") || 0;
     $("guideRow").hidden = false;
-    $("guideText").textContent = ready ? "Claude Code setup: ready" : started ? "Claude Code setup: needs an update" : "Claude Code setup (optional)";
-    $("setupBtn").textContent = ready ? "View" : started ? "Update" : "Set up";
-    $("setupState").textContent = st.bad ? `${SETTINGS_PATH} ${st.bad}, so setup can't add its rules.` : ready ? "Set up and up to date." : started ? "An older setup is installed." : "Not set up yet.";
-    $("setupWrite").textContent = started ? "Update" : "Set up";
-    // Until it's set up, say so up front: otherwise the first review stops at permission prompts in Claude Code.
-    if (!ready) {
-      banner(started ? "Spotframe's Claude Code setup needs an update so Claude can pick up your reviews without asking." : "Set up Claude Code so it can pick up your reviews and show its progress without asking you each time.",
-        started ? "Update setup" : "Set up Claude Code", () => $("setupBtn").click());
-      S.setupBanner = true;
-    } else if (S.setupBanner) { banner(null); S.setupBanner = false; }
+    $("guideText").textContent = ready ? "Claude Code setup: ready" : S.setup.state === "new" ? "Claude Code setup: one more permission" : "Claude Code setup (optional)";
+    $("setupBtn").textContent = ready ? "View" : S.setup.state === "new" ? "Review" : "Set up";
+    $("setupState").textContent = st.bad ? `${SETTINGS_PATH} ${st.bad}, so setup can't add its rules.`
+      : ready ? "Up to date" + (at ? " · guide updated " + new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "") + "."
+        : "Skip it and Claude Code asks you each time.";
+    $("setupWrite").textContent = ready ? "Done" : "Allow";
+    $("setupClose").hidden = ready;
+    renderStart();
   }
-  RULES.forEach((r) => $("setupRules").append(el("code", null, r)));
-  $("setupBtn").onclick = () => { closeSkill(); $("skillPreview").textContent = SKILL; $("setup").hidden = false; $("setupWrite").focus(); };
-  $("setupClose").onclick = () => { $("setup").hidden = true; };
+  // Skipping is remembered for the setup as it stands: a later version that needs something new asks again.
+  const skipKey = () => S.setup ? S.setup.state + ":" + (S.setup.missing || []).join("|") : "";
+  const setupSkipped = () => !!S.setup && S.setup.state !== "ready" && lsGet("fn:setupSkip") === skipKey();
+  function skipSetup() { lsSet("fn:setupSkip", skipKey()); renderStart(); }
+  // Opening the sheet reads the setup again, so it reflects settings changed since Spotframe started.
+  const openSetup = async () => { closeSkill(); await refreshSetup(); $("skillPreview").textContent = SKILL; $("setup").hidden = false; $("setupWrite").focus(); };
+  const toggleMore = (btn, box) => () => { box.hidden = !box.hidden; btn.setAttribute("aria-expanded", String(!box.hidden)); btn.textContent = btn.textContent.replace(/[›‹]$/, box.hidden ? "›" : "‹"); };
+  $("scriptMore").onclick = toggleMore($("scriptMore"), $("scriptExplain"));
+  $("guideMore").onclick = toggleMore($("guideMore"), $("skillPreview"));
+  $("setupBtn").onclick = openSetup;
+  $("setupClose").onclick = () => { $("setup").hidden = true; if (S.setup && S.setup.state !== "ready") skipSetup(); };
   $("setupWrite").onclick = async () => {
+    if (S.setup && S.setup.state === "ready") { $("setup").hidden = true; return; }
     try {
       // Check the settings first, so a file we won't touch leaves nothing half set up.
       const st = await readSettings();
-      if (st.bad) { $("setupState").textContent = `Nothing changed: ${SETTINGS_PATH} ${st.bad}. Fix it, or add the rules above to it yourself.`; return; }
-      await S.fs.mkdir(SKILL_PATH.replace(/\/[^/]+$/, ""), { recursive: true });
-      await S.fs.writeFile(SKILL_PATH, SKILL, "utf8");
-      await S.fs.writeFile(HELPER_PATH, HELPER, "utf8");
+      if (st.bad) { $("setupState").textContent = `Nothing changed: ${SETTINGS_PATH} ${st.bad}. Fix it, or add the rules to it yourself.`; return; }
+      await writeGuide();
       const add = missingRules(st.settings);
       if (add.length) {
         const settings = st.settings;
@@ -1805,6 +1871,36 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       await refreshSetup(); $("setup").hidden = true; toast("Claude Code is set up for Spotframe. Sessions you start from now on use it.");
     } catch (e) { $("setupState").textContent = "Couldn't write it: " + errText(e); }
   };
+
+  // The installed app's start screen is a short checklist: file access, Claude Code, then a video. Once you've
+  // opened a video with everything in place, it's the plain drop screen; a new permission brings the list back.
+  function renderStart() {
+    const card = $("empty"), list = $("startList");
+    if (!(S.desk && S.desk.fs)) { card.classList.remove("steps0"); return; }
+    const setup = S.setup, done2 = !!setup && (setup.state === "ready" || setupSkipped());
+    const show = !S.started || !done2 || !lsGet("fn:opened");
+    card.classList.toggle("steps0", show);
+    if (!show) return;
+    list.textContent = "";
+    const step = (cls, mark, title, sub, acts = []) => {
+      const li = el("li", cls), w = el("span", "w"), a = el("span", "acts");
+      w.append(el("b", null, title)); if (sub) w.append(el("span", null, sub));
+      for (const [label, kind, fn] of acts) { const b = el("button", "btn " + kind, label); b.onclick = fn; a.append(b); }
+      li.append(el("span", "m", mark), w, a); list.append(li);
+    };
+    if (S.started) step("done", "✓", "File access is on");
+    else step("now", "1", "Turn on file access", shownAccess === "denied" ? "It's off. Spotframe needs it so your notes and frames reach Claude." : "So your notes and frames reach Claude.", [["Turn on", "pri", () => turnOnAccess(S.desk)]]);
+    if (!S.started || !setup) step("later", "2", "Let Claude Code pick up your reviews");
+    else if (setup.state === "ready") step("done", "✓", "Claude Code is set up", "Sessions you start from now on use it.");
+    else if (setupSkipped()) step("done", "–", "Claude Code setup skipped", "Claude Code asks you each time.", [["Set up…", "", openSetup]]);
+    else if (setup.state === "new") step("now", "2", "Allow one more thing for Claude Code",
+      "New in this version: " + PERMS.filter(([, rules]) => rules.some((r) => setup.missing.includes(r))).map((x) => x[2]).join(", ") + ".",
+      [["Later", "", skipSetup], ["Review…", "pri", openSetup]]);
+    else if (setup.state === "bad") step("now", "2", "Claude Code's settings can't be updated", `${SETTINGS_PATH} ${setup.why}.`, [["Skip", "", skipSetup], ["Details…", "pri", openSetup]]);
+    else step("now", "2", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Skip", "", skipSetup], ["Set up…", "pri", openSetup]]);
+    if (S.started && done2) step("now", "3", "Open a video", "Or drop one on the window.", [["Open video…", "pri", pick]]);
+    else step("later", "3", "Open a video");
+  }
 
   /* ---------- clearing old reviews ---------- */
   // Reviews not changed in 30 days (a video dropped mid-round, say), with their frame pictures and review
@@ -2016,6 +2112,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("skillPick").hidden = false;
     gate(null);
     banner(null);
+    renderStart();
+    window.addEventListener("focus", () => { refreshSetup().catch(() => {}); });
     S.platform = await S.desk.os.platform().catch(() => "");
     $("bugBtn").hidden = false;
     buildMenu();
@@ -2077,6 +2175,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function showAccess(desk, st) {
     if (shownAccess === st) return;
     shownAccess = st;
+    renderStart();
     gate({
       title: "Turn on file access to start",
       text: st === "denied" ? "File access is turned off. Spotframe needs it to save your notes and frames where Claude can read them, and to open the new versions Claude renders."

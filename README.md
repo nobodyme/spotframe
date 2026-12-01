@@ -77,7 +77,7 @@ The second build embeds your artifact's link into Spotframe's built-in Claude gu
 
 1. Open your new artifact link in the **Claude desktop app** and click **Install as app**. Spotframe will appear in **Applications** and **Spotlight**.
 2. In Spotframe's menu bar, choose **Spotframe → Permissions → Full access** so it can open Claude's renders and save notes to `~/.spotframe/`.
-3. Click **Attach skill** in the top-right bar, then **Set up** next to "Claude Code setup". It installs the Spotframe guide and its helper in `~/.claude/skills/spotframe/`, and adds three rules to `~/.claude/settings.json` so Claude Code reads and writes Spotframe's review files without asking: `Read(~/.spotframe/**)`, `Edit(~/.spotframe/**)` and `Bash(sh ~/.claude/skills/spotframe/spotframe.sh *)`. Your other settings stay as they are.
+3. On the start screen, step 2 is **Let Claude Code pick up your reviews**: click **Set up…**, then **Allow**. It installs the Spotframe guide and its helper in `~/.claude/skills/spotframe/`, and adds three rules to `~/.claude/settings.json` so Claude Code reads and writes Spotframe's review files without asking: `Read(~/.spotframe/**)`, `Edit(~/.spotframe/**)` and `Bash(sh ~/.claude/skills/spotframe/spotframe.sh *)`. Your other settings stay as they are. After that, a new Spotframe version that changes the guide or helper updates them itself; it asks again only if it needs a new rule.
 4. Claude still asks before it changes your project or renders a new version. For hands-off reviews, run the Claude Code session you send reviews to in **Auto** mode.
 
 ## Using Spotframe

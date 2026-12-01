@@ -22,7 +22,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | Notes | `~/.spotframe/reviews/<video>-<size>/review.json` and `frames/*.jpg` |
 | Progress | Claude writes `reviews/<id>/progress.json`; the app shows it under Send as a five-part bar and a line for the current stage |
 | Threads | `~/.spotframe/threads.json`: the Claude Code session that works on each video, written by the attached session when it hands a review on ("One session per video" in the guide). Shown in Where Send goes |
-| Switcher | Lists `fn:ready` and `fn:rounds`, the video on screen, and videos with unsent notes (`fn:unsent`). Each video's frame and selected note are kept in `fn:place` |
+| Switcher | Lists `fn:ready` and `fn:rounds`, the video on screen, and videos with unsent notes or a new version's notes still to check (`fn:pending`). Each video's frame and selected note are kept in `fn:place` |
 | Rounds | A sent review keeps being followed after you open another video (`localStorage` `fn:rounds`); its new version waits in a bar (`fn:ready`) and `status.json` says `queued` |
 | Review copies | `~/.spotframe/copies/<review id>.mp4`: an H.264 copy ffmpeg makes of a video the app can't play or read. `status.json` says `copying` meanwhile |
 
@@ -75,4 +75,4 @@ Renders a made-up "Lumen" launch card in two versions, then drives the real page
 
 ## Publishing
 
-`make build URL=<artifact link>`, then publish `build/spotframe.html` (capabilities desktop, dictation and comments) to that link, and click **Set up** next to "Claude Code setup" in the app (under **Attach skill**). By hand instead: copy `build/SKILL.md` and `build/spotframe.sh` to `~/.claude/skills/spotframe/`, and add the three rules the setup sheet lists to `permissions.allow` in `~/.claude/settings.json`. Without `URL`, the build is for the original.
+`make build URL=<artifact link>`, then publish `build/spotframe.html` (capabilities desktop, dictation and comments) to that link, and click **Set up…** in step 2 of the app's start screen (or Help → Set Up Claude Code…). By hand instead: copy `build/SKILL.md` and `build/spotframe.sh` to `~/.claude/skills/spotframe/`, and add the three rules the setup sheet lists to `permissions.allow` in `~/.claude/settings.json`. Without `URL`, the build is for the original.
