@@ -48,11 +48,10 @@ If you are asked to approve one of these, the person hasn't run the setup: tell 
 
 ## How Send reaches Claude
 
-Spotframe's Send button tries these in order, and shows which one applies next to the button:
+Spotframe's Send button uses one of these, and shows which next to the button:
 
 1. **A review comment to the attached Claude Code session.** The platform delivers comments sent to Claude to the Claude Code session the Spotframe artifact is attached to: the session that published it, or one the person attached with `/artifacts` or by pasting the app's link into that chat. The comment starts with `Spotframe review of`, lists the notes, and names the review folder.
-2. **The chat open beside the app**, if there is one.
-3. **The file signal and a copied prompt.** The app writes `done.json` (picked up by a session running the wait above) and copies a prompt for the person to paste.
+2. **The file signal and a copied prompt**, when no Claude Code session is attached. The app writes `done.json` (picked up by a session running the wait above) and copies a prompt for the person to paste.
 
 ## Apply a review
 

@@ -18,7 +18,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | Direction | How |
 |---|---|
 | Claude → app | Claude runs the helper (`spotframe.sh open`), which writes `~/.spotframe/open.json` with a video path; the app opens it and answers in `status.json` |
-| App → Claude | Send posts a review comment on the artifact; the platform delivers it to the attached Claude Code session. Fallbacks: the chat beside the app, then a copied prompt |
+| App → Claude | Send posts a review comment on the artifact; the platform delivers it to the attached Claude Code session. With no session attached: `done.json` for a session running the helper's wait, and a copied prompt |
 | Notes | `~/.spotframe/reviews/<video>-<size>/review.json` and `frames/*.jpg` |
 | Progress | Claude writes `reviews/<id>/progress.json`; the app shows it as steps under Send |
 
@@ -33,7 +33,7 @@ Two layers. Each catches what the other can't.
 
 | Layer | Command | Catches | Blind to |
 |---|---|---|---|
-| End-to-end | `make e2e` (~30 s, headless) | Every feature, driven with real mouse and keys in Chromium: opening videos, notes (box, spot, whole frame), edit, delete, Clear all, frame stepping and shortcuts, both seek bars, Frames/Text, ⌘B, skills, Send and its states, Claude's progress steps, a new version from Claude, Last render checks and Compare, the switch confirmations, the file-access start screen, the browser-tab mode. Checks the screen, the files on disk and what would be sent to Claude | The real Claude desktop runtime |
+| End-to-end | `make e2e` (~30 s, headless) | Every feature, driven with real mouse and keys in Chromium: opening videos, notes (box, spot, whole frame), edit, delete, Clear all, frame stepping and shortcuts, both seek bars, Frames/Text, ⌘B, skills, Send and its states, Claude's progress steps, a new version from Claude, Last render checks and Compare, the switch confirmations, the start screens without file access (installed app and browser tab). Checks the screen, the files on disk and what would be sent to Claude | The real Claude desktop runtime |
 | Manual | The list below, in the installed app | What only the desktop app and the platform do | Nothing, but it's slow |
 
 The end-to-end test swaps the Claude desktop runtime (`window.claude`) for a stand-in, `tests/e2e/fake-claude.js`: file access goes to a throwaway folder, Allow answers yes, and Send is recorded instead of posted. Everything else is the real page in a real browser. It writes `build/e2e/report.md`, screenshots and a video per session, and exits 0 only if every check passed. It never touches your screen.
@@ -61,4 +61,4 @@ Renders a made-up "Lumen" launch card in two versions, then drives the real page
 
 ## Publishing
 
-`make build URL=<artifact link>`, then publish `build/spotframe.html` (capabilities desktop, room, dictation and comments) to that link, and click **Set up** next to "Claude Code setup" in the app (under **Attach skill**). By hand instead: copy `build/SKILL.md` and `build/spotframe.sh` to `~/.claude/skills/spotframe/`, and add the three rules the setup sheet lists to `permissions.allow` in `~/.claude/settings.json`. Without `URL`, the build is for the original.
+`make build URL=<artifact link>`, then publish `build/spotframe.html` (capabilities desktop, dictation and comments) to that link, and click **Set up** next to "Claude Code setup" in the app (under **Attach skill**). By hand instead: copy `build/SKILL.md` and `build/spotframe.sh` to `~/.claude/skills/spotframe/`, and add the three rules the setup sheet lists to `permissions.allow` in `~/.claude/settings.json`. Without `URL`, the build is for the original.

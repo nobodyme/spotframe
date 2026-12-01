@@ -61,7 +61,7 @@ cd spotframe
 Open the `spotframe` folder in Claude Code and send this prompt:
 
 ```text
-Run `make build`, then publish `build/spotframe.html` as a new artifact with the capabilities desktop, room, dictation and comments. Then run `make build URL=<the new artifact's link>` and republish it to that link.
+Run `make build`, then publish `build/spotframe.html` as a new artifact with the capabilities desktop, dictation and comments. Then run `make build URL=<the new artifact's link>` and republish it to that link.
 ```
 
 The second build embeds your artifact's link into Spotframe's built-in Claude guide so future sessions always point to your own copy.

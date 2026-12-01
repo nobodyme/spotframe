@@ -64,7 +64,6 @@
       return { threadId: "t" + sf.comments.length, commentId: "c" + sf.comments.length };
     },
   };
-  const room = { canSendToClaudeSession: async () => "off", sendToClaudeSession: async () => ({ to: "pane" }) };
-  const caps = { desktop, comments, room, dictation: null };
+  const caps = { desktop, comments, dictation: null };
   window.claude = { use: async (name) => (name in caps ? caps[name] : null) };
 })();

@@ -442,7 +442,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   const RULES = ["Read(~/.spotframe/**)", "Edit(~/.spotframe/**)", "Bash(sh " + HELPER_PATH + " *)"];
 
   const S = {
-    desk: null, fs: null, room: null, dict: null, comments: null, canSend: "off", claudeHere: "off",
+    desk: null, fs: null, dict: null, comments: null, claudeHere: "off",
     video: null, id: null, notes: [], previous: null, prev: null, skill: null,
     mode: "idle", draft: null, sel: null, compare: false, urls: {},
     claude: "idle", busy: false, strip: null, stripToken: 0,
@@ -529,7 +529,6 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     $("hintMeta").textContent = `${v.videoWidth}×${v.videoHeight} · ${FPS} fps`;
     seekEl.setAttribute("aria-valuemax", String(Math.round(v.duration)));
     $("toast").hidden = true;
-    if (!(S.desk && S.desk.fs)) banner(null);
     fit(); drawBox(undefined); showTime(); updateTarget();
     stage.focus({ preventScroll: true });
     S.resumeRound = false;
@@ -541,12 +540,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 
   async function loadReview(previousId) {
     let data = null;
-    if (S.fs) {
-      try { data = JSON.parse(await S.fs.readFile(dirOf(S.id) + "/review.json", "utf8")); }
-      catch (e) { if (!errText(e).startsWith("ENOENT")) console.warn(e); }
-    } else {
-      try { data = JSON.parse(lsGet("fn:" + S.id) || "null"); } catch {}
-    }
+    try { data = JSON.parse(await S.fs.readFile(dirOf(S.id) + "/review.json", "utf8")); }
+    catch (e) { if (!errText(e).startsWith("ENOENT")) console.warn(e); }
     S.notes = (data && data.notes) || [];
     S.previous = (data && data.previous) || null;
     S.message = (data && data.message) || null;
@@ -557,7 +552,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       S.previous = { review: previousId, checks: {} };
       await save();
     }
-    if (S.previous && S.fs) {
+    if (S.previous) {
       try {
         const p = JSON.parse(await S.fs.readFile(dirOf(S.previous.review) + "/review.json", "utf8"));
         S.prev = { id: S.previous.review, notes: p.notes || [] };
@@ -566,7 +561,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     }
     renderSkill();
     // A round still in progress (for example after the app reloads) keeps showing its steps.
-    if (S.fs && S.sentAt) {
+    if (S.sentAt) {
       const pr = await S.fs.readFile(dirOf(S.id) + "/progress.json", "utf8").then(JSON.parse).catch(() => null);
       if (pr && pr.step !== "ready" && Date.parse(pr.at || 0) >= S.sentAt - 5000) { S.trackSince = S.sentAt; S.progress = pr; S.resumeRound = true; }
     }
@@ -576,14 +571,10 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     if (!S.id) return;
     if (!(opts && opts.sent)) S.changedAt = Date.now();
     const data = { version: 1, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, changedAt: S.changedAt, sentAt: S.sentAt, updatedAt: new Date().toISOString() };
-    if (S.fs) {
-      try {
-        await S.fs.mkdir(dirOf(S.id) + "/frames", { recursive: true });
-        await S.fs.writeFile(dirOf(S.id) + "/review.json", JSON.stringify(data, null, 2), "utf8");
-      } catch (e) { toast("Couldn't save notes: " + errText(e), 6000); }
-    } else {
-      lsSet("fn:" + S.id, JSON.stringify(data));
-    }
+    try {
+      await S.fs.mkdir(dirOf(S.id) + "/frames", { recursive: true });
+      await S.fs.writeFile(dirOf(S.id) + "/review.json", JSON.stringify(data, null, 2), "utf8");
+    } catch (e) { toast("Couldn't save notes: " + errText(e), 6000); }
   }
 
   let preConfirmed = false;
@@ -610,7 +601,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       const ids = new Set(notes.map((x) => x.id));
       S.notes = S.notes.filter((x) => !ids.has(x.id));
       if (S.sel && ids.has(S.sel)) { S.sel = null; drawBox(undefined); }
-      if (S.fs) for (const x of notes) S.fs.rm(dirOf(S.id) + "/" + x.frame, { force: true }).catch(() => {});
+      for (const x of notes) S.fs.rm(dirOf(S.id) + "/" + x.frame, { force: true }).catch(() => {});
       await save(); render();
       toast(notes.length === 1 ? "Note deleted." : `Cleared ${notes.length} notes.`);
     };
@@ -862,12 +853,6 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     }
     return new Promise((res) => c.toBlob(res, "image/jpeg", 0.88));
   }
-  async function smallThumb(blob) {
-    const bmp = await createImageBitmap(blob);
-    const c = document.createElement("canvas"); c.width = 320; c.height = Math.round(320 * bmp.height / bmp.width);
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.72);
-  }
   const roundRect = (r) => ({ x: +r.x.toFixed(4), y: +r.y.toFixed(4), w: +r.w.toFixed(4), h: +r.h.toFixed(4) });
 
   // Saving frees the note field at once, so the next note can start straight away; the
@@ -888,13 +873,10 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       const blob = await shot;
       if (S.id !== rid) return;
       S.urls[rid + "/" + id] = URL.createObjectURL(blob);
-      if (!S.fs) note.thumb = await smallThumb(blob).catch(() => undefined);
-      if (S.fs) {
-        try {
-          await S.fs.mkdir(dirOf(rid) + "/frames", { recursive: true });
-          await S.fs.writeFile(dirOf(rid) + "/" + note.frame, new Uint8Array(await blob.arrayBuffer()));
-        } catch (e) { toast("Couldn't save the frame: " + errText(e), 6000); }
-      }
+      try {
+        await S.fs.mkdir(dirOf(rid) + "/frames", { recursive: true });
+        await S.fs.writeFile(dirOf(rid) + "/" + note.frame, new Uint8Array(await blob.arrayBuffer()));
+      } catch (e) { toast("Couldn't save the frame: " + errText(e), 6000); }
       if (S.id !== rid) return;
       S.notes.push(note); S.notes.sort((a, b) => a.t - b.t);
       await save(); render();
@@ -905,8 +887,6 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   async function thumbUrl(rid, note) {
     const key = rid + "/" + note.id;
     if (S.urls[key]) return S.urls[key];
-    if (note.thumb) return note.thumb;
-    if (!S.fs) return "";
     try {
       const bytes = await S.fs.readFile(dirOf(rid) + "/" + note.frame);
       return (S.urls[key] = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" })));
@@ -994,7 +974,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     const key = (isPrev ? "p:" : "") + n.id;
     const li = el("li", "note" + (S.sel === key ? " sel" : "")); li.dataset.id = n.id;
     const th = el("div", "th"); const img = el("img"); img.alt = ""; th.appendChild(img);
-    const rid = isPrev ? S.prev.id : S.id, ready = S.urls[rid + "/" + n.id] || n.thumb;
+    const rid = isPrev ? S.prev.id : S.id, ready = S.urls[rid + "/" + n.id];
     if (ready) img.src = ready; else thumbUrl(rid, n).then((u) => { if (u) img.src = u; });
     const nt = el("div", "nt");
     const meta = el("div", "meta");
@@ -1240,22 +1220,18 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 
   /* ---------- where Send goes ---------- */
   // The platform routes a review sent as a comment to the Claude Code session this app is attached to.
-  const CAN_PANE = ["available", "available_if_summoned", "available_if_opened"];
-  const routeKind = () => S.comments && S.claudeHere === "available" ? "code" : S.room && CAN_PANE.includes(S.canSend) ? "pane" : "copy";
+  const routeKind = () => S.comments && S.claudeHere === "available" ? "code" : "copy";
   async function checkRoutes() {
     S.claudeHere = S.comments ? await S.comments.canSendToClaude().catch(() => "off") : "off";
-    S.canSend = S.room ? await S.room.canSendToClaudeSession().catch(() => "off") : "off";
     renderRoute();
   }
   function renderRoute() {
     const k = routeKind();
     $("routeBtn").classList.toggle("on", k !== "copy");
-    $("routeLabel").textContent = k === "code" ? "Claude Code" : k === "pane" ? "Chat beside the app" : "No Claude attached";
+    $("routeLabel").textContent = k === "code" ? "Claude Code" : "No Claude attached";
     $("routeText").textContent = k === "code"
       ? "Send goes to the Claude Code session Spotframe is attached to, as a review comment. Claude replies in the app's comments. To use a different session, attach Spotframe to it with /artifacts, or paste the app's link into that chat."
-      : k === "pane"
-        ? "Send goes to the Claude chat open beside this app."
-        : S.claudeHere === "no_session"
+      : S.claudeHere === "no_session"
           ? "No Claude Code session has Spotframe attached right now. In the session you want, run /artifacts and pick Spotframe, or paste the app's link into the chat. Until then, Send copies a prompt for you to paste."
           : "Send copies a prompt for you to paste into a chat with Claude. To send straight to Claude Code, attach Spotframe to a session with /artifacts, or paste the app's link into that chat.";
   }
@@ -1270,12 +1246,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   /* ---------- sending to Claude ---------- */
   function setClaude(state) {
     S.claude = state; $("foot").dataset.state = state;
-    if (state === "idle" || state === "copied" || state === "pane") S.trackSince = 0;
-    const text = {
-      unclaimed: "No Claude session picked this up. Paste the prompt we copied into a chat with Claude.",
-      pane: "Sent to the chat beside this page.",
-      copied: "Notes copied. Paste them into a chat with Claude.",
-    }[state] || "";
+    if (state === "idle") S.trackSince = 0;
+    const text = state === "unclaimed" ? "No Claude session picked this up. Paste the prompt we copied into a chat with Claude." : "";
     $("claudeLine").hidden = !text; $("claudeText").textContent = text;
     renderSteps();
     $("foot").hidden = !text && !S.trackSince;
@@ -1312,20 +1284,6 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     });
   }
   const skillPhrase = () => !S.skill ? "" : S.skill.path ? ` using the skill at ${S.skill.path}` : S.skill.file ? ` using the skill file ${S.skill.file} (its text follows the notes)` : ` using the ${S.skill.name} skill`;
-  function payload() {
-    const sk = S.skill && S.skill.file ? { file: S.skill.file, text: S.skill.text.slice(0, 1200) } : S.skill;
-    const out = { label: "Spotframe: " + S.video.name, video: S.video.name, duration: +S.video.duration.toFixed(2), fps: FPS, skill: sk, message: S.message ? S.message.text.slice(0, 800) : undefined, notes: [] };
-    let size = JSON.stringify(out).length;
-    for (const n of S.notes) {
-      const item = { t: n.t, tc: n.tc, rect: n.rect, text: n.text.slice(0, 600) };
-      const add = JSON.stringify(item).length + 1;
-      if (size + add > 3800) { out.more = S.notes.length - out.notes.length; break; }
-      out.notes.push(item); size += add;
-    }
-    return out;
-  }
-  const notesText = (message) => `Spotframe review of ${S.video.name}${skillPhrase()}\n` + (message ? `Message from the reviewer:\n${message}\n` : "") + S.notes.map((n) => `- ${n.tc}${n.rect ? ` box x${Math.round(n.rect.x * 100)}% y${Math.round(n.rect.y * 100)}% w${Math.round(n.rect.w * 100)}% h${Math.round(n.rect.h * 100)}%` : " whole frame"}: ${n.text}`).join("\n")
-    + (S.skill && S.skill.file ? `\n\nSkill file ${S.skill.file}:\n${S.skill.text}` : "");
 
   const bytes = (t) => new TextEncoder().encode(t).length;
   function commentText(prevSent, message) {
@@ -1334,8 +1292,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     const head = [`${n} note${pl(n)}`];
     if (c.prevN) head.push(`last render: ${c.wrong} still wrong, ${c.fixed} fixed, ${c.unmarked} not checked`);
     // The progress line lets a session without the Spotframe guide still show the reviewer it has the review.
-    let t = `Spotframe review of ${S.video.name}: ${head.join("; ")}${skillPhrase()}.` + (S.fs ? `\nReview folder with frames: ${dirOf(S.id)}/`
-      + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json with the Write tool as {"step":"received|working|rendering|ready|error","detail":"under 80 chars","at":"<UTC ISO time>"}, starting with received now.` : "") + "\n";
+    let t = `Spotframe review of ${S.video.name}: ${head.join("; ")}${skillPhrase()}.` + `\nReview folder with frames: ${dirOf(S.id)}/`
+      + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json with the Write tool as {"step":"received|working|rendering|ready|error","detail":"under 80 chars","at":"<UTC ISO time>"}, starting with received now.` + "\n";
     if (message) t += `Message from the reviewer:\n${message.slice(0, 1200)}\n`;
     if (c.prevN) {
       const checks = S.previous.checks || {};
@@ -1375,31 +1333,22 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       setClaude(state); render();
     };
     const fail = (msg) => { S.sentAt = prevSent; S.message = prevMessage; save({ sent: true }); S.trackSince = 0; finish("idle"); toast(msg, 7000); };
-    if (S.fs) S.fs.rm(dirOf(S.id) + "/progress.json", { force: true }).catch(() => {});
+    S.fs.rm(dirOf(S.id) + "/progress.json", { force: true }).catch(() => {});
+    copy(`Apply the Spotframe review in ${dirOf(S.id)}/${skillPhrase()}`);
     if (routeKind() === "code") {
-      copy(S.fs ? `Apply the Spotframe review in ${dirOf(S.id)}/${skillPhrase()}` : notesText(message));
       S.comments.anchorFor($("side"))
         .then((anchor) => S.comments.sendToClaude({ anchor, text: commentText(prevSent, message) }))
         .then(() => finish("sent"))
         .catch(() => { fail("Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude."); checkRoutes(); });
       return;
     }
-    if (S.fs) {
-      copy(`Apply the Spotframe review in ${dirOf(S.id)}/${skillPhrase()}`);
-      (async () => {
-        try {
-          await save({ sent: true });
-          await S.fs.writeFile(DONE, JSON.stringify({ review: S.id, dir: dirOf(S.id), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() }), "utf8");
-          finish("waiting");
-        } catch (e) { fail("Couldn't signal Claude: " + errText(e)); }
-      })();
-      return;
-    }
-    if (S.room && ["available", "available_if_summoned", "available_if_opened"].includes(S.canSend)) {
-      S.room.sendToClaudeSession(payload(), { deliver: "send" }).then(() => finish("pane")).catch(() => { copy(notesText(message)); finish("copied"); });
-      return;
-    }
-    copy(notesText(message)).then((ok) => { finish(ok ? "copied" : "idle"); if (!ok) toast("Couldn't copy the notes."); });
+    (async () => {
+      try {
+        await save({ sent: true });
+        await S.fs.writeFile(DONE, JSON.stringify({ review: S.id, dir: dirOf(S.id), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() }), "utf8");
+        finish("waiting");
+      } catch (e) { fail("Couldn't signal Claude: " + errText(e)); }
+    })();
   };
 
   // The message box: kept as a draft per video, ⌘↩ sends, and the Send label follows it.
@@ -1567,14 +1516,16 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   }
 
   async function init() {
+    // Open video appears only once file access is confirmed (startDesktop), so every review is saved where Claude can read it.
+    gate({ title: "Starting Spotframe", text: "Checking that Spotframe can save your notes where Claude can read them.", first: "Wait a moment" });
     renderSkill(); renderRoute();
     const claude = window.claude;
     const why = "It saves your notes and frames where Claude can read them, and opens the new versions Claude renders.";
     if (!claude || !claude.use) { gate({ title: "Open Spotframe in the Claude desktop app", text: "Install it as an app from there. " + why, first: "Open Spotframe in the Claude desktop app first" }); return; }
-    const [desk, room, dict, comments] = await Promise.all([
-      claude.use("desktop").catch(() => null), claude.use("room").catch(() => null), claude.use("dictation").catch(() => null), claude.use("comments").catch(() => null),
+    const [desk, dict, comments] = await Promise.all([
+      claude.use("desktop").catch(() => null), claude.use("dictation").catch(() => null), claude.use("comments").catch(() => null),
     ]);
-    S.desk = desk; S.room = room; S.dict = dict; S.comments = comments;
+    S.desk = desk; S.dict = dict; S.comments = comments;
     checkRoutes(); setInterval(checkRoutes, 15000); window.addEventListener("focus", checkRoutes);
     if (dict) {
       $("micBtn").hidden = false;
