@@ -287,6 +287,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .keys dd { margin: 0; color: var(--t2); }
 .sheet .sf { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
 .sheet .sf span { flex: 1; font-size: 12px; color: var(--t2); }
+.sheet .sf .ver { font-size: 11px; color: var(--t3); }
 
 @media (max-width: 760px) {
   body { overflow: auto; }
@@ -463,7 +464,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 <div class="scrim" id="keys" hidden>
   <div class="sheet small" role="dialog" aria-labelledby="keysTitle">
     <div><h2 id="keysTitle">Keyboard shortcuts</h2><dl class="keys" id="keysList"></dl></div>
-    <div class="sf"><button class="btn pri" id="keysClose">Done</button></div>
+    <div class="sf"><span class="ver mono">Spotframe @@BUILD@@</span><button class="btn" id="bugBtn" hidden>Report a bug…</button><button class="btn pri" id="keysClose">Done</button></div>
   </div>
 </div>
 
@@ -1886,6 +1887,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       { label: "Help", submenu: [
         { label: "Keyboard Shortcuts", click: () => { $("keys").hidden = false; $("keysClose").focus(); } },
         { label: "Set Up Claude Code…", click: () => $("setupBtn").click() },
+        { type: "separator" },
+        { label: "Report a Bug…", click: () => once("bug", reportBug) },
       ] },
     ]).catch(() => {});
   }
@@ -1997,6 +2000,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     gate(null);
     banner(null);
     S.platform = await S.desk.os.platform().catch(() => "");
+    $("bugBtn").hidden = false;
     buildMenu();
     renderReady();
     updateBadge();
@@ -2004,6 +2008,21 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     setInterval(tick, 1000);
     tick();
   }
+
+  /* ---------- bug reports ---------- */
+  // Opens a new issue on GitHub with the build and macOS version filled in. Nothing else about the person's
+  // videos or files goes in: issues there are public.
+  const BUILD = "@@BUILD@@";
+  const ISSUES = "https://github.com/nobodyme/spotframe/issues";
+  async function reportBug() {
+    const r = await S.desk.childProcess.exec("sw_vers -productVersion", { timeout: 5000 }).catch(() => null);
+    const macos = r && r.code === 0 ? r.stdout.trim() : "";
+    const q = new URLSearchParams({ template: "bug.yml", build: BUILD });
+    if (/^[0-9.]+$/.test(macos)) q.set("macos", macos);
+    const o = await S.desk.childProcess.exec(`open '${ISSUES}/new?${q}'`, { timeout: 15000 }).catch(() => null);
+    if (!o || o.code !== 0) toast("Couldn't open your browser. Report bugs at github.com/nobodyme/spotframe/issues", 8000);
+  }
+  $("bugBtn").onclick = () => reportBug();
 
   /* ---------- file access ---------- */
   const ACCESS_HELP = "Use the menu bar: Spotframe → Permissions → Full access.";

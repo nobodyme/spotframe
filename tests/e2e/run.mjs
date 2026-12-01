@@ -334,7 +334,14 @@ try {
   check("View → Hide Notes hides the notes panel", await until(async () => !(await visible(page, "#side"))));
   await clickMenu(page, ["View", "Hide Notes"]);
   await until(() => visible(page, "#side"));
-  check("Help lists the keyboard shortcuts and the Claude Code setup", JSON.stringify((await menuItem(page, ["Help"]))?.sub) === JSON.stringify(["Keyboard Shortcuts", "Set Up Claude Code…"]), JSON.stringify(await menuItem(page, ["Help"])));
+  check("Help lists the keyboard shortcuts, the Claude Code setup and Report a Bug", JSON.stringify((await menuItem(page, ["Help"]))?.sub) === JSON.stringify(["Keyboard Shortcuts", "Set Up Claude Code…", "separator", "Report a Bug…"]), JSON.stringify(await menuItem(page, ["Help"])));
+  await clickMenu(page, ["Help", "Report a Bug…"]);
+  const bugOpen = await until(async () => (await sfState(page, "execs")).find((c) => c.startsWith("open 'https://")), 3000);
+  check("Report a Bug opens GitHub's bug form with only the build and macOS version filled in",
+    /^open 'https:\/\/github\.com\/nobodyme\/spotframe\/issues\/new\?template=bug\.yml&build=[0-9a-f]{7,}%2B?&macos=26\.1'$/.test(bugOpen || ""), bugOpen);
+  await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+  check("The shortcuts sheet shows the build and offers Report a bug", /^Spotframe [0-9a-f]{7,}\+?$/.test(await text(page, "#keys .ver")) && (await visible(page, "#bugBtn")), await text(page, "#keys .sf"));
+  await page.click("#keysClose");
   await page.locator("#noteList > li").first().dispatchEvent("contextmenu");
   check("Right-clicking a note offers Edit, Copy Timecode, Show Frame in Finder and Delete",
     await until(async () => JSON.stringify((await sfState(page, "popup") || []).map((x) => x.label || x.type)) === JSON.stringify(["Edit Note", "Copy Timecode", "Show Frame in Finder", "separator", "Delete Note…"]), 2000),

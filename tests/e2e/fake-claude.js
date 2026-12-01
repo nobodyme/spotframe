@@ -102,6 +102,8 @@
         if (cmd.includes("choose file of type")) { const p = sf.nextPick; sf.nextPick = null; return p ? done(p + "\n") : failed; }
         if (cmd.includes("command -v ffmpeg")) return cfg.ffmpeg ? done(cfg.ffmpeg + "\n") : failed;
         if (cmd === "pbcopy") { sf.clipboard = opts && opts.input; return done(""); }
+        if (cmd === "sw_vers -productVersion") return done("26.1\n");
+        if (cmd.startsWith("open 'https://")) return done("");
         return cfg.pickPath ? done(cfg.pickPath + "\n") : failed;
       },
       spawn,

@@ -9,7 +9,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | `src/app.html` | The app: one page, no build step beyond folding in the guide |
 | `src/skill.md` | The `spotframe` skill: how a Claude session opens videos in the app and applies reviews. The app's Claude Code setup installs it to `~/.claude/skills/spotframe/` |
 | `src/spotframe.sh` | The helper the guide runs to open a video (waiting longer while the app makes a review copy) and wait for Send, so a review round needs one permission rule instead of a prompt per command. Setup installs it next to the guide |
-| `scripts/build.py` | Writes `build/spotframe.html` (the page to publish, with the guide and helper folded in), `build/SKILL.md` and `build/spotframe.sh`. `make build URL=<artifact link>` points the guide at that copy |
+| `scripts/build.py` | Writes `build/spotframe.html` (the page to publish, with the guide, the helper and the build's commit folded in; a `+` after the commit means uncommitted changes), `build/SKILL.md` and `build/spotframe.sh`. `make build URL=<artifact link>` points the guide at that copy |
 | `scripts/screenshots.mjs` | Redraws `docs/screenshots/icon.png` and records `build/workflow.gif` and `.mp4` |
 | `tests/e2e/` | The end-to-end test. `harness.mjs` (server, throwaway home folder, browser session) is shared with the screenshots |
 
@@ -59,6 +59,7 @@ Run these after a change that touches them, and after a platform update:
 - [ ] The first Send asks to allow notifications and the menu bar item. While Claude works, the menu bar item shows the stage; with Spotframe in the background, a new version shows a notification and the Dock badge counts notes to check.
 - [ ] The File, Edit, View, Window and Help menus show; ⌘O opens the Mac file chooser, ⌘C / ⌘V work in the note field, and ⌘B toggles the notes once.
 - [ ] Right-clicking a note shows its menu; Copy Timecode and Show Frame in Finder work.
+- [ ] Help → Report a Bug… opens the GitHub bug form in the browser with the build and macOS version filled in.
 - [ ] A ProRes or HEVC file opens as a review copy when ffmpeg is installed.
 - [ ] With reviews of two videos sent, the attached session starts one thread per video and records it in `threads.json`; Where Send goes names it; a thread's new version for the video not on screen shows in the bar.
 - [ ] File → Clear Old Reviews… lists reviews older than 30 days and moves them to the Trash.

@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in Spotframe doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues here are public. Don't attach videos, frames or file paths you wouldn't share.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a video
+        2. ...
+  - type: input
+    id: build
+    attributes:
+      label: Spotframe build
+      description: Help → Report a Bug… fills this in. It's also at the bottom of Help → Keyboard Shortcuts.
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
