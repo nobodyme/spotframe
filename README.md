@@ -36,6 +36,9 @@ Spotframe is a [Claude artifact](https://claude.ai) that you install as a Mac ap
 
 - Frame stepping, `0.5×` / `0.25×` playback, and a filmstrip scrubber with note markers
 - Notes sidebar shown as thumbnails or text, or hidden entirely
+- A Mac menu bar (File → Open Video… ⌘O, Open Recent, View, Help) and right-click menus on notes
+- While Claude works, a menu bar item shows where it is; when the new version is ready and you're in another app, a notification says how many notes to check, and the Dock icon keeps the count
+- Videos it can't play, or too big to read, open as a playable review copy made with ffmpeg (`brew install ffmpeg`)
 - Attach a Claude skill by name, or a local `.md` / `.txt` file, so edits follow your project's conventions
 - Everything stays local as plain JSON and JPG files in `~/.spotframe/`, which is where Claude reads your review
 

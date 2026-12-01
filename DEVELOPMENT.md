@@ -8,7 +8,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 |---|---|
 | `src/app.html` | The app: one page, no build step beyond folding in the guide |
 | `src/skill.md` | The `spotframe` skill: how a Claude session opens videos in the app and applies reviews. The app's Claude Code setup installs it to `~/.claude/skills/spotframe/` |
-| `src/spotframe.sh` | The helper the guide runs to open a video and wait for Send, so a review round needs one permission rule instead of a prompt per command. Setup installs it next to the guide |
+| `src/spotframe.sh` | The helper the guide runs to open a video (waiting longer while the app makes a review copy) and wait for Send, so a review round needs one permission rule instead of a prompt per command. Setup installs it next to the guide |
 | `scripts/build.py` | Writes `build/spotframe.html` (the page to publish, with the guide and helper folded in), `build/SKILL.md` and `build/spotframe.sh`. `make build URL=<artifact link>` points the guide at that copy |
 | `scripts/screenshots.mjs` | Redraws `docs/screenshots/icon.png` and records `build/workflow.gif` and `.mp4` |
 | `tests/e2e/` | The end-to-end test. `harness.mjs` (server, throwaway home folder, browser session) is shared with the screenshots |
@@ -21,6 +21,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | App → Claude | Send posts a review comment on the artifact; the platform delivers it to the attached Claude Code session. With no session attached: `done.json` for a session running the helper's wait, and a copied prompt |
 | Notes | `~/.spotframe/reviews/<video>-<size>/review.json` and `frames/*.jpg` |
 | Progress | Claude writes `reviews/<id>/progress.json`; the app shows it as steps under Send |
+| Review copies | `~/.spotframe/copies/<review id>.mp4`: an H.264 copy ffmpeg makes of a video the app can't play or read. `status.json` says `copying` meanwhile |
 
 ## Testing
 
@@ -50,6 +51,10 @@ Run these after a change that touches them, and after a platform update:
 - [ ] Choose skill file… opens the Finder dialog.
 - [ ] The Dock icon and title-bar logo match after a restart.
 - [ ] Dictation (fn twice) types into the note field.
+- [ ] The first Send asks to allow notifications and the menu bar item. While Claude works, the menu bar item shows the stage; with Spotframe in the background, a new version shows a notification and the Dock badge counts notes to check.
+- [ ] The File, Edit, View, Window and Help menus show; ⌘O opens the Mac file chooser, ⌘C / ⌘V work in the note field, and ⌘B toggles the notes once.
+- [ ] Right-clicking a note shows its menu; Copy Timecode and Show Frame in Finder work.
+- [ ] A ProRes or HEVC file opens as a review copy when ffmpeg is installed.
 
 ## README pictures
 

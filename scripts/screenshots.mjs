@@ -83,8 +83,8 @@ try {
   if (!icon) throw new Error("the app never set its Dock icon");
   fs.writeFileSync(path.join(OUT, "icon.png"), Buffer.from(icon.split(",")[1], "base64"));
 
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.click("#openBtn")]);
-  await chooser.setFiles(v1);
+  await page.evaluate((f) => { window.__sf.nextPick = f; }, v1);
+  await page.click("#openBtn");
   await until(() => page.evaluate(() => document.getElementById("v").readyState >= 2 && !document.getElementById("frame").hidden), 8000);
 
   // A pointer the recording can see (headless Chromium draws none).

@@ -12,7 +12,7 @@ Everything goes through `~/.spotframe/`:
 | File | Written by | Holds |
 | --- | --- | --- |
 | `open.json` | Claude, through the helper | `{"path": "/abs/video.mp4", "previous": "<review id>"}`: the video to open now, and the review of the render it replaces, if any |
-| `status.json` | the app | `{"state": "loading" / "loaded" / "error", "path", "review", "message", "at"}` |
+| `status.json` | the app | `{"state": "loading" / "copying" / "loaded" / "error", "path", "review", "message", "at"}` |
 | `reviews/<id>/review.json` | the app | the notes (below) |
 | `reviews/<id>/frames/<note id>.jpg` | the app | the frame the person paused on, with their box drawn on it |
 | `done.json` | the app | `{"review", "dir", "notes", "skill", "message", "at"}`, written when the person presses Send to Claude |
@@ -37,7 +37,8 @@ If you are asked to approve one of these, the person hasn't run the setup: tell 
    ```
 2. Read the answer:
    - `loaded`: go on.
-   - `error` with `EFBIG`: the file is over the app's read limit. Make a smaller copy for review, keeping the audio (`ffmpeg -i in.mp4 -c:v libx264 -crf 26 -preset veryfast -c:a copy in.review.mp4`), and open that.
+   - A video too big for the app to read, or in a format it can't play, opens as an H.264 review copy the app makes with ffmpeg in `~/.spotframe/copies/`; the helper keeps waiting while it does. The review still names your original, so edit the source as usual.
+   - `error` saying ffmpeg isn't installed: ask the person to run `brew install ffmpeg`, or make a review copy yourself, keeping the audio (`ffmpeg -i in.mov -c:v libx264 -crf 23 -preset veryfast -pix_fmt yuv420p -c:a aac in.review.mp4`), and open that.
    - `error` with a message starting `declined`: the person had unsent notes on another video and chose to keep it open. Tell them, and don't send the video again unless they ask.
    - `no answer`: Spotframe is not open, or has no file access yet. Ask the person to open it and allow file access. It reads `open.json` when it starts, so nothing needs to be sent again.
 3. Wait for Send to Claude, in the background. The helper clears the last signal, waits for the next and prints it:

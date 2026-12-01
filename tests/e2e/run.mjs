@@ -44,8 +44,8 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 const text = (page, sel) => page.textContent(sel).then((t) => (t || "").trim()).catch(() => "");
 const noteCount = (page) => page.locator("#noteList > li").count();
 async function openVideo(page, file) {
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 4000 }), page.click("#openBtn")]);
-  await chooser.setFiles(file);
+  await page.evaluate((f) => { window.__sf.nextPick = f; }, file);
+  await page.click("#openBtn");
   return until(() => page.evaluate(() => { const v = document.getElementById("v"); return v && v.readyState >= 2 && !document.getElementById("frame").hidden; }), 8000);
 }
 async function focusStage(page) { await page.focus("#stage"); }
@@ -76,6 +76,19 @@ async function typedNote(page, text) {
   await page.keyboard.press("Enter");
 }
 const comments = (page) => page.evaluate(() => window.__sf.comments.slice());
+const sfState = (page, key) => page.evaluate((k) => window.__sf[k], key);
+// Finds a menu item by its labels, in the app menu or the last right-click menu, as plain data.
+const menuItem = (page, labels, from = "appMenu") => page.evaluate(([labels, from]) => {
+  let items = window.__sf[from], it = null;
+  for (const l of labels) { it = (items || []).find((x) => x.label === l) || null; items = it && it.submenu; }
+  return it && { label: it.label, accelerator: it.accelerator || null, enabled: it.enabled !== false, sub: (it.submenu || []).map((x) => x.label || x.role || x.type) };
+}, [labels, from]);
+const clickMenu = (page, labels, from = "appMenu") => page.evaluate(([labels, from]) => {
+  let items = window.__sf[from], it = null;
+  for (const l of labels) { it = items.find((x) => x.label === l); items = it && it.submenu; }
+  it.click({});
+}, [labels, from]);
+const setFocus = (page, on) => page.evaluate((on) => { document.hasFocus = () => on; }, on);
 // Types into a field while watching the note lists, and returns how many times anything
 // in them was added, removed or replaced. Typing should never redraw them: a redraw
 // re-creates the thumbnails, which blink blank for a frame.
@@ -149,7 +162,7 @@ try {
 
   /* ================= 2. Open a video ================= */
   section = "Open a video";
-  check("Open video… opens the file picker and loads the clip", await openVideo(page, CLIP));
+  check("Open video… opens the Mac's file chooser and loads the clip", await openVideo(page, CLIP));
   const rid = reviewIdFor(CLIP);
   const rdir = path.join(s.home, ".spotframe/reviews", rid);
   check("The file name shows in the title bar", (await text(page, "#fileLabel")).includes("clip"), await text(page, "#fileLabel"));
@@ -182,6 +195,7 @@ try {
   const n1 = review && review.notes[0];
   check("The boxed note is saved to disk with its box and timecode", n1 && n1.rect && n1.rect.w > 0.2 && n1.tc === "00:00:00:15", JSON.stringify(n1));
   check("Its frame picture is saved to disk", n1 && fs.existsSync(path.join(rdir, n1.frame)));
+  check("The review records where the video is on disk, for Claude", review?.video?.path === CLIP, JSON.stringify(review?.video));
   await page.evaluate(() => { document.getElementById("v").currentTime = 1.5; });
   await sleep(300);
   await typedNote(page, "Whole frame note two");
@@ -282,6 +296,26 @@ try {
   await page.click('[data-seek="bar"]');
   await shot(page, "03-views");
 
+  /* ================= 7b. Mac menus ================= */
+  section = "Menus";
+  check("The menu bar offers File → Open Video… with ⌘O", (await menuItem(page, ["File", "Open Video…"]))?.accelerator === "CmdOrCtrl+O", JSON.stringify(await menuItem(page, ["File"])));
+  check("The menu bar keeps the Edit menu, so ⌘C and ⌘V work in text fields", await page.evaluate(() => (window.__sf.appMenu || []).some((m) => m.role === "editMenu")));
+  check("File → Open Recent lists the video opened from disk", await until(async () => (await menuItem(page, ["File", "Open Recent"]))?.sub.includes("clip.mp4"), 3000), JSON.stringify(await menuItem(page, ["File", "Open Recent"])));
+  await sleep(300); // a menu pick right after ⌘B counts as the same press (the app ignores it)
+  await clickMenu(page, ["View", "Hide Notes"]);
+  check("View → Hide Notes hides the notes panel", await until(async () => !(await visible(page, "#side"))));
+  await clickMenu(page, ["View", "Hide Notes"]);
+  await until(() => visible(page, "#side"));
+  check("Help lists the keyboard shortcuts and the Claude Code setup", JSON.stringify((await menuItem(page, ["Help"]))?.sub) === JSON.stringify(["Keyboard Shortcuts", "Set Up Claude Code…"]), JSON.stringify(await menuItem(page, ["Help"])));
+  await page.locator("#noteList > li").first().dispatchEvent("contextmenu");
+  check("Right-clicking a note offers Edit, Copy Timecode, Show Frame in Finder and Delete",
+    await until(async () => JSON.stringify((await sfState(page, "popup") || []).map((x) => x.label || x.type)) === JSON.stringify(["Edit Note", "Copy Timecode", "Show Frame in Finder", "separator", "Delete Note…"]), 2000),
+    JSON.stringify(((await sfState(page, "popup")) || []).map((x) => x.label || x.type)));
+  await clickMenu(page, ["Copy Timecode"], "popup");
+  check("Copy Timecode copies the note's timecode", await until(async () => (await sfState(page, "clipboard")) === "00:00:00:15", 2000), await sfState(page, "clipboard"));
+  await clickMenu(page, ["Show Frame in Finder"], "popup");
+  check("Show Frame in Finder shows that note's frame picture", await until(async () => new RegExp(`/reviews/${rid}/frames/n[^/]+\\.jpg$`).test((await sfState(page, "shown")).at(-1) || ""), 2000), JSON.stringify(await sfState(page, "shown")));
+
   /* ================= 8. Attach a skill ================= */
   section = "Skill";
   await page.click("#skillBtn");
@@ -306,6 +340,7 @@ try {
   await sleep(500);
   let sent = await comments(page);
   check("A double click sends the review once", sent.length === 1, `${sent.length} sends`);
+  check("The first Send asks to allow notifications and the menu bar item", await until(async () => { const r = await sfState(page, "requested"); return r.includes("notifications") && r.includes("menu-bar"); }, 2000), JSON.stringify(await sfState(page, "requested")));
   check("The review names the video, the notes and the skill", sent[0] && sent[0].startsWith("Spotframe review of clip.mp4: 2 notes") && sent[0].includes("using the video-review skill") && sent[0].includes("Box note one, edited"), sent[0]);
   check("The message goes at the top of the review", sent[0] && /Message from the reviewer:\nMake it punchier for the booth/.test(sent[0]), sent[0]);
   check("The message box clears after sending", (await page.inputValue("#msgText")) === "");
@@ -326,7 +361,14 @@ try {
   check("Claude's received step shows as Claude has it", await until(async () => (await text(page, "#steps .step.cur")).startsWith("Claude has it"), 3000), await text(page, "#steps"));
   progress("working", "Note 1 of 2: the box");
   check("Working shows what Claude is doing", await until(async () => (await text(page, "#steps .step.cur")).includes("Note 1 of 2: the box"), 3000), await text(page, "#steps"));
+  check("While Claude works, a menu bar item says so", await until(async () => (await sfState(page, "tray"))?.title === "Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));
+  progress("rendering", "Rendering 0:38, about 2 min");
+  check("While Claude renders, the menu bar item says Rendering", await until(async () => /^Rendering/.test((await sfState(page, "tray"))?.title || ""), 3000), JSON.stringify(await sfState(page, "tray")));
+  await setFocus(page, false);
   progress("error", "Need your call on note 2");
+  check("When Claude is stuck and you're in another app, a notification says what it needs",
+    await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on clip.mp4: Need your call on note 2"), 3000), JSON.stringify(await sfState(page, "notifications")));
+  await setFocus(page, true);
   check("An error shows in red with what Claude needs", await until(async () => (await text(page, "#steps .step.err")).includes("Need your call on note 2"), 3000), await text(page, "#steps"));
   progress("working", "Back on it");
   await shot(page, "04-sent");
@@ -367,6 +409,7 @@ try {
   fs.mkdirSync(path.dirname(v2), { recursive: true });
   fs.copyFileSync(CLIP, v2);
   progress("ready", "New version sent");
+  await setFocus(page, false);
   const helper = spawn("sh", [path.join(BUILD, "spotframe.sh"), "open", v2, rid], { env: { ...process.env, HOME: s.home } });
   let helperOut = "";
   helper.stdout.on("data", (d) => { helperOut += d; });
@@ -382,6 +425,12 @@ try {
   check("Last render lists the earlier notes", await until(async () => (await page.locator("#prevList > li").count()) === 3), await page.locator("#prevList > li").count());
   check("The earlier round's steps end at New version ready", await until(async () => (await text(page, "#steps")).includes("New version ready")), await text(page, "#steps"));
   check("Send waits for checks", (await text(page, "#sendBtn")) === "Check the last render's notes", await text(page, "#sendBtn"));
+  check("When the new version opens while you're in another app, a notification says how many notes to check",
+    await until(async () => (await sfState(page, "notifications")).includes("New version of clip-v2.mp4 is ready: 3 notes to check"), 3000), JSON.stringify(await sfState(page, "notifications")));
+  check("The Dock badge shows the notes left to check", await until(async () => (await sfState(page, "badge")) === "3", 2000), await sfState(page, "badge"));
+  check("The menu bar item says the new version is ready until you come back", (await sfState(page, "tray"))?.title === "New version ready", JSON.stringify(await sfState(page, "tray")));
+  await setFocus(page, true);
+  check("Back in the window, the menu bar item goes", await until(async () => (await sfState(page, "tray")) === null, 3000), JSON.stringify(await sfState(page, "tray")));
 
   section = "Compare";
   const p0 = page.locator("#prevList > li").first();
@@ -406,6 +455,7 @@ try {
   await page.locator("#prevList > li").nth(0).locator("button.fix").click();
   await page.locator("#prevList > li").nth(2).locator("button.fix").click();
   check("When everything is fixed and nothing is new, Send says All fixed", await until(async () => (await text(page, "#sendBtn")) === "All fixed ✓" && (await page.isDisabled("#sendBtn"))), await text(page, "#sendBtn"));
+  check("Once every earlier note is checked, the Dock badge clears", await until(async () => (await sfState(page, "badge")) === "", 2000), await sfState(page, "badge"));
 
   /* ================= 12. Clear all ================= */
   section = "Clear all";
@@ -455,6 +505,29 @@ try {
       && (await page.evaluate(() => window.__sf.permissionRequests)) === 1, await text(page, "#empty"));
   check("Once access is on, the next banner offers the Claude Code setup", await until(async () => (await text(page, "#bannerBtn")) === "Set up Claude Code", 3000), await text(page, "#banner"));
   check("No script errors in the access session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  /* ================= 13b. Review copies ================= */
+  section = "Review copy";
+  s = await session("copy", { access: "granted", ffmpeg: "/opt/homebrew/bin/ffmpeg", copySource: CLIP });
+  page = s.page;
+  const odd = path.join(s.home, "talk.mov");
+  fs.writeFileSync(odd, Buffer.alloc(4096, 7));
+  check("A video Spotframe can't play opens as a review copy", await openVideo(page, odd), await text(page, "#toast"));
+  const spawns = await sfState(page, "spawns");
+  check("The copy is made by ffmpeg from the original, into ~/.spotframe/copies/",
+    spawns.length === 1 && spawns[0][0] === "/opt/homebrew/bin/ffmpeg" && spawns[0].includes(odd) && spawns[0].at(-1).startsWith(path.join(s.home, ".spotframe/copies/")), JSON.stringify(spawns));
+  await typedNote(page, "copy note");
+  const copyReview = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(odd), "review.json")), 3000);
+  check("The review keeps the original's name and path, so Claude edits the source", copyReview?.video?.name === "talk.mov" && copyReview?.video?.path === odd, JSON.stringify(copyReview?.video));
+  check("No script errors in the review-copy session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+  s = await session("nocopy", { access: "granted" });
+  page = s.page;
+  const odd2 = path.join(s.home, "talk.mov");
+  fs.writeFileSync(odd2, Buffer.alloc(4096, 7));
+  await openVideo(page, odd2);
+  check("Without ffmpeg, the app says how to get it", await until(async () => (await text(page, "#toast")).includes("brew install ffmpeg"), 4000), await text(page, "#toast"));
   await s.context.close();
 
   /* ================= 14. Skill file from Finder ================= */

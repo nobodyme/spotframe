@@ -3,7 +3,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Geist:wght@400;500;600&display=swap">
-<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications", "menu-bar"]}</script>
 <style>
 /* Layout: Quiet Room. The picture floats in the stage with the app's one shadow and the note field docked under it; the deck below holds transport and the seek strip; a translucent notes sidebar runs down the right. One dark look, by choice. */
 :root {
@@ -32,7 +32,7 @@ svg { display: block; }
 .hint span { display: flex; align-items: center; gap: 3px; }
 .hint .sep { color: var(--t3); }
 .hint .meta { margin-left: auto; color: var(--t3); font: 11px var(--mono); }
-.hint kbd { display: inline-block; min-width: 13px; text-align: center; font: 500 11px/1 var(--mono); color: var(--t1); background: var(--raised); padding: 3px 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--bd2), inset 0 -1px 0 rgba(0,0,0,.45); }
+.hint kbd, .keys kbd { display: inline-block; min-width: 13px; text-align: center; font: 500 11px/1 var(--mono); color: var(--t1); background: var(--raised); padding: 3px 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--bd2), inset 0 -1px 0 rgba(0,0,0,.45); }
 .hint kbd:last-of-type { margin-right: 4px; }
 .app.focus { grid-template-columns: minmax(0, 1fr) 0; }
 .app.focus .side { display: none; }
@@ -249,6 +249,9 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 .sheet pre { margin: 0; overflow: auto; background: var(--well); border-radius: 8px; padding: 12px; font: 11px/1.55 var(--mono); color: var(--t2); white-space: pre-wrap; }
 .sheet .setup-list { margin: 8px 0 0; padding-left: 18px; color: var(--t2); font-size: 12px; display: grid; gap: 4px; }
 .sheet .rules { display: grid; gap: 2px; margin-top: 4px; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; margin: 14px 0 2px; align-items: center; font-size: 13px; }
+.keys dt { display: flex; gap: 3px; justify-content: flex-end; }
+.keys dd { margin: 0; color: var(--t2); }
 .sheet .sf { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
 .sheet .sf span { flex: 1; font-size: 12px; color: var(--t2); }
 
@@ -419,6 +422,13 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   </div>
 </div>
 
+<div class="scrim" id="keys" hidden>
+  <div class="sheet small" role="dialog" aria-labelledby="keysTitle">
+    <div><h2 id="keysTitle">Keyboard shortcuts</h2><dl class="keys" id="keysList"></dl></div>
+    <div class="sf"><button class="btn pri" id="keysClose">Done</button></div>
+  </div>
+</div>
+
 <script type="text/plain" id="skillText">@@SKILL@@</script>
 <script type="text/plain" id="helperText">@@HELPER@@</script>
 <script>
@@ -515,7 +525,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     v.src = URL.createObjectURL(blob);
     await new Promise((res, rej) => {
       v.onloadedmetadata = () => res();
-      v.onerror = () => rej(new Error("This file can't be played here. Try an H.264 MP4."));
+      v.onerror = () => { const e = new Error("This file can't be played here. Try an H.264 MP4."); e.code = "UNPLAYABLE"; rej(e); };
     });
     Object.assign(S.video, { duration: v.duration, width: v.videoWidth, height: v.videoHeight });
     $("empty").hidden = true; frame.hidden = false; $("composer").hidden = false;
@@ -536,6 +546,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     setClaude(S.resumeRound ? "sent" : "idle");
     render();
     buildStrip();
+    rememberRecent(S.video); buildMenu();
   }
 
   async function loadReview(previousId) {
@@ -583,8 +594,20 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     if (!file.type.startsWith("video/") && !/\.(mp4|m4v|mov|webm)$/i.test(file.name)) { toast("That isn't a video file."); return; }
     const skip = viaPicker && preConfirmed; preConfirmed = false;
     (skip ? (go) => go() : (go) => askOpen(file.name, go))(async () => {
-      try { await openBlob(file, { name: file.name, size: file.size, path: null }); }
-      catch (e) { toast(errText(e), 6000); }
+      const meta = { name: file.name, size: file.size, path: null };
+      try { await openBlob(file, meta); }
+      catch (e) {
+        if (e.code !== "UNPLAYABLE" || !(S.desk && S.desk.childProcess)) { toast(errText(e), 6000); return; }
+        try {
+          const id = reviewId(file.name, file.size), ext = (file.name.split(".").pop() || "video").toLowerCase();
+          const src = (await S.desk.os.homedir()) + `/.spotframe/copies/${id}-source.${ext}`;
+          await S.fs.mkdir(COPIES, { recursive: true });
+          await S.fs.writeFile(src, new Uint8Array(await file.arrayBuffer()));
+          const copy = await reviewCopy(src, id, file.name);
+          S.fs.rm(src, { force: true }).catch(() => {});
+          await openBlob(new Blob([await S.fs.readFile(copy)], { type: "video/mp4" }), meta);
+        } catch (e2) { toast(errText(e2), 7000); }
+      }
     });
   }
 
@@ -702,17 +725,67 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     catch (e) { console.warn(e); }
   }
   const MIME = { mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+  const COPIES = ROOT + "/copies";
+  // Opens a video from disk. One too big to read here, or in a format the app can't play, opens as an
+  // H.264 review copy that ffmpeg makes in ~/.spotframe/copies/. The review keeps the original's name,
+  // size and path, so Claude still edits the source.
+  async function openLocal(path, previous, onCopy) {
+    const st = await S.fs.stat(path);
+    const meta = { name: basename(path), size: st.size, path, previous };
+    const ext = (path.split(".").pop() || "").toLowerCase();
+    let bytes = null;
+    try { bytes = await S.fs.readFile(path); } catch (e) { if (!errText(e).startsWith("EFBIG")) throw e; }
+    if (bytes) {
+      try { return await openBlob(new Blob([bytes], { type: MIME[ext] || "video/mp4" }), meta); }
+      catch (e) { if (e.code !== "UNPLAYABLE") throw e; }
+    }
+    if (onCopy) await onCopy();
+    const copy = await reviewCopy(path, reviewId(meta.name, meta.size), meta.name);
+    await openBlob(new Blob([await S.fs.readFile(copy)], { type: "video/mp4" }), meta);
+  }
+  async function findFfmpeg() {
+    if (S.ffmpeg !== undefined) return S.ffmpeg;
+    // An app opened from the Dock doesn't get the shell's PATH, so ask a login shell where ffmpeg is.
+    const r = await S.desk.childProcess.exec("/bin/zsh -lc 'command -v ffmpeg'", { timeout: 15000 }).catch(() => null);
+    const line = r && r.code === 0 ? r.stdout.trim().split("\n").pop().trim() : "";
+    return (S.ffmpeg = line.startsWith("/") ? line : null);
+  }
+  async function reviewCopy(src, id, name) {
+    const ff = await findFfmpeg();
+    if (!ff) throw new Error(`Spotframe can't play ${name}. Install ffmpeg (brew install ffmpeg) and it will make a playable review copy itself.`);
+    const out = (await S.desk.os.homedir()) + `/.spotframe/copies/${id}.mp4`;
+    await S.fs.mkdir(COPIES, { recursive: true });
+    const [made, orig] = await Promise.all([S.fs.stat(out).catch(() => null), S.fs.stat(src).catch(() => null)]);
+    if (made && orig && made.size > 0 && made.mtimeMs > orig.mtimeMs) return out;
+    toast(`Making a playable copy of ${name}…`, 600000);
+    await new Promise((resolve, reject) => {
+      const p = S.desk.childProcess.spawn(ff, ["-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out]);
+      const secs = (h, m, sec) => +h * 3600 + +m * 60 + +sec;
+      let dur = 0, tail = "";
+      p.stderr.on("data", (c) => {
+        tail = (tail + c).slice(-1500);
+        const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(c); if (d) dur = secs(d[1], d[2], d[3]);
+        const t = [...c.matchAll(/time=(\d+):(\d+):([\d.]+)/g)].pop();
+        if (t && dur) toast(`Making a playable copy of ${name}… ${Math.min(99, Math.round(secs(t[1], t[2], t[3]) / dur * 100))}%`, 600000);
+      });
+      p.on("error", reject);
+      p.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg couldn't convert ${name}: ${tail.trim().split("\n").pop() || "exit " + code}`))));
+    });
+    $("toast").hidden = true;
+    return out;
+  }
   async function openPath(path, previous) {
     const wasTracking = !!S.trackSince;
     await writeStatus({ state: "loading", path });
     try {
-      const st = await S.fs.stat(path);
-      const bytes = await S.fs.readFile(path);
-      const ext = (path.split(".").pop() || "").toLowerCase();
-      await openBlob(new Blob([bytes], { type: MIME[ext] || "video/mp4" }), { name: basename(path), size: st.size, path, previous });
+      await openLocal(path, previous, () => writeStatus({ state: "copying", path, message: "making a playable review copy" }));
       await writeStatus({ state: "loaded", path, review: S.id });
       toast("Claude opened " + basename(path));
-      if (wasTracking) { S.trackSince = Date.now(); S.progress = { step: "ready", detail: "Opened " + basename(path), at: new Date().toISOString() }; setClaude("sent"); }
+      if (wasTracking) {
+        S.trackSince = Date.now(); S.progress = { step: "ready", detail: "Opened " + basename(path), at: new Date().toISOString() }; setClaude("sent");
+        const u = checkCounts().unmarked;
+        notify(`New version of ${basename(path)} is ready` + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
+      }
     } catch (e) {
       await writeStatus({ state: "error", path, message: errText(e) });
       toast("Couldn't open " + basename(path) + ": " + errText(e), 7000);
@@ -738,7 +811,10 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       }
       if (S.trackSince && S.id) {
         const pr = await S.fs.readFile(dirOf(S.id) + "/progress.json", "utf8").then(JSON.parse).catch(() => null);
-        if (pr && Date.parse(pr.at || 0) >= S.trackSince - 5000) { S.progress = pr; if (S.claude === "unclaimed") setClaude("waiting"); }
+        if (pr && Date.parse(pr.at || 0) >= S.trackSince - 5000) {
+          S.progress = pr; if (S.claude === "unclaimed") setClaude("waiting");
+          if (pr.step === "error" && pr.at !== S.errNotified) { S.errNotified = pr.at; notify(`Claude needs you on ${S.video.name}: ${pr.detail || "open Spotframe to see what it needs"}`); }
+        }
         else if (S.claude === "waiting" && Date.now() - S.trackSince > 45000) setClaude("unclaimed");
         renderSteps();
       }
@@ -943,6 +1019,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     rc.hidden = !S.video; rc.textContent = S.prev ? "round 2+" : "round 1";
     renderMarks();
     renderSend();
+    updateBadge();
   }
 
   // Send's label and state. Typing a message calls only this, so the note lists stay put.
@@ -1002,6 +1079,10 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       };
       row.append(mk("Fixed", "fixed", "fix"), mk("Still wrong", "still-wrong", "wrong"));
       nt.appendChild(row);
+      noteMenu(li, () => [
+        { label: "Copy Timecode", click: () => copyTimecode(n.tc) },
+        { label: "Show Frame in Finder", click: () => showFrame(S.prev.id, n) },
+      ]);
       return li;
     }
 
@@ -1025,6 +1106,13 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       const excerpt = n.text.length > 60 ? n.text.slice(0, 60) + "…" : n.text;
       confirmDelete("Delete this note?", `“${excerpt}” at ${short(n.t)} and its frame picture will be deleted. It can't be undone.`, "Delete note", [n]);
     };
+    noteMenu(li, () => [
+      { label: "Edit Note", click: () => edit.click() },
+      { label: "Copy Timecode", click: () => copyTimecode(n.tc) },
+      { label: "Show Frame in Finder", click: () => showFrame(S.id, n) },
+      { type: "separator" },
+      { label: "Delete Note…", click: () => del.click() },
+    ]);
     return li;
   }
 
@@ -1074,12 +1162,22 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   $("fwdFrame").onclick = () => step(1);
   $("rateBtn").onclick = () => { const i = (RATES.indexOf(v.playbackRate) + 1) % RATES.length; v.playbackRate = RATES[i]; $("rateBtn").textContent = RATES[i] + "×"; };
   $("compareBtn").onclick = () => setCompare(!S.compare);
-  $("focusBtn").onclick = () => { const on = $("app").classList.toggle("focus"); $("focusBtn").setAttribute("aria-pressed", String(on)); requestAnimationFrame(fit); };
+  // In the installed app one ⌘B press can reach both this page and the View menu's item, so a toggle
+  // from one of them right after a toggle from the other is the same press.
+  const lastToggle = { key: 0, menu: 0 };
+  function toggleNotes(from) {
+    const now = performance.now(), other = from === "key" ? "menu" : from === "menu" ? "key" : null;
+    if (other && now - lastToggle[other] < 250) return;
+    if (from in lastToggle) lastToggle[from] = now;
+    const on = $("app").classList.toggle("focus"); $("focusBtn").setAttribute("aria-pressed", String(on)); requestAnimationFrame(fit); buildMenu();
+  }
+  $("focusBtn").onclick = () => toggleNotes("button");
 
   function setSeekMode(mode) {
     seekEl.classList.toggle("bar", mode === "bar");
     document.querySelectorAll("[data-seek]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.seek === mode)));
     lsSet("fn:seekStyle", mode);
+    buildMenu();
     drawStrip();
   }
   document.querySelectorAll("[data-seek]").forEach((b) => b.addEventListener("click", () => setSeekMode(b.dataset.seek)));
@@ -1116,9 +1214,10 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     const inField = e.target.closest && e.target.closest("textarea, input");
     if (!$("confirm").hidden) { if (e.key === "Escape") $("cfCancel").click(); return; }
     if (!$("setup").hidden) { if (e.key === "Escape") $("setup").hidden = true; return; }
+    if (!$("keys").hidden) { if (e.key === "Escape") $("keys").hidden = true; return; }
     if (!$("skillPop").hidden && e.key === "Escape") { closeSkill(); return; }
     if (!$("routePop").hidden && e.key === "Escape") { closeRoute(); return; }
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "b" || e.key === "B")) { e.preventDefault(); $("focusBtn").click(); return; }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "b" || e.key === "B")) { e.preventDefault(); toggleNotes("key"); return; }
     if (inField) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key;
@@ -1143,11 +1242,20 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     $("side").dataset.view = b.dataset.view;
     viewBtns.forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     lsSet("fn:view", b.dataset.view);
+    buildMenu();
   }));
   if (lsGet("fn:view") === "text") document.querySelector('.seg [data-view="text"]').click();
 
   /* ---------- opening files ---------- */
-  const pick = () => $("filePick").click();
+  async function chooseVideo() {
+    try {
+      const r = await S.desk.childProcess.exec(`osascript -e 'POSIX path of (choose file of type {"public.movie"} with prompt "Choose a video to review")'`, { timeout: 600000 });
+      const path = (r.stdout || "").trim();
+      if (r.code !== 0 || !path) return;
+      await openLocal(path, null);
+    } catch (e) { toast(errText(e), 7000); }
+  }
+  const pick = () => (S.desk && S.desk.childProcess ? chooseVideo() : $("filePick").click());
   // With unsent work, ask before the file picker opens rather than after a file is chosen.
   $("openBtn").onclick = () => { preConfirmed = false; if (!needsConfirm()) return pick(); askOpen(null, () => { preConfirmed = true; pick(); }); };
   $("emptyOpen").onclick = pick;
@@ -1257,6 +1365,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   const STEPS = [["sent", "Sent"], ["received", "Claude has it"], ["working", "Working on your notes"], ["rendering", "Rendering a new version"], ["ready", "New version ready"]];
   const ago = (ms) => { const sec = Math.max(0, Math.round((Date.now() - ms) / 1000)); return sec < 60 ? `${sec}s ago` : `${Math.round(sec / 60)} min ago`; };
   function renderSteps() {
+    updateTray();
     const ol = $("steps");
     if (!S.trackSince) { ol.hidden = true; return; }
     ol.hidden = false; ol.textContent = "";
@@ -1322,6 +1431,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 
   $("sendBtn").onclick = () => {
     if (!S.video || S.sending) return;
+    askAlerts();
     const prevSent = S.sentAt || 0, prevMessage = S.message;
     const message = $("msgText").value.trim();
     S.sending = true; S.sentAt = Date.now(); S.trackSince = S.sentAt; S.progress = null; S.lastStep = 0;
@@ -1418,6 +1528,112 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     } catch (e) { $("setupState").textContent = "Couldn't write it: " + errText(e); }
   };
 
+  /* ---------- Mac menus, notifications, Dock badge, menu bar item ---------- */
+  const recentVideos = () => { try { return JSON.parse(lsGet("fn:recent") || "[]"); } catch { return []; } };
+  function rememberRecent(video) {
+    if (!video || !video.path) return;
+    lsSet("fn:recent", JSON.stringify([{ name: video.name, path: video.path }, ...recentVideos().filter((r) => r.path !== video.path)].slice(0, 10)));
+  }
+  const openRecent = (path) => askOpen(basename(path), () => openLocal(path, null).catch((e) =>
+    toast(errText(e).startsWith("ENOENT") ? `${basename(path)} isn't there any more.` : errText(e), 7000)));
+  const showFolder = () => { if (!S.id) return; S.fs.mkdir(dirOf(S.id), { recursive: true }).then(() => S.desk.shell.showItemInFolder(dirOf(S.id))).catch((e) => toast(errText(e))); };
+  const showFrame = (rid, n) => S.desk.shell.showItemInFolder(dirOf(rid) + "/" + n.frame).catch((e) => toast("Couldn't show the frame: " + errText(e)));
+  // A menu pick isn't a click in the page, so the browser clipboard may refuse it; pbcopy doesn't.
+  const copyTimecode = (tc) => S.desk.childProcess.exec("pbcopy", { input: tc }).then((r) => toast(r.code === 0 ? "Copied " + tc : "Couldn't copy the timecode.")).catch(() => toast("Couldn't copy the timecode."));
+  function noteMenu(li, items) {
+    li.addEventListener("contextmenu", (e) => {
+      if (!(S.desk && S.desk.Menu && S.fs)) return;
+      e.preventDefault();
+      S.desk.Menu.popup(items()).catch(() => {});
+    });
+  }
+  // The macOS menu bar. Claude adds the app menu (About, Permissions, Quit) in front of these.
+  function buildMenu() {
+    if (!S.started || S.platform !== "darwin" || !S.desk.Menu) return;
+    const recent = recentVideos(), view = $("side").dataset.view;
+    S.desk.Menu.setApplicationMenu([
+      { label: "File", submenu: [
+        { label: "Open Video…", accelerator: "CmdOrCtrl+O", click: () => $("openBtn").click() },
+        { label: "Open Recent", submenu: recent.length ? recent.map((r) => ({ label: r.name, click: () => openRecent(r.path) })) : [{ label: "No recent videos", enabled: false }] },
+        { type: "separator" },
+        { label: "Show Review Folder", enabled: !!S.id, click: showFolder },
+        { label: "Show Video in Finder", enabled: !!(S.video && S.video.path), click: () => S.desk.shell.showItemInFolder(S.video.path).catch((e) => toast(errText(e))) },
+      ] },
+      { role: "editMenu" },
+      { label: "View", submenu: [
+        { label: "Hide Notes", type: "checkbox", checked: $("app").classList.contains("focus"), accelerator: "CmdOrCtrl+B", click: () => toggleNotes("menu") },
+        { type: "separator" },
+        { label: "Notes as Frames", type: "radio", checked: view === "frames", click: () => document.querySelector('.seg [data-view="frames"]').click() },
+        { label: "Notes as Text", type: "radio", checked: view === "text", click: () => document.querySelector('.seg [data-view="text"]').click() },
+        { type: "separator" },
+        { label: "Filmstrip Seek Bar", type: "checkbox", checked: !seekEl.classList.contains("bar"), click: () => setSeekMode(seekEl.classList.contains("bar") ? "film" : "bar") },
+      ] },
+      { role: "windowMenu" },
+      { label: "Help", submenu: [
+        { label: "Keyboard Shortcuts", click: () => { $("keys").hidden = false; $("keysClose").focus(); } },
+        { label: "Set Up Claude Code…", click: () => $("setupBtn").click() },
+      ] },
+    ]).catch(() => {});
+  }
+  $("keysList").append(el("dt", null, "Drag"), el("dd", null, "Box an area on the paused picture"));
+  document.querySelectorAll(".hint > span:not(.meta)").forEach((sp) => {
+    const dt = el("dt"); sp.querySelectorAll("kbd").forEach((k) => dt.appendChild(k.cloneNode(true)));
+    $("keysList").append(dt, el("dd", null, [...sp.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join("").trim()));
+  });
+  $("keysClose").onclick = () => { $("keys").hidden = true; };
+
+  // Notifications only when you're in another app: in Spotframe the step list already says it.
+  function notify(body) {
+    if (!(S.desk && S.desk.notification) || document.hasFocus()) return;
+    S.desk.notification.show({ body: body.slice(0, 300) }).catch(() => {});
+  }
+  function askAlerts() {
+    if (S.askedAlerts || !(S.desk && S.desk.permissions)) return;
+    S.askedAlerts = true;
+    S.desk.permissions.request(["notifications", "menu-bar"]).catch(() => {});
+  }
+  // The Dock badge counts the last render's notes still to check.
+  let badgeText = "";
+  function updateBadge() {
+    const n = S.prev ? checkCounts().unmarked : 0, t = n ? String(n) : "";
+    if (!(S.desk && S.desk.app) || t === badgeText) return;
+    badgeText = t; S.desk.app.dock.setBadge(t).catch(() => {});
+  }
+  // A menu bar item while Claude works on a review, and until you come back to a new version.
+  let trayKey = "", trayOff = false, trayPng = null;
+  function trayIcon() {
+    if (trayPng) return trayPng;
+    const c = document.createElement("canvas"); c.width = c.height = 36;
+    const g = c.getContext("2d");
+    g.strokeStyle = "#000"; g.lineWidth = 3; g.lineCap = "round"; g.lineJoin = "round";
+    const a = 5, b = 31, L = 8;
+    [[a, a + L, a, a, a + L, a], [b - L, a, b, a, b, a + L], [b, b - L, b, b, b - L, b], [a + L, b, a, b, a, b - L]].forEach(([x1, y1, x2, y2, x3, y3]) => {
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.lineTo(x3, y3); g.stroke();
+    });
+    g.fillStyle = "#000"; g.beginPath(); g.moveTo(14, 11); g.lineTo(14, 25); g.lineTo(25, 18); g.closePath(); g.fill();
+    return (trayPng = c.toDataURL("image/png"));
+  }
+  function updateTray() {
+    if (!(S.desk && S.desk.tray) || trayOff) return;
+    const pr = S.progress, step = pr && pr.step, ready = step === "ready";
+    if (!S.trackSince || (ready && document.hasFocus())) {
+      if (trayKey) { trayKey = ""; S.desk.tray.remove().catch(() => {}); }
+      return;
+    }
+    const mins = pr ? Math.floor((Date.now() - (Date.parse(pr.at) || Date.now())) / 60000) : 0;
+    const title = ready ? "New version ready" : !pr ? "Waiting for Claude" : step === "rendering" ? "Rendering" + (mins ? ` ${mins} min` : "") : step === "error" ? "Claude needs you" : "Claude is working";
+    const detail = (pr && pr.detail) || title, key = title + "|" + detail;
+    if (key === trayKey) return;
+    trayKey = key;
+    S.desk.tray.set({ icon: trayIcon(), title, toolTip: detail.slice(0, 100), menu: [
+      { label: detail.slice(0, 60), enabled: false },
+      { type: "separator" },
+      { label: ready ? "Open New Version" : "Show Spotframe", click: () => S.desk.window.show().catch(() => {}) },
+      { label: "Show Review Folder", click: showFolder },
+    ] }).catch((e) => { trayKey = ""; if (/EPERM/.test(errText(e))) trayOff = true; });
+  }
+  window.addEventListener("focus", updateTray);
+
   /* ---------- app icon ---------- */
   function drawIcon() {
     const c = document.createElement("canvas"); c.width = c.height = 256;
@@ -1453,6 +1669,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     $("skillPick").hidden = false;
     gate(null);
     banner(null);
+    S.platform = await S.desk.os.platform().catch(() => "");
+    buildMenu();
     await refreshSetup();
     setInterval(tick, 1000);
     tick();

@@ -40,6 +40,8 @@ function bridge(home) {
         case "stat": { const s = fs.statSync(f); return { value: { size: s.size, mtimeMs: s.mtimeMs, isFile: s.isFile(), isDirectory: s.isDirectory() } }; }
         case "exists": return { value: fs.existsSync(f) };
         case "rm": fs.rmSync(f, { recursive: !!(arg && arg.recursive), force: !!(arg && arg.force) }); return { value: undefined };
+        case "copyFile": fs.copyFileSync(f, real(arg)); return { value: undefined };
+        case "homedir": return { value: home };
         case "readdir": return { value: fs.readdirSync(f, { withFileTypes: true }).map((d) => ({ name: d.name, isFile: d.isFile(), isDirectory: d.isDirectory() })) };
         default: return { error: "EINVAL: unknown op " + op };
       }

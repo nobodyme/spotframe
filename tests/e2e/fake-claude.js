@@ -6,11 +6,17 @@
 //   comments       false = no comments capability
 //   route          what comments.canSendToClaude() answers (default "available")
 //   pickPath       what the skill-file Finder dialog returns
+//   ffmpeg         the path `command -v ffmpeg` finds, or unset for none
+//   copySource     the playable file the stand-in ffmpeg "converts" to
+// The Open Video dialog returns `window.__sf.nextPick`, which the test sets before clicking.
 // File calls go to the runner's throwaway home folder through `window.__fsBridge`.
 // Everything the app asks of Claude is recorded on `window.__sf` for the checks.
 (() => {
   const cfg = window.__SF_CONFIG || {};
-  const sf = (window.__sf = { comments: [], permissionRequests: 0, manageCalls: 0, execs: [] });
+  const sf = (window.__sf = {
+    comments: [], permissionRequests: 0, manageCalls: 0, execs: [], requested: [],
+    notifications: [], badge: "", tray: null, appMenu: null, popup: null, shown: [], spawns: [], nextPick: null, clipboard: null,
+  });
   const fromB64 = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
   const toB64 = (u) => {
     let s = "";
@@ -31,27 +37,69 @@
     exists: (p) => call("exists", p),
     rm: (p, o) => call("rm", p, o || {}),
     readdir: (p) => call("readdir", p),
+    copyFile: (a, b) => call("copyFile", a, b),
   };
+  const done = (stdout) => ({ stdout, stderr: "", code: 0, signal: null, truncated: false });
+  const failed = { stdout: "", stderr: "", code: 1, signal: null, truncated: false };
+  // ffmpeg: reports a duration and some progress on stderr, then "converts" by copying copySource to the output path.
+  function spawn(cmd, args = []) {
+    sf.spawns.push([cmd, ...args]);
+    const L = { out: [], err: [], close: [], error: [] };
+    const proc = {
+      pid: Promise.resolve(4242),
+      stdout: { on: (_e, f) => L.out.push(f) },
+      stderr: { on: (_e, f) => L.err.push(f) },
+      stdin: { write: async () => {}, end: async () => {} },
+      on: (e, f) => (L[e === "exit" ? "close" : e] || []).push(f),
+      kill: async () => {},
+    };
+    setTimeout(async () => {
+      L.err.forEach((f) => f("  Duration: 00:00:04.00, start: 0.000000, bitrate: 900 kb/s\n"));
+      L.err.forEach((f) => f("frame=   60 fps=0.0 q=-1.0 size=  256kB time=00:00:02.00 bitrate=1048.6kbits/s\n"));
+      try { await call("copyFile", cfg.copySource, args[args.length - 1]); L.close.forEach((f) => f(0, null)); }
+      catch (e) { L.err.forEach((f) => f(String(e))); L.close.forEach((f) => f(1, null)); }
+    }, 100);
+    return proc;
+  }
   let access = cfg.access || "granted";
   const installed = {
     install: { state: async () => "installed", request: async () => "installed" },
     permissions: {
       state: async (name) => (name ? access : { "full-access": access }),
-      request: async () => {
-        sf.permissionRequests++;
-        if (access === "prompt") access = cfg.grantOnRequest === false ? "denied" : "granted";
-        return { "full-access": access };
+      request: async (names) => {
+        const out = {};
+        for (const n of names || ["full-access"]) {
+          sf.requested.push(n);
+          if (n !== "full-access") { out[n] = "granted"; continue; }
+          sf.permissionRequests++;
+          if (access === "prompt") access = cfg.grantOnRequest === false ? "denied" : "granted";
+          out[n] = access;
+        }
+        return out;
       },
       manage: async () => { sf.manageCalls++; },
     },
-    window: { setOptions: async (o) => ({ applied: "now", reloading: false, options: o }) },
-    app: { dock: { setIcon: async (icon) => { sf.dockIcon = icon; return { written: true }; } } },
+    window: { setOptions: async (o) => ({ applied: "now", reloading: false, options: o }), show: async () => { sf.shows = (sf.shows || 0) + 1; } },
+    app: { dock: {
+      setIcon: async (icon) => { sf.dockIcon = icon; return { written: true }; },
+      setBadge: async (t) => { sf.badge = t; return true; },
+      setProgress: async () => false,
+    } },
+    Menu: { setApplicationMenu: async (t) => { sf.appMenu = t; }, popup: async (t) => { sf.popup = t; } },
+    notification: { show: async ({ body }) => { sf.notifications.push(body); } },
+    tray: { set: async (o) => { sf.tray = o; return true; }, remove: async () => { sf.tray = null; } },
+    shell: { showItemInFolder: async (p) => { sf.shown.push(p); }, openPath: async (p) => { sf.shown.push(p); } },
+    os: { platform: async () => "darwin", homedir: () => call("homedir", "") },
     fs,
     childProcess: {
-      exec: async (cmd) => {
+      exec: async (cmd, opts) => {
         sf.execs.push(cmd);
-        return { stdout: cfg.pickPath ? cfg.pickPath + "\n" : "", stderr: "", code: cfg.pickPath ? 0 : 1, signal: null, truncated: false };
+        if (cmd.includes("choose file of type")) { const p = sf.nextPick; sf.nextPick = null; return p ? done(p + "\n") : failed; }
+        if (cmd.includes("command -v ffmpeg")) return cfg.ffmpeg ? done(cfg.ffmpeg + "\n") : failed;
+        if (cmd === "pbcopy") { sf.clipboard = opts && opts.input; return done(""); }
+        return cfg.pickPath ? done(cfg.pickPath + "\n") : failed;
       },
+      spawn,
     },
   };
   const tab = { install: { state: async () => "available", request: async () => "installed" } };
