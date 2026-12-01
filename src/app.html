@@ -263,18 +263,22 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .foot .dot { flex: none; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--t3); }
 .foot[data-state="waiting"] .dot { background: var(--ice); box-shadow: 0 0 0 3px rgba(110,168,255,.2); }
 .foot[data-state="unclaimed"] .dot { background: var(--warn); }
-.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
-.step { display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 8px; font-size: 12px; line-height: 1.4; color: var(--t3); }
-.step i { width: 9px; height: 9px; margin-top: 4px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--t3); }
-.step.done { color: var(--t2); }
-.step.done i { background: var(--ok); box-shadow: none; }
-.step.cur { color: var(--t1); font-weight: 500; }
-.step.cur i { background: var(--ice); box-shadow: 0 0 0 3px rgba(110,168,255,.22); animation: stepPulse 1.4s ease-in-out infinite; }
-.step.err { color: var(--t1); font-weight: 500; }
-.step.err i { background: #e5484d; box-shadow: 0 0 0 3px rgba(229,72,77,.22); }
-.step .d { grid-column: 2; font-size: 11px; font-weight: 400; color: var(--t2); overflow-wrap: anywhere; }
-.step .d.warn { color: var(--warn); }
-@keyframes stepPulse { 50% { box-shadow: 0 0 0 5px rgba(110,168,255,.08); } }
+/* Claude's progress: five parts (finished, current, still to come) and one line for the current stage. */
+.prog { display: grid; gap: 6px; }
+.prog .bars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.prog .bars i { height: 5px; border-radius: 3px; background: var(--raised); }
+.prog .bars i.done { background: var(--ok); }
+.prog .bars i.cur { background: linear-gradient(90deg, var(--ice) 0 40%, rgba(110,168,255,.35) 40% 100%); background-size: 250% 100%; animation: progSweep 1.6s linear infinite; }
+.prog .bars i.err { background: #e5484d; }
+@keyframes progSweep { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.prog .prow { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
+.prog .pname { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 500; color: var(--t1); }
+.prog[data-state="err"] .pname { color: var(--warn); }
+.prog .ptime { flex: none; font: 11px var(--mono); color: var(--t3); }
+.prog .pdetail { font-size: 11.5px; color: var(--t2); overflow-wrap: anywhere; }
+.prog .pdetail:empty { display: none; }
+.prog .pdetail.warn, .prog[data-state="err"] .pdetail { color: var(--warn); }
+.prog .pask { font-size: 11px; color: var(--t3); }
 
 /* Setup sheet */
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 40; padding: 16px; }
@@ -304,7 +308,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   .note { grid-template-columns: 120px minmax(0, 1fr); }
   .note .th { width: 120px; height: 68px; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .step.cur i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .prog .bars i.cur { animation: none; } }
 </style>
 
 <div class="app" id="app">
@@ -425,7 +429,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       </div>
     </div>
     <div class="foot" id="foot" data-state="idle" hidden>
-      <ol class="steps" id="steps" hidden aria-label="Claude's progress"></ol>
+      <div class="prog" id="steps" hidden role="status" aria-label="Claude's progress">
+        <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="prow"><span class="pname"></span><span class="ptime"></span></div>
+        <div class="pdetail"></div>
+        <div class="pask" hidden>Reply in Claude Code to let it go on.</div>
+      </div>
       <div class="claude" id="claudeLine" hidden><span class="dot"></span><span id="claudeText"></span></div>
     </div>
   </aside>
@@ -1635,31 +1644,32 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const ago = (ms) => { const sec = Math.max(0, Math.round((Date.now() - ms) / 1000)); return sec < 60 ? `${sec}s ago` : `${Math.round(sec / 60)} min ago`; };
   function renderSteps() {
     updateTray();
-    const ol = $("steps");
-    if (!S.trackSince) { ol.hidden = true; return; }
-    ol.hidden = false; ol.textContent = "";
+    const box = $("steps");
+    if (!S.trackSince) { box.hidden = true; return; }
+    box.hidden = false;
     const pr = S.progress;
     let cur = 0, err = false;
     if (pr) {
       const i = STEPS.findIndex((x) => x[0] === pr.step);
       if (i >= 0) { cur = i; S.lastStep = i; } else if (pr.step === "error") { cur = Math.max(1, S.lastStep || 1); err = true; }
     }
+    const ready = STEPS[cur][0] === "ready";
     const since = pr ? Date.parse(pr.at) || S.trackSince : S.trackSince;
     const age = Date.now() - since;
-    STEPS.forEach(([key, label], i) => {
-      const finished = i < cur || (i === cur && key === "ready");
-      const li = el("li", "step " + (finished ? "done" : i === cur ? (err ? "err" : "cur") : "todo"));
-      li.append(el("i"), el("span", null, label));
-      if (i === cur) {
-        let d = pr && pr.detail ? pr.detail : !pr ? (S.claude === "sent" ? "Waiting for Claude Code to pick it up" : "Waiting for a Claude session to pick it up") : "";
-        let warn = false;
-        // A comment that went out was handed to a session, so silence there means it hasn't reported yet (no guide, busy, or waiting on a prompt), not that it is closed.
-        if (!pr && age > 60000) { d = S.claude === "sent" ? "Delivered to Claude Code, no update yet. Check that session: it may be busy or waiting for your OK" : "Not picked up yet. Is that Claude session still open?"; warn = true; }
-        else if (pr && !err && key !== "ready" && age > 300000) { d = (d ? d + " · " : "") + `no update for ${Math.round(age / 60000)} min`; warn = true; }
-        li.appendChild(el("span", "d" + (warn ? " warn" : ""), (d ? d + " · " : "") + ago(since)));
-      }
-      ol.appendChild(li);
+    box.dataset.state = ready ? "done" : err ? "err" : "cur";
+    box.querySelectorAll(".bars i").forEach((b, i) => {
+      b.className = i < cur || (i === cur && ready) ? "done" : i === cur ? (err ? "err" : "cur") : "";
+      b.title = STEPS[i][1];
     });
+    let d = pr && pr.detail ? pr.detail : !pr ? (S.claude === "sent" ? "Waiting for Claude Code to pick it up" : "Waiting for a Claude session to pick it up") : "";
+    let warn = false;
+    // A comment that went out was handed to a session, so silence there means it hasn't reported yet (no guide, busy, or waiting on a prompt), not that it is closed.
+    if (!pr && age > 60000) { d = S.claude === "sent" ? "Delivered to Claude Code, no update yet. Check that session: it may be busy or waiting for your OK" : "Not picked up yet. Is that Claude session still open?"; warn = true; }
+    else if (pr && !err && !ready && age > 300000) { d = (d ? d + " · " : "") + `no update for ${Math.round(age / 60000)} min`; warn = true; }
+    box.querySelector(".pname").textContent = err ? "Claude needs you" : STEPS[cur][1];
+    box.querySelector(".ptime").textContent = ago(since);
+    const det = box.querySelector(".pdetail"); det.textContent = d; det.classList.toggle("warn", warn);
+    box.querySelector(".pask").hidden = !err;
   }
   const skillPhrase = () => !S.skill ? "" : S.skill.path ? ` using the skill at ${S.skill.path}` : ` using the ${S.skill.name} skill`;
 

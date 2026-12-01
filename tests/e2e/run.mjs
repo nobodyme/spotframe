@@ -382,20 +382,26 @@ try {
   check("The message is saved with the review for Claude", readJSON(path.join(rdir, "review.json"))?.message?.text === "Make it punchier for the booth");
   check("Sent notes show a green sent mark", (await page.locator("#noteList .sentmark").count()) === 2, await page.locator("#noteList .sentmark").count());
   check("After sending, Send is greyed out and says so", await page.isDisabled("#sendBtn") && (await text(page, "#sendBtn")).startsWith("Sent ✓"), await text(page, "#sendBtn"));
-  check("The step list starts at Sent", await until(async () => (await text(page, "#steps .step.cur")).startsWith("Sent")), await text(page, "#steps"));
+  // Claude's progress: a five-part bar (finished, current, still to come) and one line naming the current stage.
+  const prog = () => page.evaluate(() => { const p = document.getElementById("steps"); return {
+    state: p.dataset.state, bars: [...p.querySelectorAll(".bars i")].map((i) => i.className), titles: [...p.querySelectorAll(".bars i")].map((i) => i.title),
+    name: p.querySelector(".pname").textContent, detail: p.querySelector(".pdetail").textContent, time: p.querySelector(".ptime").textContent, warn: p.querySelector(".pdetail").classList.contains("warn") }; });
+  check("Progress starts at Sent, on the first of five parts, each part named on hover",
+    await until(async () => { const g = await prog(); return g.name === "Sent" && g.state === "cur" && JSON.stringify(g.bars) === JSON.stringify(["cur", "", "", "", ""])
+      && JSON.stringify(g.titles) === JSON.stringify(["Sent", "Claude has it", "Working on your notes", "Rendering a new version", "New version ready"]); }), JSON.stringify(await prog()));
   // A session without the Spotframe guide never writes progress.json, and a busy one or one
   // waiting on a permission prompt writes it late. The comment was delivered, so after a
   // minute of silence the app must not suggest the session is closed.
   check("The review comment tells Claude where to report progress", sent[0] && sent[0].includes(`~/.spotframe/reviews/${rid}/progress.json`), sent[0]);
   await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 90000; });
-  const quiet = await until(async () => { const t = await text(page, "#steps .step.cur"); return /\d+ min ago/.test(t) ? t : null; }, 3000);
+  const quiet = await until(async () => { const g = await prog(); return /\d+ min ago/.test(g.time) ? g.detail : null; }, 3000);
   await page.evaluate(() => { Date.now = window.__realNow; });
   check("A delivered review with no progress after a minute never asks whether the session is open", quiet && !/still open|session.*open/i.test(quiet) && /Delivered/.test(quiet), quiet);
   const progress =(step, detail) => fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step, detail, at: new Date().toISOString() }));
   progress("received", "Read 2 notes");
-  check("Claude's received step shows as Claude has it", await until(async () => (await text(page, "#steps .step.cur")).startsWith("Claude has it"), 3000), await text(page, "#steps"));
+  check("Claude's received step shows as Claude has it, with Sent filled in", await until(async () => { const g = await prog(); return g.name === "Claude has it" && g.detail === "Read 2 notes" && g.bars[0] === "done" && g.bars[1] === "cur"; }, 3000), JSON.stringify(await prog()));
   progress("working", "Note 1 of 2: the box");
-  check("Working shows what Claude is doing", await until(async () => (await text(page, "#steps .step.cur")).includes("Note 1 of 2: the box"), 3000), await text(page, "#steps"));
+  check("Working shows what Claude is doing", await until(async () => (await prog()).detail === "Note 1 of 2: the box", 3000), JSON.stringify(await prog()));
   check("While Claude works, a menu bar item says so", await until(async () => (await sfState(page, "tray"))?.title === "Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));
   progress("rendering", "Rendering 0:38, about 2 min");
   check("While Claude renders, the menu bar item says Rendering", await until(async () => /^Rendering/.test((await sfState(page, "tray"))?.title || ""), 3000), JSON.stringify(await sfState(page, "tray")));
@@ -404,7 +410,7 @@ try {
   check("When Claude is stuck and you're in another app, a notification says what it needs",
     await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on clip.mp4: Need your call on note 2"), 3000), JSON.stringify(await sfState(page, "notifications")));
   await setFocus(page, true);
-  check("An error shows in red with what Claude needs", await until(async () => (await text(page, "#steps .step.err")).includes("Need your call on note 2"), 3000), await text(page, "#steps"));
+  check("When Claude needs you, the part turns red, the line says so and where to answer", await until(async () => { const g = await prog(); return g.state === "err" && g.name === "Claude needs you" && g.detail === "Need your call on note 2" && g.bars.includes("err") && /Reply in Claude Code to let it go on/.test(await text(page, "#steps")); }, 3000), JSON.stringify(await prog()));
   progress("working", "Back on it");
   await shot(page, "04-sent");
 
@@ -464,7 +470,7 @@ try {
   check("The helper Claude runs opens the video and prints that it loaded", /"state":"loaded"/.test(helperOut), helperOut);
   check("The new version starts with no notes", await until(async () => (await noteCount(page)) === 0));
   check("Last render lists the earlier notes", await until(async () => (await page.locator("#prevList > li").count()) === 3), await page.locator("#prevList > li").count());
-  check("The earlier round's steps end at New version ready", await until(async () => (await text(page, "#steps")).includes("New version ready")), await text(page, "#steps"));
+  check("The earlier round's progress ends full, at New version ready", await until(async () => { const g = await prog(); return g.name === "New version ready" && g.state === "done" && g.bars.every((b) => b === "done"); }), JSON.stringify(await prog()));
   check("Send waits for checks", (await text(page, "#sendBtn")) === "Check the last render's notes", await text(page, "#sendBtn"));
   check("When the new version opens while you're in another app, a notification says how many notes to check",
     await until(async () => (await sfState(page, "notifications")).includes("New version of clip-v2.mp4 is ready: 3 notes to check"), 3000), JSON.stringify(await sfState(page, "notifications")));
