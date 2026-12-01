@@ -568,6 +568,75 @@ try {
   check("No script errors in the frame-rate session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
+  /* ================= 13d. Rounds on other videos ================= */
+  section = "Rounds";
+  s = await session("rounds", { access: "granted" });
+  page = s.page;
+  const vA = path.join(s.home, "a.mp4"), vB = path.join(s.home, "b.mp4");
+  fs.copyFileSync(CLIP, vA); fs.copyFileSync(CLIP, vB); fs.appendFileSync(vB, Buffer.alloc(8));
+  await openVideo(page, vA);
+  await typedNote(page, "tighten the intro");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length >= 1, 3000);
+  const ridA = reviewIdFor(vA);
+  const progressA = (step, detail) => fs.writeFileSync(path.join(s.home, ".spotframe/reviews", ridA, "progress.json"), JSON.stringify({ step, detail, at: new Date().toISOString() }));
+  progressA("working", "Note 1 of 1");
+  await openVideo(page, vB);
+  check("You can open another video while Claude works on the first", await until(async () => (await text(page, "#fileLabel")).includes("b.mp4"), 4000) && !(await visible(page, "#confirm")), await text(page, "#fileLabel"));
+  check("The menu bar item keeps following the first video's round", await until(async () => (await sfState(page, "tray"))?.title === "a.mp4 · Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));
+  await setFocus(page, false);
+  progressA("error", "Which intro cut?");
+  check("A round on another video still notifies when Claude needs you",
+    await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on a.mp4: Which intro cut?"), 3000), JSON.stringify(await sfState(page, "notifications")));
+  progressA("ready", "New version sent");
+  const vA2 = path.join(s.home, "v2", "a.mp4");
+  fs.mkdirSync(path.dirname(vA2)); fs.copyFileSync(CLIP, vA2); fs.appendFileSync(vA2, Buffer.alloc(16));
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: vA2, previous: ridA }));
+  check("Its new version doesn't replace the video on screen; a bar offers to open it",
+    await until(async () => (await text(page, "#readyText")) === "Claude's new version of a.mp4 is ready." && (await visible(page, "#readyBar")), 3000)
+      && !(await visible(page, "#confirm")) && (await text(page, "#fileLabel")).includes("b.mp4"), await text(page, "#readyBar"));
+  check("Claude is told the new version is waiting for you", await until(() => readJSON(path.join(s.home, ".spotframe/status.json"))?.state === "queued", 2000), JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
+  check("A notification says it's ready", (await sfState(page, "notifications")).includes("New version of a.mp4 is ready."), JSON.stringify(await sfState(page, "notifications")));
+  await setFocus(page, true);
+  fs.writeFileSync(path.join(s.home, ".spotframe/threads.json"), JSON.stringify({ [vA]: { name: "a.mp4 review", session: "local_test" } }));
+  await page.click("#readyBtn");
+  check("Open brings it up with the earlier round's note to check",
+    await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));
+  check("The bar goes once it's open", !(await visible(page, "#readyBar")));
+  await page.click("#routeBtn");
+  check("Where Send goes names the video's own Claude session", await until(async () => (await text(page, "#routeText")).includes("“a.mp4 review”"), 2000), await text(page, "#routeText"));
+  check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  /* ================= 13e. Clearing old reviews ================= */
+  section = "Old reviews";
+  s = await session("old", { access: "granted" });
+  page = s.page;
+  const mkReview = (id, daysOld, copy) => {
+    const dir = path.join(s.home, ".spotframe/reviews", id);
+    fs.mkdirSync(path.join(dir, "frames"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "review.json"), "{}");
+    fs.writeFileSync(path.join(dir, "frames/n1.jpg"), Buffer.alloc(300000));
+    if (copy) { fs.mkdirSync(path.join(s.home, ".spotframe/copies"), { recursive: true }); fs.writeFileSync(path.join(s.home, ".spotframe/copies", id + ".mp4"), Buffer.alloc(2000000)); }
+    const when = new Date(Date.now() - daysOld * 864e5);
+    for (const f of [path.join(dir, "review.json"), path.join(dir, "frames/n1.jpg")]) fs.utimesSync(f, when, when);
+  };
+  mkReview("dropped-abc", 45, true); mkReview("older-def", 31, false); mkReview("recent-ghi", 3, false);
+  await until(() => sfState(page, "appMenu"), 3000);
+  await clickMenu(page, ["File", "Clear Old Reviews…"]);
+  const od = await confirmDialog(page);
+  check("Clear Old Reviews… says how many reviews older than 30 days and how much space",
+    od && od.title === "Clear 2 old reviews?" && od.body === "2 reviews you haven't changed in 30 days, with their frame pictures and review copies: 3 MB. They move to the Trash, so you can still get them back."
+      && JSON.stringify(od.buttons) === JSON.stringify(["Cancel", "Move to Trash"]), JSON.stringify(od));
+  await page.click("#cfOk");
+  const trashed = await until(async () => { const t = await sfState(page, "trashed"); return t && t.length === 3 ? t : null; }, 3000);
+  check("Move to Trash trashes those reviews and their review copies, and keeps recent ones",
+    !!trashed && ["~/.spotframe/reviews/dropped-abc", "~/.spotframe/copies/dropped-abc.mp4", "~/.spotframe/reviews/older-def"].every((p) => trashed.includes(p)) && !trashed.some((p) => p.includes("recent-ghi")),
+    JSON.stringify(await sfState(page, "trashed")));
+  check("No script errors in the old-reviews session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
   /* ================= 14. Skill file from Finder ================= */
   section = "Skill file";
   s = await session("skillfile", { access: "granted", pickPath: "/Users/me/skills/demo/SKILL.md" });

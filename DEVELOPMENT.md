@@ -21,6 +21,8 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | App → Claude | Send posts a review comment on the artifact; the platform delivers it to the attached Claude Code session. With no session attached: `done.json` for a session running the helper's wait, and a copied prompt |
 | Notes | `~/.spotframe/reviews/<video>-<size>/review.json` and `frames/*.jpg` |
 | Progress | Claude writes `reviews/<id>/progress.json`; the app shows it as steps under Send |
+| Threads | `~/.spotframe/threads.json`: the Claude Code session that works on each video, written by the attached session when it hands a review on ("One session per video" in the guide). Shown in Where Send goes |
+| Rounds | A sent review keeps being followed after you open another video (`localStorage` `fn:rounds`); its new version waits in a bar (`fn:ready`) and `status.json` says `queued` |
 | Review copies | `~/.spotframe/copies/<review id>.mp4`: an H.264 copy ffmpeg makes of a video the app can't play or read. `status.json` says `copying` meanwhile |
 
 ## Testing
@@ -55,6 +57,8 @@ Run these after a change that touches them, and after a platform update:
 - [ ] The File, Edit, View, Window and Help menus show; ⌘O opens the Mac file chooser, ⌘C / ⌘V work in the note field, and ⌘B toggles the notes once.
 - [ ] Right-clicking a note shows its menu; Copy Timecode and Show Frame in Finder work.
 - [ ] A ProRes or HEVC file opens as a review copy when ffmpeg is installed.
+- [ ] With reviews of two videos sent, the attached session starts one thread per video and records it in `threads.json`; Where Send goes names it; a thread's new version for the video not on screen shows in the bar.
+- [ ] File → Clear Old Reviews… lists reviews older than 30 days and moves them to the Trash.
 
 ## README pictures
 

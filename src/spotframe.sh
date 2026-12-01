@@ -21,7 +21,7 @@ case "${1:-}" in
     i=0
     while :; do
       sleep 1; i=$((i + 1))
-      grep -qE '"state":"(loaded|error)"' "$DIR/status.json" 2>/dev/null && break
+      grep -qE '"state":"(loaded|error|queued)"' "$DIR/status.json" 2>/dev/null && break
       if grep -q '"state":"copying"' "$DIR/status.json" 2>/dev/null; then [ "$i" -ge 1800 ] && break; else [ "$i" -ge 30 ] && break; fi
     done
     cat "$DIR/status.json" 2>/dev/null || echo "no answer"

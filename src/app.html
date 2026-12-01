@@ -126,7 +126,10 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 .stage.dragover .empty, .stage.dragover .frame { box-shadow: 0 0 0 2px var(--ice), 0 8px 30px rgba(0,0,0,.5); }
 
 .toast { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 20; background: rgba(42,42,46,.96); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--bd2), 0 10px 30px rgba(0,0,0,.4); border-radius: 8px; padding: 7px 12px; font-size: 12px; max-width: calc(100% - 48px); }
-.banner:not([hidden]) ~ .toast { top: 62px; }
+.banner:not([hidden]) ~ .toast, .banner:not([hidden]) ~ .banner.ready { top: 62px; }
+.banner.ready:not([hidden]) ~ .toast { top: 62px; }
+.banner:not([hidden]) ~ .banner.ready:not([hidden]) ~ .toast { top: 114px; }
+.banner.ready { color: var(--t1); }
 .banner { position: absolute; left: 24px; right: 24px; top: 10px; z-index: 19; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(42,42,46,.96); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--bd2); border-radius: 9px; padding: 8px 8px 8px 12px; font-size: 12px; color: var(--t2); }
 
 /* Deck */
@@ -315,6 +318,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       <div class="row"><button class="btn pri" id="emptyOpen">Open video…</button><button class="btn pri" id="emptyAccess" hidden>Turn on file access</button></div>
     </div>
     <div class="banner" id="banner" hidden><span id="bannerText"></span><button class="btn" id="bannerBtn" hidden></button></div>
+    <div class="banner ready" id="readyBar" hidden><span id="readyText"></span><button class="btn pri" id="readyBtn">Open</button></div>
     <div class="toast" id="toast" hidden role="status"></div>
   </main>
 
@@ -566,6 +570,11 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   async function openBlob(blob, meta) {
     if (S.mode !== "idle") cancelNote();
     if (v.src) URL.revokeObjectURL(v.src);
+    // Leaving a video whose round is still going keeps following it in the background.
+    // A new version of a review ends that review's round, whether or not its ready step was read yet.
+    if (S.id && S.trackSince && meta.previous !== S.id && !(S.progress && S.progress.step === "ready")) keepRound({ id: S.id, name: S.video.name, path: S.video.path, since: S.trackSince, progress: S.progress });
+    dropRound(reviewId(meta.name, meta.size));
+    if (meta.previous) dropRound(meta.previous);
     const rate = await frameRate(blob);
     S.fps = rate || DEFAULT_FPS; S.fpsKnown = !!rate;
     S.video = { name: meta.name, size: meta.size, path: meta.path || null, duration: 0, width: 0, height: 0, fps: +S.fps.toFixed(3) };
@@ -617,7 +626,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     if (S.previous) {
       try {
         const p = JSON.parse(await S.fs.readFile(dirOf(S.previous.review) + "/review.json", "utf8"));
-        S.prev = { id: S.previous.review, notes: p.notes || [] };
+        S.prev = { id: S.previous.review, notes: p.notes || [], video: p.video || null };
         if (!(data && "skill" in data) && p.skill) S.skill = p.skill;
       } catch (e) { S.prev = null; toast("The last render's notes could not be read: " + errText(e)); }
     }
@@ -858,9 +867,12 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
           let req = null;
           try { req = JSON.parse(await S.fs.readFile(INBOX, "utf8")); } catch (e) { await writeStatus({ state: "error", message: "open.json is not valid JSON: " + errText(e) }); }
           if (req && typeof req.path === "string") {
-            const go = () => openPath(req.path, typeof req.previous === "string" ? req.previous : null);
+            const prev = typeof req.previous === "string" ? req.previous : null;
+            const go = () => openPath(req.path, prev);
+            // A new version of a review that isn't on screen waits in a bar instead of replacing what you're looking at.
+            if (S.video && prev && prev !== S.id) await offerReady(req.path, prev);
             // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
-            if (needsConfirm()) askOpen(basename(req.path), go, { fromClaude: true, reply: req.previous === S.id, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
+            else if (needsConfirm()) askOpen(basename(req.path), go, { fromClaude: true, reply: req.previous === S.id, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
             else await go();
           }
         }
@@ -874,7 +886,49 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
         else if (S.claude === "waiting" && Date.now() - S.trackSince > 45000) setClaude("unclaimed");
         renderSteps();
       }
+      await pollRounds();
     } finally { S.busy = false; }
+  }
+
+  /* ---------- rounds on videos that aren't on screen ---------- */
+  // A review you sent keeps being followed after you open another video: its progress feeds the menu bar
+  // item and notifications, and its new version waits in a bar until you open it.
+  const loadList = (k) => { try { return JSON.parse(lsGet(k) || "[]"); } catch { return []; } };
+  S.rounds = loadList("fn:rounds"); S.ready = loadList("fn:ready");
+  const saveRounds = () => { lsSet("fn:rounds", JSON.stringify(S.rounds)); lsSet("fn:ready", JSON.stringify(S.ready)); };
+  function keepRound(r) { S.rounds = [...S.rounds.filter((x) => x.id !== r.id), r]; saveRounds(); }
+  function dropRound(id) { S.rounds = S.rounds.filter((x) => x.id !== id); S.ready = S.ready.filter((x) => x.prev !== id); saveRounds(); renderReady(); }
+  async function pollRounds() {
+    const day = 24 * 3600 * 1000;
+    for (const r of S.rounds) {
+      const pr = await S.fs.readFile(dirOf(r.id) + "/progress.json", "utf8").then(JSON.parse).catch(() => null);
+      if (!pr || Date.parse(pr.at || 0) < r.since - 5000) continue;
+      if (pr.step === "error" && pr.at !== (r.progress && r.progress.at)) notify(`Claude needs you on ${r.name}: ${pr.detail || "open Spotframe to see what it needs"}`);
+      r.progress = pr;
+    }
+    // A round with no word from Claude for a day is let go.
+    const live = S.rounds.filter((r) => Date.now() - (Date.parse(r.progress && r.progress.at) || r.since) < day);
+    if (live.length !== S.rounds.length) { S.rounds = live; saveRounds(); }
+    updateTray();
+  }
+  async function offerReady(path, prev) {
+    const round = S.rounds.find((r) => r.id === prev);
+    S.rounds = S.rounds.filter((r) => r.id !== prev);
+    S.ready = [...S.ready.filter((x) => x.prev !== prev), { path, prev, name: basename(path), was: round ? round.name : basename(path) }];
+    saveRounds();
+    await writeStatus({ state: "queued", path, review: prev, message: "the person is on another video; Spotframe offers this one to open when they're ready" });
+    notify(`New version of ${basename(path)} is ready.`);
+    renderReady(); updateTray();
+  }
+  function renderReady() {
+    const r = S.ready[S.ready.length - 1];
+    $("readyBar").hidden = !r;
+    if (!r) return;
+    $("readyText").textContent = `Claude's new version of ${r.name} is ready.` + (S.ready.length > 1 ? ` (${S.ready.length - 1} more)` : "");
+    $("readyBtn").onclick = () => askOpen(r.name, () => {
+      S.ready = S.ready.filter((x) => x !== r); saveRounds(); renderReady();
+      openPath(r.path, r.prev);
+    }, { fromClaude: true });
   }
 
   /* ---------- writing notes ---------- */
@@ -974,7 +1028,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   $("cSave").addEventListener("click", () => { if (S.mode === "compose") saveNote(); else if (S.video) startDraft(); });
 
   function snapshot(rect) {
-    const W = Math.min(1600, v.videoWidth || 1600), H = Math.round(W * (v.videoHeight / v.videoWidth || 9 / 16));
+    // 1280 wide at quality 0.8 is plenty for Claude to see the boxed spot, at about half the bytes of 1600 at 0.88.
+    const W = Math.min(1280, v.videoWidth || 1280), H = Math.round(W * (v.videoHeight / v.videoWidth || 9 / 16));
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const g = c.getContext("2d"); g.drawImage(v, 0, 0, W, H);
     if (rect) {
@@ -983,7 +1038,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       g.lineWidth = lw + 2; g.strokeStyle = "#000"; g.strokeRect(x, y, w, h);
       g.lineWidth = lw; g.strokeStyle = "#9b6bff"; g.strokeRect(x, y, w, h);
     }
-    return new Promise((res) => c.toBlob(res, "image/jpeg", 0.88));
+    return new Promise((res) => c.toBlob(res, "image/jpeg", 0.8));
   }
   const roundRect = (r) => ({ x: +r.x.toFixed(4), y: +r.y.toFixed(4), w: +r.w.toFixed(4), h: +r.h.toFixed(4) });
 
@@ -1389,12 +1444,22 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     S.claudeHere = S.comments ? await S.comments.canSendToClaude().catch(() => "off") : "off";
     renderRoute();
   }
-  function renderRoute() {
-    const k = routeKind();
+  // ~/.spotframe/threads.json: {"<video path>": {"name", "session"}}, written by the attached session when it
+  // hands a video's reviews to a session of their own. A new render at a new path finds it through its earlier review.
+  async function threadFor() {
+    if (!S.fs || !S.video) return null;
+    const threads = await S.fs.readFile(ROOT + "/threads.json", "utf8").then(JSON.parse).catch(() => ({}));
+    const keys = [S.video.path, S.prev && S.prev.video && S.prev.video.path, S.video.name].filter(Boolean);
+    for (const k of keys) if (threads[k] && threads[k].name) return threads[k];
+    return null;
+  }
+  async function renderRoute() {
+    const k = routeKind(), thread = k === "code" ? await threadFor() : null;
     $("routeBtn").classList.toggle("on", k !== "copy");
     $("routeLabel").textContent = k === "code" ? "Claude Code" : "No Claude attached";
     $("routeText").textContent = k === "code"
-      ? "Send goes to the Claude Code session Spotframe is attached to, as a review comment. Claude replies in the app's comments. To use a different session, attach Spotframe to it with /artifacts, or paste the app's link into that chat."
+      ? (thread ? `Send goes to the Claude Code session Spotframe is attached to, which passes this video's reviews to its own session, “${thread.name}”.` : "Send goes to the Claude Code session Spotframe is attached to, as a review comment.")
+        + " Claude replies in the app's comments. To use a different session, attach Spotframe to it with /artifacts, or paste the app's link into that chat."
       : S.claudeHere === "no_session"
           ? "No Claude Code session has Spotframe attached right now. In the session you want, run /artifacts and pick Spotframe, or paste the app's link into the chat. Until then, Send copies a prompt for you to paste."
           : "Send copies a prompt for you to paste into a chat with Claude. To send straight to Claude Code, attach Spotframe to a session with /artifacts, or paste the app's link into that chat.";
@@ -1584,6 +1649,54 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     } catch (e) { $("setupState").textContent = "Couldn't write it: " + errText(e); }
   };
 
+  /* ---------- clearing old reviews ---------- */
+  // Reviews not changed in 30 days (a video dropped mid-round, say), with their frame pictures and review
+  // copies, go to the Trash after one confirm. The video on screen and rounds still going are kept.
+  const MONTH = 30 * 24 * 3600 * 1000;
+  const sizeText = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? Math.round(b / 1e6) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB");
+  async function oldReviews() {
+    const keep = new Set([S.id, ...S.rounds.map((r) => r.id), ...S.ready.map((r) => r.prev)]);
+    const out = [];
+    for (const d of await S.fs.readdir(ROOT + "/reviews").catch(() => [])) {
+      if (!d.isDirectory || keep.has(d.name)) continue;
+      let newest = 0, bytes = 0;
+      const walk = async (dir) => {
+        for (const e of await S.fs.readdir(dir).catch(() => [])) {
+          const f = dir + "/" + e.name;
+          if (e.isDirectory) { await walk(f); continue; }
+          const st = await S.fs.stat(f).catch(() => null);
+          if (st) { bytes += st.size; newest = Math.max(newest, st.mtimeMs); }
+        }
+      };
+      await walk(`${ROOT}/reviews/${d.name}`);
+      if (!newest || Date.now() - newest < MONTH) continue;
+      const copy = await S.fs.stat(`${COPIES}/${d.name}.mp4`).catch(() => null);
+      out.push({ paths: [`${ROOT}/reviews/${d.name}`, ...(copy ? [`${COPIES}/${d.name}.mp4`] : [])], bytes: bytes + (copy ? copy.size : 0), copy: !!copy });
+    }
+    return out;
+  }
+  async function clearOldReviews() {
+    const old = await oldReviews();
+    if (!old.length) { toast("No reviews older than 30 days."); return; }
+    const n = old.length, one = n === 1, bytes = old.reduce((a, r) => a + r.bytes, 0);
+    $("cfTitle").textContent = `Clear ${n} old review${one ? "" : "s"}?`;
+    $("cfBody").textContent = `${one ? "1 review" : n + " reviews"} you haven't changed in 30 days, with ${one ? "its" : "their"} frame pictures${old.some((r) => r.copy) ? " and review copies" : ""}: ${sizeText(bytes)}. ${one ? "It moves" : "They move"} to the Trash, so you can still get ${one ? "it" : "them"} back.`;
+    $("cfSend").hidden = true;
+    $("cfOk").textContent = "Move to Trash"; $("cfOk").className = "btn pri";
+    const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
+    $("cfCancel").onclick = done;
+    $("cfOk").onclick = async () => {
+      done();
+      let moved = 0;
+      for (const r of old) {
+        try { for (const p of r.paths) await S.desk.shell.trashItem(p); moved++; }
+        catch (e) { toast("Couldn't move a review to the Trash: " + errText(e), 7000); break; }
+      }
+      if (moved) toast(`Moved ${moved} old review${moved === 1 ? "" : "s"} to the Trash.`);
+    };
+    $("confirm").hidden = false; $("cfCancel").focus();
+  }
+
   /* ---------- Mac menus, notifications, Dock badge, menu bar item ---------- */
   const recentVideos = () => { try { return JSON.parse(lsGet("fn:recent") || "[]"); } catch { return []; } };
   function rememberRecent(video) {
@@ -1614,6 +1727,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
         { type: "separator" },
         { label: "Show Review Folder", enabled: !!S.id, click: showFolder },
         { label: "Show Video in Finder", enabled: !!(S.video && S.video.path), click: () => S.desk.shell.showItemInFolder(S.video.path).catch((e) => toast(errText(e))) },
+        { type: "separator" },
+        { label: "Clear Old Reviews…", click: () => clearOldReviews() },
       ] },
       { role: "editMenu" },
       { label: "View", submenu: [
@@ -1669,23 +1784,35 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     g.fillStyle = "#000"; g.beginPath(); g.moveTo(14, 11); g.lineTo(14, 25); g.lineTo(25, 18); g.closePath(); g.fill();
     return (trayPng = c.toDataURL("image/png"));
   }
+  const stageText = (pr) => {
+    const step = pr && pr.step, mins = pr ? Math.floor((Date.now() - (Date.parse(pr.at) || Date.now())) / 60000) : 0;
+    return step === "ready" ? "New version ready" : !pr ? "Waiting for Claude" : step === "rendering" ? "Rendering" + (mins ? ` ${mins} min` : "") : step === "error" ? "Claude needs you" : "Claude is working";
+  };
+  const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
   function updateTray() {
     if (!(S.desk && S.desk.tray) || trayOff) return;
-    const pr = S.progress, step = pr && pr.step, ready = step === "ready";
-    if (!S.trackSince || (ready && document.hasFocus())) {
+    // Rounds: the one on screen (until you're back for its new version), the others in the background,
+    // and new versions waiting in the bar.
+    const here = S.trackSince && !(S.progress && S.progress.step === "ready" && document.hasFocus())
+      ? [{ name: S.video ? S.video.name : "", progress: S.progress, here: true }] : [];
+    const all = [...here, ...S.rounds], waiting = S.ready.length;
+    if (!all.length && !waiting) {
       if (trayKey) { trayKey = ""; S.desk.tray.remove().catch(() => {}); }
       return;
     }
-    const mins = pr ? Math.floor((Date.now() - (Date.parse(pr.at) || Date.now())) / 60000) : 0;
-    const title = ready ? "New version ready" : !pr ? "Waiting for Claude" : step === "rendering" ? "Rendering" + (mins ? ` ${mins} min` : "") : step === "error" ? "Claude needs you" : "Claude is working";
-    const detail = (pr && pr.detail) || title, key = title + "|" + detail;
+    const title = all.length + waiting > 1 ? `${all.length + waiting} reviews in progress`
+      : waiting ? "New version ready"
+        : all[0].here ? stageText(all[0].progress) : `${clip(all[0].name, 14)} · ${stageText(all[0].progress)}`;
+    const lines = [...all.map((r) => `${r.name}: ${(r.progress && r.progress.detail) || stageText(r.progress)}`), ...S.ready.map((r) => `${r.name}: new version ready`)];
+    const key = title + "|" + lines.join("|");
     if (key === trayKey) return;
     trayKey = key;
-    S.desk.tray.set({ icon: trayIcon(), title, toolTip: detail.slice(0, 100), menu: [
-      { label: detail.slice(0, 60), enabled: false },
+    const onlyHere = all.length === 1 && all[0].here && !waiting;
+    S.desk.tray.set({ icon: trayIcon(), title: clip(title, 30), toolTip: clip(lines.join(" · "), 100), menu: [
+      ...lines.map((l) => ({ label: clip(l, 60), enabled: false })),
       { type: "separator" },
-      { label: ready ? "Open New Version" : "Show Spotframe", click: () => S.desk.window.show().catch(() => {}) },
-      { label: "Show Review Folder", click: showFolder },
+      { label: onlyHere && S.progress && S.progress.step === "ready" ? "Open New Version" : "Show Spotframe", click: () => S.desk.window.show().catch(() => {}) },
+      { label: "Show Review Folder", enabled: !!S.id, click: showFolder },
     ] }).catch((e) => { trayKey = ""; if (/EPERM/.test(errText(e))) trayOff = true; });
   }
   window.addEventListener("focus", updateTray);
@@ -1727,6 +1854,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     banner(null);
     S.platform = await S.desk.os.platform().catch(() => "");
     buildMenu();
+    renderReady();
     await refreshSetup();
     setInterval(tick, 1000);
     tick();

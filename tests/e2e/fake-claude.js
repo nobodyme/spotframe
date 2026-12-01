@@ -88,7 +88,11 @@
     Menu: { setApplicationMenu: async (t) => { sf.appMenu = t; }, popup: async (t) => { sf.popup = t; } },
     notification: { show: async ({ body }) => { sf.notifications.push(body); } },
     tray: { set: async (o) => { sf.tray = o; return true; }, remove: async () => { sf.tray = null; } },
-    shell: { showItemInFolder: async (p) => { sf.shown.push(p); }, openPath: async (p) => { sf.shown.push(p); } },
+    shell: {
+      showItemInFolder: async (p) => { sf.shown.push(p); },
+      openPath: async (p) => { sf.shown.push(p); },
+      trashItem: async (p) => { (sf.trashed = sf.trashed || []).push(p); },
+    },
     os: { platform: async () => "darwin", homedir: () => call("homedir", "") },
     fs,
     childProcess: {
