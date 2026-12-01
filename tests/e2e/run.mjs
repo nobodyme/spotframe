@@ -274,6 +274,11 @@ try {
     return { side: Math.round(side.right), edges };
   });
   check("A selected whole-frame note keeps its buttons and text inside the notes panel", fits.edges.length === 3 && fits.edges.every((r) => r <= fits.side - 6), JSON.stringify(fits));
+  const overlap = await page.evaluate(() => {
+    const li = document.querySelectorAll("#noteList > li")[1], acts = li.querySelector(".acts").getBoundingClientRect();
+    return [...li.querySelectorAll(".meta > span:not(.acts)")].filter((sp) => getComputedStyle(sp).display !== "none" && sp.getBoundingClientRect().width > 0 && sp.getBoundingClientRect().right > acts.left + 1).map((sp) => sp.textContent);
+  });
+  check("Its buttons don't sit on top of the top line's text", overlap.length === 0, JSON.stringify(overlap));
   await page.evaluate(() => { document.getElementById("v").currentTime = 2.5; });
   await sleep(300);
   await focusStage(page);
@@ -816,6 +821,15 @@ try {
     !!big && Buffer.byteLength(big) <= 4096 && !(await sfState(page, "refused")) && big.includes("Fix the bell here") && big.includes("the full message is in review.json"),
     `${big ? Buffer.byteLength(big) + " bytes" : "no comment"}; refused ${await sfState(page, "refused")}; toast: ${await text(page, "#toast")}`);
   check("The review file keeps the whole message", readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "review.json"))?.message?.text.length === 1200);
+  // A long note is cut to a few lines in the list; selecting it shows all of it.
+  await typedNote(page, "A long note about the pacing of this section. ".repeat(12) + "END");
+  await until(async () => (await noteCount(page)) === 2, 3000);
+  const longLi = page.locator("#noteList > li", { hasText: "A long note about the pacing" });
+  const clamp = () => longLi.locator("p").evaluate((p) => p.scrollHeight > p.clientHeight + 1);
+  await page.locator("#noteList > li").first().click();
+  const cutWhenNotSelected = await clamp();
+  await longLi.click();
+  check("A long note is cut short in the list and shown in full once selected", cutWhenNotSelected && !(await clamp()), `cut when not selected: ${cutWhenNotSelected}, cut when selected: ${await clamp()}`);
   check("No script errors in the limits session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

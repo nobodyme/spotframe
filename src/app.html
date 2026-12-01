@@ -248,10 +248,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 /* Edit and delete sit over the end of the top line, so a long one ("· frame") can't push them out of the panel. */
 .note .acts { position: absolute; top: 5px; right: 6px; display: flex; gap: 2px; padding-left: 4px; border-radius: 6px; background: var(--raised); opacity: 0; transition: opacity .12s; }
 .note:hover .acts, .note.sel .acts, .note .acts:focus-within { opacity: 1; }
+/* While the buttons show, the top line makes room for them: "· frame" steps aside, the rest stays readable. */
+.note:hover .meta, .note.sel .meta, .note:focus-within .meta { padding-right: 54px; }
+.note:hover .meta .kind, .note.sel .meta .kind, .note:focus-within .meta .kind { display: none; }
 .note .acts button { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; color: var(--t3); }
 .note .acts button:hover { background: var(--hover); color: var(--t1); }
 .note p { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .side[data-view="text"] .note p { -webkit-line-clamp: 3; }
+/* A long note is cut short in the list; the selected one shows in full. */
+.note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; }
 .note textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; background: var(--well); border: 0; box-shadow: inset 0 0 0 1px var(--ice); border-radius: 6px; padding: 6px 8px; outline: none; font-size: 13px; line-height: 1.4; }
 .note .editrow { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
 .checks { display: flex; gap: 4px; margin-top: 4px; }
@@ -1409,7 +1414,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (ready) img.src = ready; else thumbUrl(rid, n).then((u) => { if (u) img.src = u; });
     const nt = el("div", "nt");
     const meta = el("div", "meta");
-    meta.append(el("span", "n", isPrev ? "·" : String(num)), el("span", null, short(n.t) + (n.rect ? "" : " · frame")));
+    meta.append(el("span", "n", isPrev ? "·" : String(num)), el("span", null, short(n.t)));
+    if (!n.rect) meta.append(el("span", "kind", "· frame"));
     // A note is sent when it was written, or last edited, before the latest Send.
     if (!isPrev && S.sentAt && Date.parse(n.editedAt || n.createdAt) <= S.sentAt) {
       const mark = el("span", "sentmark", "✓");
