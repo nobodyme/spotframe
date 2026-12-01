@@ -387,7 +387,7 @@ try {
   await clickMenu(page, ["Help", "Report a Bug…"]);
   const bugOpen = await until(async () => (await sfState(page, "execs")).find((c) => c.startsWith("open 'https://")), 3000);
   check("Report a Bug opens GitHub's bug form with only the build and macOS version filled in",
-    /^open 'https:\/\/github\.com\/nobodyme\/spotframe\/issues\/new\?template=bug\.yml&build=[0-9a-f]{7,}%2B?&macos=26\.1'$/.test(bugOpen || ""), bugOpen);
+    /^open 'https:\/\/github\.com\/nobodyme\/spotframe\/issues\/new\?template=bug\.yml&build=[0-9a-f]{7,}(%2B)?&macos=26\.1'$/.test(bugOpen || ""), bugOpen);
   await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
   check("The shortcuts sheet shows the build and offers Report a bug", /^Spotframe [0-9a-f]{7,}\+?$/.test(await text(page, "#keys .ver")) && (await visible(page, "#bugBtn")), await text(page, "#keys .sf"));
   await page.click("#keysClose");
