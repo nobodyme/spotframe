@@ -33,16 +33,27 @@ npm install --offline   # Playwright, from the local npm cache
 make verify             # build, then the end-to-end test
 ```
 
-Two layers. Each catches what the other can't.
+Three layers. Each catches what the others can't.
 
 | Layer | Command | Catches | Blind to |
 |---|---|---|---|
 | End-to-end | `make e2e` (~30 s, headless) | Every feature, driven with real mouse and keys in Chromium: opening videos, notes (box, spot, whole frame), edit, delete, Clear all, frame stepping and shortcuts, both seek bars, Frames/Text, ⌘B, skills, Send and its states, Claude's progress steps, a new version from Claude, Last render checks and Compare, the switch confirmations, the start screens without file access (installed app and browser tab), the frame rate read from the video's header (24 and 29.97 fps fixtures), review copies, the Mac menus, notifications, Dock badge and menu bar item, the video switcher and picking up where you left off. Checks the screen, the files on disk and what would be sent to Claude | The real Claude desktop runtime |
+| Live round | `node tests/live/review.mjs plan.json out-dir`, then a real Claude Code session (below) | What Claude does with a real review: reading the guide, progress, rendering, opening its new version in the installed app, a second Send, the next round, one session per video | Clicks in the installed app, and the comment channel (Send is recorded, then passed to the session by hand) |
 | Manual | The list below, in the installed app | What only the desktop app and the platform do | Nothing, but it's slow |
 
 The end-to-end test swaps the Claude desktop runtime (`window.claude`) for a stand-in, `tests/e2e/fake-claude.js`: file access goes to a throwaway folder, Allow answers yes, and Send is recorded instead of posted. Everything else is the real page in a real browser. It writes `build/e2e/report.md`, screenshots and a video per session, and exits 0 only if every check passed. It never touches your screen.
 
 When you fix a bug, add the check that would have caught it to `tests/e2e/run.mjs` first, and see it fail.
+
+### Live rounds
+
+A live round runs a real review through real Claude Code sessions, with the installed app open:
+
+1. `tests/live/review.mjs` drives the built page headlessly with real mouse and keyboard input and writes a real review: for each Send, `out-dir/send-N/review/` (review.json and frames) and `out-dir/send-N/comment.txt` (what the app would send to Claude). The plan format is at the top of the script.
+2. Copy `send-N/review/` to `~/.spotframe/reviews/<id>/` and give the comment text to a Claude Code session, as the inbox would: a new session per video the first time, `SendMessage` to that session after.
+3. Watch `~/.spotframe/reviews/<id>/progress.json` and `~/.spotframe/status.json`: the session reports its stages and opens its new version in the installed app.
+
+It needs a small project the session can render. The first live rounds found what the stand-in runtime couldn't: a session doesn't know the exact time (so progress is timed by the file's save time), a second Send that arrives mid-turn waits for the turn to end (so its render answers the same review as the one before it), and how the review comment reads to a session that has nothing else.
 
 ### Manual checks (installed app)
 
