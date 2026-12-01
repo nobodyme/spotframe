@@ -28,7 +28,7 @@ Spotframe is a [Claude artifact](https://claude.ai) that you install as a Mac ap
 
 ## How it works
 
-1. **Mark it.** Pause on a frame, press <kbd>N</kbd>, and box a region, click a spot, or note the whole frame. Each note saves its timecode, box coordinates and a marked-up snapshot.
+1. **Mark it.** Pause on a frame and drag a box over the part you mean, or just type to note the whole frame. <kbd>N</kbd> also lets you click a spot. Each note saves its timecode, box coordinates and a marked-up snapshot.
 2. **Send it.** Add an optional message (and a skill, if your project has one) and click **Send to Claude**. Progress shows under the button: received → working on note 2 of 3 → rendering → ready.
 3. **Check it.** The new render opens with your previous notes under **Last render**. Flip between old and new frames, mark each note **Fixed** or **Still wrong**, and send back only what still needs work.
 
@@ -61,7 +61,7 @@ cd spotframe
 Open the `spotframe` folder in Claude Code and send this prompt:
 
 ```text
-Run `make build`, then publish `build/spotframe.html` as a new artifact with `build/sample.mp4` served as `sample.mp4` and the capabilities desktop, room, dictation and comments. Then run `make build URL=<the new artifact's link>` and republish it to that link.
+Run `make build`, then publish `build/spotframe.html` as a new artifact with the capabilities desktop, room, dictation and comments. Then run `make build URL=<the new artifact's link>` and republish it to that link.
 ```
 
 The second build embeds your artifact's link into Spotframe's built-in Claude guide so future sessions always point to your own copy.
@@ -70,12 +70,13 @@ The second build embeds your artifact's link into Spotframe's built-in Claude gu
 
 1. Open your new artifact link in the **Claude desktop app** and click **Install as app**. Spotframe will appear in **Applications** and **Spotlight**.
 2. In Spotframe's menu bar, choose **Spotframe → Permissions → Full access** so it can open Claude's renders and save notes to `~/.spotframe/`.
-3. Click **Attach skill** in the top-right bar, then click **Install** next to the Spotframe guide. New Claude Code sessions will now know how to open videos in Spotframe and apply your reviews automatically.
+3. Click **Attach skill** in the top-right bar, then **Set up** next to "Claude Code setup". It installs the Spotframe guide and its helper in `~/.claude/skills/spotframe/`, and adds three rules to `~/.claude/settings.json` so Claude Code reads and writes Spotframe's review files without asking: `Read(~/.spotframe/**)`, `Edit(~/.spotframe/**)` and `Bash(sh ~/.claude/skills/spotframe/spotframe.sh *)`. Your other settings stay as they are.
+4. Claude still asks before it changes your project or renders a new version. For hands-off reviews, run the Claude Code session you send reviews to in **Auto** mode.
 
 ## Using Spotframe
 
 - **A video Claude rendered:** ask Claude to *"show it in Spotframe"*.
-- **Any local video:** click **Open video…**, drop a file on the window, or click **Try a sample clip**.
+- **Any local video:** click **Open video…** or drop a file on the window.
 - **Where Send goes:** to the Claude Code session Spotframe is attached to: the one that published it, or any session you attach with `/artifacts` or by pasting your Spotframe link. Click the status indicator above **Send to Claude** to see which.
 
 ## Keyboard shortcuts
@@ -83,7 +84,7 @@ The second build embeds your artifact's link into Spotframe's built-in Claude gu
 | Shortcut | Action |
 | --- | --- |
 | <kbd>Space</kbd> | Play / pause |
-| <kbd>N</kbd> | Add a note (drag a box or click a spot) |
+| <kbd>N</kbd> | Add a note (drag a box or click a spot). Dragging on the picture boxes an area without it |
 | <kbd>,</kbd> / <kbd>.</kbd> | Step back / forward one frame |
 | <kbd>←</kbd> / <kbd>→</kbd> | Jump back / forward 1 second |
 | <kbd>⇧</kbd> <kbd>←</kbd> / <kbd>⇧</kbd> <kbd>→</kbd> | Jump back / forward 5 seconds |

@@ -54,9 +54,10 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 .btn:not(:disabled):hover { background: var(--raised); color: var(--t1); }
 .btn.pri { background: var(--ice); color: var(--ice-ink); font-weight: 600; }
 .btn.pri:not(:disabled):hover { background: #84b6ff; color: var(--ice-ink); }
+.btn.sec { background: var(--raised); color: var(--t1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+.btn.sec:not(:disabled):hover { background: var(--hover); color: var(--t1); }
 .btn.skill { max-width: 220px; }
 .btn.skill span { overflow: hidden; text-overflow: ellipsis; }
-.btn.skill.set { color: var(--t1); background: var(--raised); }
 
 /* Popover (skill) */
 .pop { position: absolute; right: 0; top: 36px; width: 320px; z-index: 30; background: rgba(31,31,34,.96); backdrop-filter: blur(20px); border-radius: 10px; box-shadow: 0 0 0 1px var(--bd2), 0 18px 50px rgba(0,0,0,.55); padding: 12px; display: grid; gap: 10px; }
@@ -96,6 +97,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 .frame video, .frame .ab { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .frame .ab { pointer-events: none; }
 .ov { position: absolute; inset: 0; }
+.frame.paused .ov { cursor: crosshair; }
 .frame.drawing .ov { cursor: crosshair; background: rgba(0,0,0,.2); }
 .box { position: absolute; border: 2px solid var(--vio); outline: 1px solid #000; border-radius: 3px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,.28); }
 .box.whole { inset: 0 !important; box-shadow: inset 0 0 0 2px var(--vio); border: 0; outline: 0; }
@@ -245,6 +247,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 .sheet p { margin: 4px 0 0; color: var(--t2); font-size: 12px; }
 .sheet code { font: 12px var(--mono); color: var(--t1); }
 .sheet pre { margin: 0; overflow: auto; background: var(--well); border-radius: 8px; padding: 12px; font: 11px/1.55 var(--mono); color: var(--t2); white-space: pre-wrap; }
+.sheet .setup-list { margin: 8px 0 0; padding-left: 18px; color: var(--t2); font-size: 12px; display: grid; gap: 4px; }
+.sheet .rules { display: grid; gap: 2px; margin-top: 4px; }
 .sheet .sf { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
 .sheet .sf span { flex: 1; font-size: 12px; color: var(--t2); }
 
@@ -266,8 +270,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     <div class="l"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M1.6 5.6V3.2a1.6 1.6 0 0 1 1.6-1.6h2.4M12.4 1.6h2.4a1.6 1.6 0 0 1 1.6 1.6v2.4M16.4 12.4v2.4a1.6 1.6 0 0 1-1.6 1.6h-2.4M5.6 16.4H3.2a1.6 1.6 0 0 1-1.6-1.6v-2.4" stroke="#9b6bff" stroke-width="1.7" stroke-linecap="round"/><path d="M7 5.9v6.2a.5.5 0 0 0 .76.43l5.06-3.1a.5.5 0 0 0 0-.86L7.76 5.47A.5.5 0 0 0 7 5.9z" fill="#f2f2f3"/></svg>Spotframe</div>
     <div class="mid" id="fileBox" hidden><span class="name" id="fileLabel"></span><span class="chip" id="roundChip" hidden></span></div>
     <div class="r">
-      <button class="btn" id="openBtn">Open video…</button>
-      <button class="btn skill" id="skillBtn" aria-haspopup="dialog" aria-expanded="false" title="Skill Claude uses for these notes">
+      <button class="btn sec skill" id="skillBtn" aria-haspopup="dialog" aria-expanded="false" title="Skill Claude uses for these notes">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 9.6 6l4.9.2-3.8 3 1.3 4.8L8 11.3 4 14l1.3-4.8-3.8-3L6.4 6z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         <span id="skillLabel">Attach skill</span>
       </button>
@@ -283,6 +286,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
         <input type="file" id="skillFilePick" accept=".md,.markdown,.txt,text/*" hidden>
         <div class="guide" id="guideRow" hidden><span id="guideText"></span><button class="btn" id="setupBtn">Install</button></div>
       </div>
+      <button class="btn pri" id="openBtn">Open video…</button>
     </div>
     <input type="file" id="filePick" accept="video/*" hidden>
   </header>
@@ -295,7 +299,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     </div>
     <div class="composer" id="composer" hidden>
       <span class="target" id="cTarget">00:00:00:00</span>
-      <textarea id="cText" rows="1" placeholder="Write a note at this frame…  press N first to box an area"></textarea>
+      <textarea id="cText" rows="1" placeholder="Write a note at this frame…  or drag on the picture to box an area"></textarea>
       <button class="ic" id="micBtn" hidden aria-label="Dictate" title="Dictate">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M3.2 7.5a4.8 4.8 0 0 0 9.6 0M8 12.4v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
       </button>
@@ -305,7 +309,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       <div class="glyph"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M6.8 6.2v3.6L10 8z" fill="currentColor"/></svg></div>
       <h1>Drop a video to review it</h1>
       <p>Pause anywhere, box the part of the frame you mean, and write what should change. Claude gets every note with the exact frame.</p>
-      <div class="row"><button class="btn pri" id="emptyOpen">Open video…</button><button class="btn" id="sampleBtn">Try a sample clip</button></div>
+      <div class="row"><button class="btn pri" id="emptyOpen">Open video…</button></div>
     </div>
     <div class="banner" id="banner" hidden><span id="bannerText"></span><button class="btn" id="bannerBtn" hidden></button></div>
     <div class="toast" id="toast" hidden role="status"></div>
@@ -355,7 +359,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     </div>
     <div class="scroll" id="scroll">
       <div>
-        <p class="empty-notes" id="noNotes">Press N, drag a box over the part of the frame you mean, and write what should change. Or just type in the field under the video.</p>
+        <p class="empty-notes" id="noNotes">Pause, drag a box over the part of the frame you mean, and write what should change. Or just type in the field under the video.</p>
         <ol class="notes" id="noteList"></ol>
       </div>
       <div id="prevSec" hidden>
@@ -403,14 +407,20 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   <div class="sheet" role="dialog" aria-labelledby="setupTitle">
     <div>
       <h2 id="setupTitle">Set up Claude for Spotframe</h2>
-      <p>This writes a short guide to <code>~/.claude/skills/spotframe/SKILL.md</code>. Claude Code on this Mac then knows how to open a video here, wait for Send to Claude, and read your notes. It replaces any earlier copy of that one file.</p>
+      <p>Claude Code on this Mac then opens videos here, picks up what you send and shows its progress, without asking you about Spotframe's files each time.</p>
+      <ul class="setup-list">
+        <li>Writes the Spotframe guide and its helper script to <code>~/.claude/skills/spotframe/</code>, replacing any earlier copy.</li>
+        <li>Adds these rules to <code>~/.claude/settings.json</code>, so Claude Code reads and writes Spotframe's review files without asking. Your other settings stay as they are.<span class="rules" id="setupRules"></span></li>
+      </ul>
+      <p>Claude still asks before it changes your project or renders a new version. For hands-off reviews, run that Claude Code session in Auto mode.</p>
     </div>
     <pre id="skillPreview"></pre>
-    <div class="sf"><span id="setupState"></span><button class="btn" id="setupClose">Close</button><button class="btn pri" id="setupWrite">Install guide</button></div>
+    <div class="sf"><span id="setupState"></span><button class="btn" id="setupClose">Close</button><button class="btn pri" id="setupWrite">Set up</button></div>
   </div>
 </div>
 
 <script type="text/plain" id="skillText">@@SKILL@@</script>
+<script type="text/plain" id="helperText">@@HELPER@@</script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -420,10 +430,16 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   const STATUS = ROOT + "/status.json";
   const DONE = ROOT + "/done.json";
   const SKILL_PATH = "~/.claude/skills/spotframe/SKILL.md";
-  const WINDOW = { titleBarStyle: "hiddenInset", dragHeight: 44, width: 1360, height: 860, minWidth: 960, minHeight: 600 };
+  // trafficLightPosition is the top-left of the window buttons' 16px-tall frame: y 14 centres them on the 44px title bar.
+  const WINDOW = { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 14 }, dragHeight: 44, width: 1360, height: 860, minWidth: 960, minHeight: 600 };
   const RATES = [1, 0.5, 0.25];
   const STRIP_N = 48;
   const SKILL = $("skillText").textContent.trim() + "\n";
+  const HELPER_PATH = "~/.claude/skills/spotframe/spotframe.sh";
+  const HELPER = $("helperText").textContent;
+  const SETTINGS_PATH = "~/.claude/settings.json";
+  // What a review round touches: the review files, and the helper that opens videos and waits for Send.
+  const RULES = ["Read(~/.spotframe/**)", "Edit(~/.spotframe/**)", "Bash(sh " + HELPER_PATH + " *)"];
 
   const S = {
     desk: null, fs: null, room: null, dict: null, comments: null, canSend: "off", claudeHere: "off",
@@ -774,17 +790,35 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) };
   }
   let dragStart = null;
+  // Outside N's draw mode, a press on the picture is a click (play / pause) until it moves
+  // a few pixels; then it becomes a box, the same as N and a drag.
+  let press = null;
   ov.addEventListener("pointerdown", (e) => {
-    if (S.mode !== "draw") return;
+    if (S.mode !== "draw") {
+      if (S.video && e.button === 0 && (S.mode === "idle" || S.mode === "compose")) {
+        ov.setPointerCapture(e.pointerId);
+        press = { x: e.clientX, y: e.clientY, at: frac(e) };
+      }
+      return;
+    }
     e.preventDefault(); ov.setPointerCapture(e.pointerId);
     dragStart = frac(e); drawBox({ x: dragStart.x, y: dragStart.y, w: 0, h: 0 });
   });
   ov.addEventListener("pointermove", (e) => {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) {
+      v.pause(); setCompare(false);
+      if (S.mode === "idle") S.draft = null;
+      if (!S.draft) S.draft = { t: v.currentTime, rect: null };
+      S.mode = "draw"; frame.classList.add("drawing");
+      dragStart = press.at; press = null;
+      $("toast").hidden = true;
+    }
     if (S.mode !== "draw" || !dragStart) return;
     const p = frac(e);
     drawBox({ x: Math.min(p.x, dragStart.x), y: Math.min(p.y, dragStart.y), w: Math.abs(p.x - dragStart.x), h: Math.abs(p.y - dragStart.y) });
   });
   ov.addEventListener("pointerup", (e) => {
+    if (press) { press = null; togglePlay(); return; }
     if (S.mode !== "draw" || !dragStart) return;
     const p = frac(e), a = dragStart; dragStart = null;
     let rect = { x: Math.min(p.x, a.x), y: Math.min(p.y, a.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) };
@@ -796,7 +830,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     $("toast").hidden = true;
     startDraft(rect);
   });
-  ov.addEventListener("click", () => { if (S.mode === "idle" && S.video) togglePlay(); });
+  ov.addEventListener("pointercancel", () => { press = null; });
 
   function autosize() {
     const ta = $("cText"); ta.style.height = "30px"; ta.style.height = Math.min(96, ta.scrollHeight) + "px";
@@ -1048,6 +1082,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   };
   v.addEventListener("play", () => { setPlayIcon(); if (S.mode === "idle") { drawBox(undefined); setCompare(false); } });
   v.addEventListener("pause", setPlayIcon);
+  const markPaused = () => frame.classList.toggle("paused", v.paused);
+  ["play", "pause", "loadeddata", "emptied"].forEach((ev) => v.addEventListener(ev, markPaused));
 
   /* ---------- transport ---------- */
   const play = () => v.play().catch(() => {}); // a pause right after play rejects play()'s promise
@@ -1136,14 +1172,6 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   $("openBtn").onclick = () => { preConfirmed = false; if (!needsConfirm()) return pick(); askOpen(null, () => { preConfirmed = true; pick(); }); };
   $("emptyOpen").onclick = pick;
   $("filePick").onchange = (e) => { openPicked(e.target.files[0], true); e.target.value = ""; };
-  $("sampleBtn").onclick = async () => {
-    try {
-      const r = await fetch("sample.mp4");
-      if (!r.ok) throw new Error("the sample clip didn't load (" + r.status + ")");
-      const blob = await r.blob();
-      await openBlob(blob, { name: "sample-clip.mp4", size: blob.size, path: null });
-    } catch (e) { toast(errText(e), 5000); }
-  };
   stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("dragover"); });
   stage.addEventListener("dragleave", () => stage.classList.remove("dragover"));
   stage.addEventListener("drop", (e) => { e.preventDefault(); stage.classList.remove("dragover"); openPicked(e.dataTransfer.files[0]); });
@@ -1303,7 +1331,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     if (c.prevN) head.push(`last render: ${c.wrong} still wrong, ${c.fixed} fixed, ${c.unmarked} not checked`);
     // The progress line lets a session without the Spotframe guide still show the reviewer it has the review.
     let t = `Spotframe review of ${S.video.name}: ${head.join("; ")}${skillPhrase()}.` + (S.fs ? `\nReview folder with frames: ${dirOf(S.id)}/`
-      + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json as {"step":"received|working|rendering|ready|error","detail":"under 80 chars","at":"<UTC ISO time>"}, starting with received now.` : "") + "\n";
+      + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json with the Write tool as {"step":"received|working|rendering|ready|error","detail":"under 80 chars","at":"<UTC ISO time>"}, starting with received now.` : "") + "\n";
     if (message) t += `Message from the reviewer:\n${message.slice(0, 1200)}\n`;
     if (c.prevN) {
       const checks = S.previous.checks || {};
@@ -1382,23 +1410,58 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   });
 
   /* ---------- Claude setup ---------- */
-  async function refreshSetup() {
-    let current = null;
-    try { current = await S.fs.readFile(SKILL_PATH, "utf8"); } catch {}
-    const same = current === SKILL;
-    $("guideRow").hidden = false;
-    $("guideText").textContent = same ? "Spotframe guide for Claude: installed" : current ? "Spotframe guide for Claude: older copy" : "Spotframe guide for Claude (optional)";
-    $("setupBtn").textContent = same ? "View" : current ? "Update" : "Install";
-    $("setupState").textContent = same ? "Installed and up to date." : current ? "An older copy is installed." : "Not installed yet.";
-    $("setupWrite").textContent = current ? "Update guide" : "Install guide";
+  // Claude Code's user settings: {settings} when readable (missing counts as empty), {bad} when the file isn't JSON we can add to.
+  async function readSettings() {
+    let raw;
+    try { raw = await S.fs.readFile(SETTINGS_PATH, "utf8"); } catch { return { settings: {} }; }
+    try {
+      const settings = raw.trim() ? JSON.parse(raw) : {};
+      const p = settings.permissions;
+      const ok = settings && typeof settings === "object" && !Array.isArray(settings)
+        && (p === undefined || (p && typeof p === "object" && !Array.isArray(p) && (p.allow === undefined || Array.isArray(p.allow))));
+      return ok ? { settings } : { bad: "has its permissions in an unexpected shape" };
+    } catch { return { bad: "isn't valid JSON" }; }
   }
+  const missingRules = (settings) => RULES.filter((r) => !(settings.permissions?.allow || []).includes(r));
+  async function refreshSetup() {
+    let guide = null, helper = null;
+    try { guide = await S.fs.readFile(SKILL_PATH, "utf8"); } catch {}
+    try { helper = await S.fs.readFile(HELPER_PATH, "utf8"); } catch {}
+    const st = await readSettings();
+    const rulesOk = !st.bad && missingRules(st.settings).length === 0;
+    const ready = guide === SKILL && helper === HELPER && rulesOk;
+    const started = guide !== null;
+    $("guideRow").hidden = false;
+    $("guideText").textContent = ready ? "Claude Code setup: ready" : started ? "Claude Code setup: needs an update" : "Claude Code setup (optional)";
+    $("setupBtn").textContent = ready ? "View" : started ? "Update" : "Set up";
+    $("setupState").textContent = st.bad ? `${SETTINGS_PATH} ${st.bad}, so setup can't add its rules.` : ready ? "Set up and up to date." : started ? "An older setup is installed." : "Not set up yet.";
+    $("setupWrite").textContent = started ? "Update" : "Set up";
+    // Until it's set up, say so up front: otherwise the first review stops at permission prompts in Claude Code.
+    if (!ready) {
+      banner(started ? "Spotframe's Claude Code setup needs an update so Claude can pick up your reviews without asking." : "Set up Claude Code so it can pick up your reviews and show its progress without asking you each time.",
+        started ? "Update setup" : "Set up Claude Code", () => $("setupBtn").click());
+      S.setupBanner = true;
+    } else if (S.setupBanner) { banner(null); S.setupBanner = false; }
+  }
+  RULES.forEach((r) => $("setupRules").append(el("code", null, r)));
   $("setupBtn").onclick = () => { closeSkill(); $("skillPreview").textContent = SKILL; $("setup").hidden = false; $("setupWrite").focus(); };
   $("setupClose").onclick = () => { $("setup").hidden = true; };
   $("setupWrite").onclick = async () => {
     try {
+      // Check the settings first, so a file we won't touch leaves nothing half set up.
+      const st = await readSettings();
+      if (st.bad) { $("setupState").textContent = `Nothing changed: ${SETTINGS_PATH} ${st.bad}. Fix it, or add the rules above to it yourself.`; return; }
       await S.fs.mkdir(SKILL_PATH.replace(/\/[^/]+$/, ""), { recursive: true });
       await S.fs.writeFile(SKILL_PATH, SKILL, "utf8");
-      await refreshSetup(); $("setup").hidden = true; toast("Guide installed. New Claude Code sessions know Spotframe.");
+      await S.fs.writeFile(HELPER_PATH, HELPER, "utf8");
+      const add = missingRules(st.settings);
+      if (add.length) {
+        const settings = st.settings;
+        settings.permissions = settings.permissions || {};
+        settings.permissions.allow = [...(settings.permissions.allow || []), ...add];
+        await S.fs.writeFile(SETTINGS_PATH, JSON.stringify(settings, null, 2) + "\n", "utf8");
+      }
+      await refreshSetup(); $("setup").hidden = true; toast("Claude Code is set up for Spotframe. Sessions you start from now on use it.");
     } catch (e) { $("setupState").textContent = "Couldn't write it: " + errText(e); }
   };
 

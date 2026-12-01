@@ -7,9 +7,9 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | Path | What |
 |---|---|
 | `src/app.html` | The app: one page, no build step beyond folding in the guide |
-| `src/skill.md` | The `spotframe` skill: how a Claude session opens videos in the app and applies reviews. The app's "Claude guide" installs it to `~/.claude/skills/spotframe/` |
-| `src/sample.mp4` | The "Try a sample clip" video |
-| `scripts/build.py` | Writes `build/spotframe.html` (the page to publish), `build/SKILL.md` and `build/sample.mp4`. `make build URL=<artifact link>` points the guide at that copy |
+| `src/skill.md` | The `spotframe` skill: how a Claude session opens videos in the app and applies reviews. The app's Claude Code setup installs it to `~/.claude/skills/spotframe/` |
+| `src/spotframe.sh` | The helper the guide runs to open a video and wait for Send, so a review round needs one permission rule instead of a prompt per command. Setup installs it next to the guide |
+| `scripts/build.py` | Writes `build/spotframe.html` (the page to publish, with the guide and helper folded in), `build/SKILL.md` and `build/spotframe.sh`. `make build URL=<artifact link>` points the guide at that copy |
 | `scripts/screenshots.mjs` | Redraws `docs/screenshots/icon.png` and records `build/workflow.gif` and `.mp4` |
 | `tests/e2e/` | The end-to-end test. `harness.mjs` (server, throwaway home folder, browser session) is shared with the screenshots |
 
@@ -17,7 +17,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 
 | Direction | How |
 |---|---|
-| Claude → app | Claude writes `~/.spotframe/open.json` with a video path; the app opens it and answers in `status.json` |
+| Claude → app | Claude runs the helper (`spotframe.sh open`), which writes `~/.spotframe/open.json` with a video path; the app opens it and answers in `status.json` |
 | App → Claude | Send posts a review comment on the artifact; the platform delivers it to the attached Claude Code session. Fallbacks: the chat beside the app, then a copied prompt |
 | Notes | `~/.spotframe/reviews/<video>-<size>/review.json` and `frames/*.jpg` |
 | Progress | Claude writes `reviews/<id>/progress.json`; the app shows it as steps under Send |
@@ -61,4 +61,4 @@ Renders a made-up "Lumen" launch card in two versions, then drives the real page
 
 ## Publishing
 
-`make build URL=<artifact link>`, then publish `build/spotframe.html` (with `build/sample.mp4` as `sample.mp4`, capabilities desktop, room, dictation and comments) to that link, and copy `build/SKILL.md` to `~/.claude/skills/spotframe/SKILL.md` (or use **Install** next to the Claude guide in the app). Without `URL`, the build is for the original.
+`make build URL=<artifact link>`, then publish `build/spotframe.html` (capabilities desktop, room, dictation and comments) to that link, and click **Set up** next to "Claude Code setup" in the app (under **Attach skill**). By hand instead: copy `build/SKILL.md` and `build/spotframe.sh` to `~/.claude/skills/spotframe/`, and add the three rules the setup sheet lists to `permissions.allow` in `~/.claude/settings.json`. Without `URL`, the build is for the original.

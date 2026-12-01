@@ -10,6 +10,7 @@
 // Exit code 0 only if every check passed. Headless, so it never touches your screen.
 import { chromium } from "playwright";
 import fs from "node:fs";
+import { spawn } from "node:child_process";
 import path from "node:path";
 import { ROOT, BUILD, serve, makeHome, openSession, sleep, until } from "./harness.mjs";
 
@@ -60,6 +61,15 @@ async function drawBoxNote(page, text, from = [0.3, 0.3], to = [0.6, 0.6]) {
   await page.keyboard.type(text);
   await page.keyboard.press("Enter");
 }
+async function dragBoxNote(page, text, from = [0.3, 0.3], to = [0.6, 0.6]) {
+  const b = await frameBox(page);
+  await page.mouse.move(b.x + b.width * from[0], b.y + b.height * from[1]);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width * to[0], b.y + b.height * to[1], { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.type(text);
+  await page.keyboard.press("Enter");
+}
 async function typedNote(page, text) {
   await page.click("#cText");
   await page.keyboard.type(text);
@@ -95,12 +105,47 @@ try {
   check("The empty state shows", await visible(page, "#empty"));
   check("Hidden panels stay hidden at start (setup sheet, confirm dialog, hover preview, note field)",
     !(await visible(page, "#setup")) && !(await visible(page, "#confirm")) && !(await visible(page, "#hoverTip")) && !(await visible(page, "#composer")));
-  check("No file-access banner when access is already on", await until(async () => !(await visible(page, "#banner")), 3000));
+  check("No file-access banner when access is already on", await until(async () => !(await text(page, "#bannerText")).includes("file access"), 3000), await text(page, "#bannerText"));
+  check("Before Claude Code is set up, a banner offers to set it up", await until(async () => (await text(page, "#bannerBtn")) === "Set up Claude Code", 3000), await text(page, "#banner"));
   const hint = await text(page, ".hint");
   check("Hint bar lists the shortcuts", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Hide notes"].every((k) => hint.includes(k)), hint);
   check("Send's destination reads Claude Code", (await until(async () => (await text(page, "#routeLabel")) === "Claude Code", 3000)), await text(page, "#routeLabel"));
   check("Send is disabled with no video", await page.isDisabled("#sendBtn"));
   await shot(page, "01-launch");
+
+  /* ================= 1b. Claude setup ================= */
+  section = "Claude setup";
+  const settingsFile = path.join(s.home, ".claude/settings.json");
+  const RULES = ["Read(~/.spotframe/**)", "Edit(~/.spotframe/**)", "Bash(sh ~/.claude/skills/spotframe/spotframe.sh *)"];
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+  fs.writeFileSync(settingsFile, JSON.stringify({ model: "opus", permissions: { allow: ["Bash(ls)"], deny: ["Read(./.env)"] } }, null, 2));
+  const runSetup = async () => {
+    await page.click("#skillBtn");
+    await page.click("#setupBtn");
+    await page.click("#setupWrite");
+  };
+  await runSetup();
+  let settings = await until(() => { const j = readJSON(settingsFile); return j && j.permissions.allow.length > 1 ? j : null; }, 3000);
+  check("Set up adds the three Spotframe rules to Claude Code's settings",
+    !!settings && RULES.every((r) => settings.permissions.allow.includes(r)), JSON.stringify(settings));
+  check("Set up keeps the person's other settings and rules",
+    !!settings && settings.model === "opus" && settings.permissions.allow[0] === "Bash(ls)" && settings.permissions.deny[0] === "Read(./.env)", JSON.stringify(settings));
+  check("Set up installs the guide and its helper",
+    fs.existsSync(path.join(s.home, ".claude/skills/spotframe/SKILL.md")) && fs.existsSync(path.join(s.home, ".claude/skills/spotframe/spotframe.sh"))
+    && fs.readFileSync(path.join(s.home, ".claude/skills/spotframe/spotframe.sh"), "utf8") === fs.readFileSync(path.join(BUILD, "spotframe.sh"), "utf8"));
+  check("Once set up, the skill menu says Claude is ready", await until(async () => (await text(page, "#guideText")).includes("ready"), 2000), await text(page, "#guideText"));
+  check("Once set up, the setup banner goes", await until(async () => !(await visible(page, "#banner")), 2000), await text(page, "#banner"));
+  await page.keyboard.press("Escape");
+  await runSetup();
+  await sleep(300);
+  check("Setting up again adds no duplicate rules", readJSON(settingsFile)?.permissions.allow.length === 4, JSON.stringify(readJSON(settingsFile)));
+  await page.keyboard.press("Escape");
+  fs.writeFileSync(settingsFile, "{ not json");
+  await runSetup();
+  check("A settings file that isn't valid JSON is left as it is, and the sheet says so",
+    await until(async () => (await text(page, "#setupState")).includes("isn't valid JSON"), 2000) && fs.readFileSync(settingsFile, "utf8") === "{ not json",
+    await text(page, "#setupState"));
+  await page.click("#setupClose");
 
   /* ================= 2. Open a video ================= */
   section = "Open a video";
@@ -158,6 +203,20 @@ try {
   await page.keyboard.press("n");
   await page.keyboard.press("Escape");
   check("Esc cancels a note in progress", (await noteCount(page)) === 3 && !(await page.evaluate(() => document.getElementById("frame").classList.contains("drawing"))));
+  {
+    const fb = await frameBox(page);
+    await page.mouse.click(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5);
+    check("A click on the paused picture, without dragging, plays", await until(() => page.evaluate(() => !document.getElementById("v").paused), 2000));
+    await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 6 });
+    await page.mouse.up();
+    check("Dragging on the playing picture pauses it and boxes the area, without N",
+      await until(() => page.evaluate(() => document.getElementById("v").paused && document.getElementById("cTarget").textContent.startsWith("box")), 2000),
+      await text(page, "#cTarget"));
+    await page.keyboard.press("Escape");
+    check("Esc drops that box", (await noteCount(page)) === 3 && (await page.locator("#ov .box").count()) === 0);
+  }
   await shot(page, "02-notes");
 
   /* ================= 5. Edit a note ================= */
@@ -304,15 +363,21 @@ try {
 
   /* ================= 11. Claude sends a new version ================= */
   section = "New version";
-  const v2 = path.join(s.home, "clip-v2.mp4");
+  const v2 = path.join(s.home, 'renders "v2" \\ final', "clip-v2.mp4");
+  fs.mkdirSync(path.dirname(v2), { recursive: true });
   fs.copyFileSync(CLIP, v2);
   progress("ready", "New version sent");
-  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: v2, previous: rid }));
+  const helper = spawn("sh", [path.join(BUILD, "spotframe.sh"), "open", v2, rid], { env: { ...process.env, HOME: s.home } });
+  let helperOut = "";
+  helper.stdout.on("data", (d) => { helperOut += d; });
+  const helperDone = new Promise((r) => helper.on("close", r));
   const nv = await confirmDialog(page);
   check("A video from Claude asks before replacing one with notes", nv && nv.title.startsWith("Claude sent clip-v2.mp4"), JSON.stringify(nv));
   await page.click("#cfOk");
   const status = await until(() => { const st = readJSON(path.join(s.home, ".spotframe/status.json")); return st && st.state === "loaded" ? st : null; }, 6000);
   check("The app opens it and tells Claude it loaded", !!status, JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
+  await Promise.race([helperDone, sleep(8000)]);
+  check("The helper Claude runs opens the video and prints that it loaded", /"state":"loaded"/.test(helperOut), helperOut);
   check("The new version starts with no notes", await until(async () => (await noteCount(page)) === 0));
   check("Last render lists the earlier notes", await until(async () => (await page.locator("#prevList > li").count()) === 3), await page.locator("#prevList > li").count());
   check("The earlier round's steps end at New version ready", await until(async () => (await text(page, "#steps")).includes("New version ready")), await text(page, "#steps"));
@@ -352,9 +417,15 @@ try {
   const v2dir = path.join(s.home, ".spotframe/reviews", reviewIdFor(v2));
   check("Two boxed notes in quick succession both save", await until(async () => (await noteCount(page)) === 2 && readJSON(path.join(v2dir, "review.json"))?.notes.filter((n) => n.rect).length === 2, 3000),
     `${await noteCount(page)} notes`);
+  await page.evaluate(() => { document.getElementById("v").currentTime = 2; });
+  await sleep(200);
+  await dragBoxNote(page, "temp c", [0.4, 0.2], [0.7, 0.5]);
+  check("Dragging on the paused picture, without N, saves a boxed note",
+    await until(() => readJSON(path.join(v2dir, "review.json"))?.notes.find((n) => n.text === "temp c")?.rect?.w > 0.2, 3000),
+    JSON.stringify(readJSON(path.join(v2dir, "review.json"))?.notes.find((n) => n.text === "temp c")));
   await page.click("#clearBtn");
   const cl = await confirmDialog(page);
-  check("Clear all asks to confirm", cl && cl.title === "Clear all 2 notes?", JSON.stringify(cl));
+  check("Clear all asks to confirm", cl && cl.title === "Clear all 3 notes?", JSON.stringify(cl));
   await page.click("#cfOk");
   check("Clear all removes every note", await until(async () => (await noteCount(page)) === 0));
   check("Clear all removes the notes and frames from disk", await until(() => readJSON(path.join(v2dir, "review.json"))?.notes.length === 0 && fs.readdirSync(path.join(v2dir, "frames")).length === 0, 2000));
@@ -388,8 +459,7 @@ try {
   s = await session("browser", { installed: false, comments: false });
   page = s.page;
   check("In a browser tab, the banner offers Install as app", await until(async () => (await text(page, "#bannerBtn")) === "Install as app", 4000), await text(page, "#banner"));
-  await page.click("#sampleBtn");
-  check("Try a sample clip loads the sample", await until(() => page.evaluate(() => document.getElementById("v").readyState >= 2), 6000));
+  check("Open video… loads a clip in a browser tab", await openVideo(page, CLIP));
   await typedNote(page, "browser note");
   check("Notes work without file access", await until(async () => (await noteCount(page)) === 1));
   check("Without Claude attached, Send's destination says so", (await text(page, "#routeLabel")) === "No Claude attached", await text(page, "#routeLabel"));
