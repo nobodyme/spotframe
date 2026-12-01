@@ -459,6 +459,10 @@ try {
     await until(async () => { const g = await prog(); return g.detail === "Stamped with a wrong time" && /^\d+s ago$/.test(g.time); }, 3000), JSON.stringify(await prog()));
   fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step: "working", detail: "No time at all" }));
   check("A report with no time in it shows too", await until(async () => (await prog()).detail === "No time at all", 3000), JSON.stringify(await prog()));
+  progress("working", "A report far longer than the guide allows. ".repeat(8));
+  check("A very long report takes at most three lines, so the notes keep their room",
+    await until(async () => (await prog()).detail.startsWith("A report far longer"), 3000) && (await page.evaluate(() => document.querySelector("#steps .pdetail").getBoundingClientRect().height)) <= 56,
+    String(await page.evaluate(() => document.querySelector("#steps .pdetail").getBoundingClientRect().height)));
   progress("working", "Note 1 of 2: the box");
   check("Working shows what Claude is doing", await until(async () => (await prog()).detail === "Note 1 of 2: the box", 3000), JSON.stringify(await prog()));
   check("While Claude works, a menu bar item says so", await until(async () => (await sfState(page, "tray"))?.title === "Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));

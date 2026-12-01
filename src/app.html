@@ -283,6 +283,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .prog[data-state="err"] .pname { color: var(--warn); }
 .prog .ptime { flex: none; font: 11px var(--mono); color: var(--t3); }
 .prog .pdetail { font-size: 11.5px; color: var(--t2); overflow-wrap: anywhere; }
+.prog .pdetail { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* Claude's question, when it needs you, is never cut. */
+.prog[data-state="err"] .pdetail { display: block; -webkit-line-clamp: unset; }
 .prog .pdetail:empty { display: none; }
 .prog .pdetail.warn, .prog[data-state="err"] .pdetail { color: var(--warn); }
 .prog .pask { font-size: 11px; color: var(--t3); }
