@@ -53,6 +53,7 @@ Run these after a change that touches them, and after a platform update:
 - [ ] Send reaches the attached Claude Code session as one comment, the first time after asking to allow comments.
 - [ ] Choose skill file… opens the Finder dialog.
 - [ ] The Dock icon and title-bar logo match after a restart.
+- [ ] The traffic lights sit level with the logo in the 60 px title bar (the window reloads once the first time a version with new window options opens), and the video starts level with the notes panel.
 - [ ] In full screen (⌃⌘F), including on a Mac with a notch, the logo slides to the left edge; leaving full screen slides it back beside the traffic lights.
 - [ ] Dictation (fn twice) types into the note field.
 - [ ] The first Send asks to allow notifications and the menu bar item. While Claude works, the menu bar item shows the stage; with Spotframe in the background, a new version shows a notification and the Dock badge counts notes to check.

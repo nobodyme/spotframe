@@ -27,7 +27,7 @@ button:disabled { opacity: .35; cursor: default; }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 svg { display: block; }
 
-.app { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: 44px minmax(0, 1fr) auto 34px; grid-template-areas: "top top" "stage side" "deck side" "hint hint"; }
+.app { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: 60px minmax(0, 1fr) auto 34px; grid-template-areas: "top top" "stage side" "deck side" "hint hint"; }
 .hint { grid-area: hint; display: flex; align-items: center; gap: 18px; padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); background: var(--well); box-shadow: inset 0 1px 0 var(--bd); font-size: 12px; color: var(--t2); white-space: nowrap; overflow: hidden; }
 .hint span { display: flex; align-items: center; gap: 3px; }
 .hint .sep { color: var(--t3); }
@@ -57,7 +57,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .sw:hover, .sw[aria-expanded="true"] { background: var(--raised); }
 .sw svg { flex: none; }
 .need { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--warn); color: #1a0b03; font: 600 10.5px/1 var(--sans); }
-.pop.swpop { left: -2px; right: auto; top: 36px; width: 430px; padding: 6px; gap: 2px; }
+.pop.swpop { left: -2px; right: auto; top: 40px; width: 430px; padding: 6px; gap: 2px; }
 .swpop .vgroup { font: 600 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--t3); padding: 9px 10px 5px; margin: 0; }
 .swpop .vrow { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; text-align: left; width: 100%; box-sizing: border-box; }
 .swpop .vrow:not(:disabled):hover, .swpop .vrow:focus-visible { background: var(--hover); outline: none; }
@@ -86,10 +86,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .btn.sec { background: var(--raised); color: var(--t1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
 .btn.sec:not(:disabled):hover { background: var(--hover); color: var(--t1); }
 .btn.skill { max-width: 220px; }
+.top .r .btn { height: 32px; padding: 0 13px; }
 .btn.skill span { overflow: hidden; text-overflow: ellipsis; }
 
 /* Popover (skill) */
-.pop { position: absolute; right: 0; top: 36px; width: 320px; z-index: 30; background: rgba(31,31,34,.96); backdrop-filter: blur(20px); border-radius: 10px; box-shadow: 0 0 0 1px var(--bd2), 0 18px 50px rgba(0,0,0,.55); padding: 12px; display: grid; gap: 10px; }
+.pop { position: absolute; right: 0; top: 40px; width: 320px; z-index: 30; background: rgba(31,31,34,.96); backdrop-filter: blur(20px); border-radius: 10px; box-shadow: 0 0 0 1px var(--bd2), 0 18px 50px rgba(0,0,0,.55); padding: 12px; display: grid; gap: 10px; }
 .pop h3 { margin: 0; font-size: 13px; font-weight: 600; }
 .pop p { margin: 0; font-size: 12px; color: var(--t2); }
 .pop input { width: 100%; box-sizing: border-box; height: 32px; padding: 0 10px; border-radius: 7px; border: 0; background: var(--well); box-shadow: inset 0 0 0 1px var(--bd2); outline: none; }
@@ -120,7 +121,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .pop .guide .btn { height: 24px; padding: 0 8px; font-size: 12px; }
 
 /* Stage */
-.stage { grid-area: stage; position: relative; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 12px 24px 14px; overflow: hidden; }
+.stage { grid-area: stage; position: relative; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 14px; padding: 0 24px 14px; overflow: hidden; }
+/* The video starts on the same line as the notes panel; banners sit above it and push it down while they show. */
 .stage:focus { outline: none; }
 .frame { position: relative; border-radius: 6px; overflow: hidden; background: #000; box-shadow: 0 8px 30px rgba(0,0,0,.5); flex: none; }
 .frame video, .frame .ab { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -155,11 +157,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .stage.dragover .empty, .stage.dragover .frame { box-shadow: 0 0 0 2px var(--ice), 0 8px 30px rgba(0,0,0,.5); }
 
 .toast { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 20; background: rgba(42,42,46,.96); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--bd2), 0 10px 30px rgba(0,0,0,.4); border-radius: 8px; padding: 7px 12px; font-size: 12px; max-width: calc(100% - 48px); }
-.banner:not([hidden]) ~ .toast, .banner:not([hidden]) ~ .banner.ready { top: 62px; }
-.banner.ready:not([hidden]) ~ .toast { top: 62px; }
-.banner:not([hidden]) ~ .banner.ready:not([hidden]) ~ .toast { top: 114px; }
+.banner:not([hidden]) ~ .toast, .banner.ready:not([hidden]) ~ .toast { top: 58px; }
+.banner:not([hidden]) ~ .banner.ready:not([hidden]) ~ .toast { top: 116px; }
 .banner.ready { color: var(--t1); }
-.banner { position: absolute; left: 24px; right: 24px; top: 10px; z-index: 19; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(42,42,46,.96); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--bd2); border-radius: 9px; padding: 8px 8px 8px 12px; font-size: 12px; color: var(--t2); }
+.banner { order: -1; align-self: stretch; flex: none; z-index: 19; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(42,42,46,.96); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--bd2); border-radius: 9px; padding: 8px 8px 8px 12px; font-size: 12px; color: var(--t2); }
 
 /* Deck */
 .deck { grid-area: deck; padding: 0 24px 16px; display: grid; gap: 8px; }
@@ -477,8 +478,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const STATUS = ROOT + "/status.json";
   const DONE = ROOT + "/done.json";
   const SKILL_PATH = "~/.claude/skills/spotframe/SKILL.md";
-  // trafficLightPosition is the top-left of the window buttons' 16px-tall frame: y 14 centres them on the 44px title bar.
-  const WINDOW = { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 14 }, dragHeight: 44, width: 1360, height: 860, minWidth: 960, minHeight: 600 };
+  // trafficLightPosition is the top-left of the window buttons' 16px-tall frame: y 22 centres them on the 60px title bar.
+  const WINDOW = { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 22 }, dragHeight: 60, width: 1360, height: 860, minWidth: 960, minHeight: 600 };
   const RATES = [1, 0.5, 0.25];
   const STRIP_N = 48;
   const SKILL = $("skillText").textContent.trim() + "\n";
@@ -536,13 +537,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const comp = $("composer");
     const compH = comp.hidden ? 0 : comp.offsetHeight + 14;
     const ar = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
-    const availW = Math.max(0, r.width - 48), availH = Math.max(0, r.height - 26 - compH);
+    const bars = [$("banner"), $("readyBar")].reduce((h, b) => h + (b.hidden ? 0 : b.offsetHeight + 14), 0);
+    const availW = Math.max(0, r.width - 48), availH = Math.max(0, r.height - 14 - compH - bars);
     let w = availW, h = w / ar;
     if (h > availH) { h = availH; w = h * ar; }
     frame.style.width = Math.round(w) + "px"; frame.style.height = Math.round(h) + "px";
     comp.style.width = Math.round(Math.max(Math.min(w, 720), Math.min(420, availW))) + "px";
   }
-  new ResizeObserver(fit).observe(stage);
+  const fitter = new ResizeObserver(fit);
+  for (const e of [stage, $("banner"), $("readyBar")]) fitter.observe(e);
 
   function drawBox(rect, cls = "") {
     ov.querySelectorAll(".box").forEach((b) => b.remove());

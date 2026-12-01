@@ -189,6 +189,12 @@ try {
   check("The file name shows in the title bar", (await text(page, "#fileLabel")).includes("clip"), await text(page, "#fileLabel"));
   check("Duration reads 00:00:04:00", (await text(page, "#tcDur")) === "00:00:04:00", await text(page, "#tcDur"));
   check("The note field shows under the picture", await visible(page, "#composer"));
+  const tops = await until(async () => {
+    const t = await page.evaluate(() => ["#frame", "#side", ".top", "#openBtn"].map((q) => document.querySelector(q).getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), h: Math.round(r.height) })));
+    return Math.abs(t[0].top - t[1].top) <= 1 ? t : null;
+  }, 2000);
+  check("The video starts level with the notes panel, under a 60 px title bar with 32 px buttons",
+    !!tops && tops[2].h === 60 && tops[1].top === 60 && tops[3].h === 32, JSON.stringify(tops));
   check("The simple seek bar is the default", await page.evaluate(() => document.getElementById("seek").classList.contains("bar")));
 
   /* ================= 3. Playback and frame stepping ================= */
@@ -625,6 +631,9 @@ try {
   check("Its new version doesn't replace the video on screen; a bar offers to open it",
     await until(async () => (await text(page, "#readyText")) === "Claude's new version of a.mp4 is ready." && (await visible(page, "#readyBar")), 3000)
       && !(await visible(page, "#confirm")) && (await text(page, "#fileLabel")).includes("b.mp4"), await text(page, "#readyBar"));
+  check("The bar sits above the video and pushes it down rather than covering it",
+    await page.evaluate(() => { const bar = document.getElementById("readyBar").getBoundingClientRect(), f = document.getElementById("frame").getBoundingClientRect(); return bar.bottom <= f.top && f.top - bar.bottom <= 16; }),
+    await page.evaluate(() => JSON.stringify([document.getElementById("readyBar").getBoundingClientRect(), document.getElementById("frame").getBoundingClientRect()])));
   check("Claude is told the new version is waiting for you", await until(() => readJSON(path.join(s.home, ".spotframe/status.json"))?.state === "queued", 2000), JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
   check("A notification says it's ready", (await sfState(page, "notifications")).includes("New version of a.mp4 is ready."), JSON.stringify(await sfState(page, "notifications")));
   await setFocus(page, true);
