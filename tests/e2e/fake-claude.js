@@ -9,6 +9,7 @@
 //   ffmpeg         the path `command -v ffmpeg` finds, or unset for none
 //   copySource     the playable file the stand-in ffmpeg "converts" to
 //   sendError      an error code every Send to Claude is refused with, e.g. "consent_required"
+//   sendDelay      milliseconds a Send to Claude takes to answer (the test can set this and sendError mid-run)
 //   badge          the Dock badge left over from an earlier run (the Dock keeps it across reloads)
 // The Open Video dialog returns `window.__sf.nextPick`, which the test sets before clicking.
 // File calls go to the runner's throwaway home folder through `window.__fsBridge`.
@@ -116,6 +117,7 @@
     canSendToClaude: async () => cfg.route || "available",
     anchorFor: async (el) => ({ path: "#" + (el.id || "page"), x: 0, y: 0 }),
     sendToClaude: async ({ text }) => {
+      if (cfg.sendDelay) await new Promise((r) => setTimeout(r, cfg.sendDelay));
       if (cfg.sendError) throw Object.assign(new Error(cfg.sendError + ": refused"), { code: cfg.sendError });
       // The real call refuses text over 4 KiB as UTF-8, or with control characters other than newlines and tabs.
       if (new TextEncoder().encode(text).length > 4096 || /[\u0000-\u0008\u000B-\u001F\u007F]/.test(text)) { sf.refused = (sf.refused || 0) + 1; throw new Error("invalid: text over 4 KiB or with control characters"); }

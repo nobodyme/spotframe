@@ -942,6 +942,79 @@ try {
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
+  /* ================= 13d1. Notes sent late in a round ================= */
+  section = "Late notes";
+  s = await session("late", { access: "granted" });
+  page = s.page;
+  const lateFile = (name) => { const f = path.join(s.home, name); fs.copyFileSync(CLIP, f); return f; };
+  const L1 = lateFile("late.mp4"), L2 = lateFile("late-v2.mp4"), L3 = lateFile("late-v3.mp4"), L4 = lateFile("late-v4.mp4"), elsewhere = lateFile("elsewhere.mp4");
+  const idL1 = reviewIdFor(L1), lateDir = path.join(s.home, ".spotframe");
+  const claudeOpens = (file, previous) => fs.writeFileSync(path.join(lateDir, "open.json"), JSON.stringify({ path: file, previous }));
+  const claudeReports = (step, detail) => fs.writeFileSync(path.join(lateDir, "reviews", idL1, "progress.json"), JSON.stringify({ step, detail }));
+  await openVideo(page, L1);
+  await typedNote(page, "first note");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length === 1, 3000);
+  claudeReports("rendering", "Rendering");
+  await page.evaluate(() => { document.getElementById("v").currentTime = 2; });
+  await sleep(300);
+  await typedNote(page, "spotted late");
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note", 3000);
+  // Claude's new version arrives with that note unsent, and you send it first: it wasn't in what Claude rendered.
+  claudeOpens(L2, idL1);
+  const lateDlg = await confirmDialog(page);
+  await page.click("#cfSend");
+  await onScreen(L2);
+  const lateSent = await until(async () => (await comments(page))[1], 3000);
+  check("Send note first on Claude's new version sends the note with the earlier version's review",
+    !!lateDlg && lateDlg.buttons.includes("Send note first") && !!lateSent && lateSent.startsWith("Spotframe review of late.mp4: 2 notes") && /- \[new\] .*spotted late/.test(lateSent), JSON.stringify(lateDlg) + " / " + lateSent);
+  check("The new version then shows that note as sent, not the round as finished", await until(async () => (await stepsNow())?.startsWith("Sent | "), 3000), String(await stepsNow()));
+  claudeReports("working", "Added 1 new note to this round");
+  check("Claude's work on the late note shows under the new version", await until(async () => (await stepsNow()) === "Working on your notes | Added 1 new note to this round", 3000), String(await stepsNow()));
+  // On another video meanwhile, the round is still followed, and it comes back with its video.
+  await setFocus(page, false);
+  await openVideo(page, elsewhere);
+  await onScreen(elsewhere);
+  claudeReports("error", "Which logo did you mean?");
+  check("From another video, Claude needing you on the late note still notifies",
+    await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on late-v2.mp4: Which logo did you mean?"), 3000), JSON.stringify(await sfState(page, "notifications")));
+  await setFocus(page, true);
+  await page.click("#swBtn");
+  await page.click('#swPop .vrow:has-text("late-v2.mp4")');
+  await onScreen(L2);
+  check("Back on the new version, it says Claude needs you", await until(async () => (await stepsNow()) === "Claude needs you | Which logo did you mean?", 3000), String(await stepsNow()));
+  claudeReports("ready", "New version sent");
+  claudeOpens(L3, idL1);
+  await onScreen(L3);
+  check("Claude's next version of that review opens in its place and ends the round",
+    await until(async () => (await stepsNow())?.startsWith("New version ready | "), 3000) && (await page.evaluate(() => JSON.parse(localStorage.getItem("fn:rounds") || "[]").length)) === 0, String(await stepsNow()));
+  // A note sent without the dialog, just before a new version came: Claude gets to it once that version is open,
+  // and reports on the review it was sent with.
+  await sleep(300);
+  claudeReports("working", "Adding the note you sent late");
+  check("A report on the earlier review that is newer than the version on screen shows under it",
+    await until(async () => (await stepsNow()) === "Working on your notes | Adding the note you sent late", 3000), String(await stepsNow()));
+  // Send note first again, and this time the send is refused once the next version is already on screen.
+  await typedNote(page, "note on v3");
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 note", 3000);
+  await page.evaluate(() => { Object.assign(window.__SF_CONFIG, { sendError: "consent_required", sendDelay: 1500 }); });
+  claudeOpens(L4, idL1);
+  await confirmDialog(page);
+  await page.click("#cfSend");
+  await onScreen(L4);
+  const reviewOf = (f) => readJSON(path.join(lateDir, "reviews", reviewIdFor(f), "review.json"));
+  check("A send refused after the next version opened says which video's review wasn't sent, and leaves its note unsent",
+    await until(async () => (await text(page, "#toast")) === "Your review of late-v3.mp4 wasn't sent. Open it again to send it.", 4000) && reviewOf(L3)?.sentAt === 0,
+    `${await text(page, "#toast")} / sentAt ${reviewOf(L3)?.sentAt}`);
+  check("The version on screen keeps its own progress", (await stepsNow())?.startsWith("New version ready | "), String(await stepsNow()));
+  await page.click("#swBtn");
+  check("The video whose review wasn't sent waits under Yours, and isn't listed as with Claude",
+    await until(async () => { const r = await swRows(); return r.includes("late-v3.mp4 | 1 note not sent") && !r.includes("# Claude is working"); }, 2000), JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
+  check("No script errors in the late-notes session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
   /* ================= 13d2. What the comment channel accepts ================= */
   section = "Comment limits";
   s = await session("limits", { access: "granted" });

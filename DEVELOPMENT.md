@@ -20,7 +20,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | Claude → app | Claude runs the helper (`spotframe.sh open`), which writes `~/.spotframe/open.json` with a video path; the app opens it and answers in `status.json` |
 | App → Claude | Send posts a review comment on the artifact; the platform delivers it to the attached Claude Code session. With no session attached: `done.json` for a session running the helper's wait, and a copied prompt |
 | Notes | `~/.spotframe/reviews/<video>-<size>/review.json` and `frames/*.jpg` |
-| Progress | Claude writes `reviews/<id>/progress.json`; the app shows it under Send as a five-part bar and a line for the current stage |
+| Progress | Claude writes `reviews/<id>/progress.json`; the app shows it under Send as a five-part bar and a line for the current stage. A new version you haven't sent anything from yet also shows reports on the review it answers, once they're newer than it: that's Claude working on a note sent after it rendered that version |
 | Threads | `~/.spotframe/threads.json`: the Claude Code session that works on each video, written by the attached session when it hands a review on ("One session per video" in the guide). Shown in Where Send goes |
 | Switcher | Lists `fn:ready` and `fn:rounds`, the video on screen, and videos with unsent notes or a new version's notes still to check (`fn:pending`). Each video's frame and selected note are kept in `fn:place` |
 | Rounds | A sent review keeps being followed after you open another video (`localStorage` `fn:rounds`); its new version waits in a bar (`fn:ready`) and `status.json` says `queued` |

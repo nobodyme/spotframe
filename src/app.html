@@ -685,16 +685,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     rememberPlace();
     // Leaving a video whose round is still going keeps following it in the background.
     // A new version of a review ends that review's round, whether or not its ready step was read yet.
-    if (S.id && S.trackSince && meta.previous !== S.id && !(S.progress && S.progress.step === "ready")) keepRound({ id: S.id, name: S.video.name, path: S.video.path, since: S.trackSince, progress: S.progress });
-    // The round this video already has (you sent it, then looked at another video) comes back to the screen with it.
-    const round = S.rounds.find((r) => r.id === reviewId(meta.name, meta.size));
-    dropRound(reviewId(meta.name, meta.size));
+    if (S.id && S.trackSince && meta.previous !== roundId() && !(S.progress && S.progress.step === "ready")) keepRound({ id: roundId(), name: S.video.name, path: S.video.path, since: S.trackSince, progress: S.progress });
     if (meta.previous) { dropRound(meta.previous); dropReady(meta.previous); }
     const rate = await frameRate(blob);
     S.fps = rate || DEFAULT_FPS; S.fpsKnown = !!rate;
     S.video = { name: meta.name, size: meta.size, path: meta.path || null, duration: 0, width: 0, height: 0, fps: +S.fps.toFixed(3) };
     S.id = reviewId(meta.name, meta.size);
     S.sel = null; S.prev = null; S.previous = null; S.notes = []; S.skill = null; S.progress = null; S.trackSince = 0;
+    S.openedAt = Date.now();
     setCompare(false);
     toast("Opening " + meta.name + "…", 60000);
     v.src = URL.createObjectURL(blob);
@@ -718,7 +716,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     stage.focus({ preventScroll: true });
     S.resumeRound = false;
     await loadReview(meta.previous || null);
-    // loadReview picks a round up from Claude's latest report; one Claude hasn't reported on yet has only this.
+    // The round kept for this video while it was off screen (you sent it, then looked at another video) comes back
+    // with it. loadReview picks a round up from Claude's latest report; one Claude hasn't reported on yet has only this.
+    const round = S.rounds.find((r) => r.id === roundId());
+    dropRound(S.id); dropRound(roundId());
     if (round && !S.resumeRound) { S.trackSince = round.since; S.progress = round.progress; S.resumeRound = true; }
     setClaude(S.resumeRound ? "sent" : "idle");
     render();
@@ -772,10 +773,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function save(opts) {
     if (!S.id) return;
     if (!(opts && opts.sent)) S.changedAt = Date.now();
-    const data = { version: 1, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, changedAt: S.changedAt, sentAt: S.sentAt, updatedAt: new Date().toISOString() };
+    // The folder is fixed now too: another video can be on screen by the time the writes run.
+    const dir = dirOf(S.id), data = { version: 1, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, changedAt: S.changedAt, sentAt: S.sentAt, updatedAt: new Date().toISOString() };
     try {
-      await S.fs.mkdir(dirOf(S.id) + "/frames", { recursive: true });
-      await S.fs.writeFile(dirOf(S.id) + "/review.json", JSON.stringify(data, null, 2), "utf8");
+      await S.fs.mkdir(dir + "/frames", { recursive: true });
+      await S.fs.writeFile(dir + "/review.json", JSON.stringify(data, null, 2), "utf8");
     } catch (e) { toast("Couldn't save notes: " + errText(e), 6000); }
     notePending();
   }
@@ -862,7 +864,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("cfOk").textContent = opts.reply ? "Open new version" : name ? "Open video" : "Choose video…"; $("cfOk").className = "btn pri";
     const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
     $("cfOk").onclick = () => { done(); proceed(); };
-    $("cfSend").onclick = () => { $("sendBtn").click(); done(); proceed(); };
+    $("cfSend").onclick = () => { const was = S.sentAt; $("sendBtn").click(); done(); proceed(S.sentAt !== was); };
     $("cfCancel").onclick = () => { done(); if (opts.onCancel) opts.onCancel(); };
     $("confirm").hidden = false; $("cfOk").focus();
   }
@@ -982,8 +984,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("toast").hidden = true;
     return out;
   }
-  async function openPath(path, previous) {
+  async function openPath(path, previous, sent) {
     const wasTracking = !!S.trackSince;
+    // Notes sent from the dialog ("Send notes first") went to the review this version answers after Claude rendered it,
+    // so that round isn't over: the new version goes on following it from that Send.
+    const late = sent && previous === S.id ? S.sentAt : 0;
     await writeStatus({ state: "loading", path });
     try {
       await openLocal(path, previous, () => writeStatus({ state: "copying", path, message: "making a playable review copy" }));
@@ -996,7 +1001,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       await writeStatus({ state: "loaded", path, review: S.id });
       toast("Claude opened " + basename(path));
       if (wasTracking) {
-        S.trackSince = Date.now(); S.progress = { step: "ready", detail: "Opened " + basename(path), at: new Date().toISOString() }; setClaude("sent");
+        if (late) S.trackSince = late; else { S.trackSince = Date.now(); S.progress = { step: "ready", detail: "Opened " + basename(path), at: new Date().toISOString() }; }
+        setClaude(late && routeKind() === "copy" ? "waiting" : "sent");
         const u = checkCounts().unmarked;
         notify(`New version of ${basename(path)} is ready` + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
       }
@@ -1019,7 +1025,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           if (req && typeof req.path !== "string") await writeStatus({ state: "error", message: 'open.json needs "path": the video\'s absolute path' });
           if (req && typeof req.path === "string") {
             const prev = typeof req.previous === "string" ? req.previous : null;
-            const go = () => openPath(req.path, prev);
+            const go = (sent) => openPath(req.path, prev, sent);
             // It answers the video on screen when it replies to that video's review, or is a newer answer to the
             // review the version on screen answers (a second render of the same round, after a late note).
             const reply = !!prev && (prev === S.id || (!!S.previous && S.previous.review === prev));
@@ -1031,14 +1037,18 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           }
         }
       }
-      if (S.trackSince && S.id) {
-        const pr = await readProgress(S.id);
-        if (pr && Date.parse(pr.at || 0) >= S.trackSince - 5000) {
-          S.progress = pr; if (S.claude === "unclaimed") setClaude("waiting");
+      // A version nothing was sent from also shows Claude's reports on the review it answers, once they are newer
+      // than the version itself: Claude is back on that round, for a note sent after this version was rendered.
+      const id = S.id && roundId(), since = S.trackSince || (id !== S.id && S.openedAt) || 0;
+      if (id && since) {
+        const pr = await readProgress(id);
+        if (pr && Date.parse(pr.at || 0) >= (id === S.id ? since - 5000 : since)) {
+          S.progress = pr;
+          if (!S.trackSince) { S.trackSince = since; setClaude("sent"); } else if (S.claude === "unclaimed") setClaude("waiting");
           if (pr.step === "error" && pr.at !== S.errNotified) { S.errNotified = pr.at; notify(`Claude needs you on ${S.video.name}: ${pr.detail || "open Spotframe to see what it needs"}`); }
         }
         else if (S.claude === "waiting" && Date.now() - S.trackSince > 45000) setClaude("unclaimed");
-        renderSteps();
+        if (S.trackSince) renderSteps();
       }
       await pollRounds();
     } finally { S.busy = false; }
@@ -1050,6 +1060,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const loadList = (k) => { try { return JSON.parse(lsGet(k) || "[]"); } catch { return []; } };
   S.rounds = loadList("fn:rounds"); S.ready = loadList("fn:ready");
   const saveRounds = () => { lsSet("fn:rounds", JSON.stringify(S.rounds)); lsSet("fn:ready", JSON.stringify(S.ready)); };
+  // The review whose progress the screen follows: the video's own, or, until something is sent from this version,
+  // the review it answers.
+  const roundId = () => (S.previous && !S.sentAt ? S.previous.review : S.id);
   function keepRound(r) { S.rounds = [...S.rounds.filter((x) => x.id !== r.id), r]; saveRounds(); }
   function dropRound(id) { S.rounds = S.rounds.filter((x) => x.id !== id); saveRounds(); }
   // A new version waiting in the bar goes only when it's opened, or when a newer answer to the same review comes.
@@ -1877,22 +1890,43 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!S.video || S.sending) return;
     commitEdit();
     askAlerts();
-    const prevSent = S.sentAt || 0, prevMessage = S.message;
+    // What goes out is read now, and the result is recorded for this review: another video can be on screen
+    // by the time the answer comes ("Send notes first", then Claude's new version).
+    const rid = S.id, name = S.video.name, prevSent = S.sentAt || 0, prevMessage = S.message;
     const message = $("msgText").value.trim();
     S.sending = true; S.sentAt = Date.now(); S.trackSince = S.sentAt; S.progress = null; S.lastStep = 0;
     S.message = message ? { text: message, at: new Date(S.sentAt).toISOString() } : null;
-    save({ sent: true }); render();
-    const finish = (state) => {
+    const saved = save({ sent: true }); render();
+    const text = commentText(prevSent, message);
+    const done = JSON.stringify({ review: rid, dir: dirOf(rid), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() });
+    const finish = (state, followed = roundId() === rid) => {
       S.sending = false;
-      if (state !== "idle") { $("msgText").value = ""; lsSet("fn:msg:" + S.id, ""); }
-      setClaude(state); render();
+      if (state !== "idle") { lsSet("fn:msg:" + rid, ""); if (S.id === rid) $("msgText").value = ""; }
+      if (followed) setClaude(state);
+      render();
     };
-    const fail = (msg) => { S.sentAt = prevSent; S.message = prevMessage; save({ sent: true }); S.trackSince = 0; finish("idle"); toast(msg, 7000); };
-    S.fs.rm(dirOf(S.id) + "/progress.json", { force: true }).catch(() => {});
-    copy(`Apply the Spotframe review in ${dirOf(S.id)}/${skillPhrase()}`);
+    const fail = async (msg) => {
+      const followed = roundId() === rid;
+      if (S.id === rid) { S.sentAt = prevSent; S.message = prevMessage; save({ sent: true }); }
+      else {
+        // That video is off screen: its file goes back to not sent, and it waits under Yours in the switcher.
+        msg = `Your review of ${name} wasn't sent. Open it again to send it.`;
+        try {
+          await saved;
+          const f = dirOf(rid) + "/review.json", d = JSON.parse(await S.fs.readFile(f, "utf8"));
+          await S.fs.writeFile(f, JSON.stringify({ ...d, sentAt: prevSent, message: prevMessage }, null, 2), "utf8");
+          const unsent = d.notes.filter((x) => Date.parse(x.editedAt || x.createdAt) > prevSent).length, map = loadMap("fn:pending");
+          if (unsent && d.video.path) { map[rid] = { check: 0, answers: d.previous && d.previous.review, ...map[rid], name, path: d.video.path, unsent, at: Date.now() }; lsSet("fn:pending", JSON.stringify(map)); }
+        } catch (e) { console.warn(e); }
+        dropRound(rid);
+      }
+      finish("idle", followed); toast(msg, 7000);
+    };
+    S.fs.rm(dirOf(rid) + "/progress.json", { force: true }).catch(() => {});
+    copy(`Apply the Spotframe review in ${dirOf(rid)}/${skillPhrase()}`);
     if (routeKind() === "code") {
       S.comments.anchorFor($("side"))
-        .then((anchor) => S.comments.sendToClaude({ anchor, text: commentText(prevSent, message) }))
+        .then((anchor) => S.comments.sendToClaude({ anchor, text }))
         .then(() => finish("sent"))
         .catch((e) => {
           // Declining the desktop app's "comment as you" prompt isn't a connection problem: say what to do instead.
@@ -1905,8 +1939,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     (async () => {
       try {
-        await save({ sent: true });
-        await S.fs.writeFile(DONE, JSON.stringify({ review: S.id, dir: dirOf(S.id), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() }), "utf8");
+        await saved;
+        await S.fs.writeFile(DONE, done, "utf8");
         finish("waiting");
       } catch (e) { fail("Couldn't signal Claude: " + errText(e)); }
     })();
