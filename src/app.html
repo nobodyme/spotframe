@@ -689,7 +689,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // The round this video already has (you sent it, then looked at another video) comes back to the screen with it.
     const round = S.rounds.find((r) => r.id === reviewId(meta.name, meta.size));
     dropRound(reviewId(meta.name, meta.size));
-    if (meta.previous) dropRound(meta.previous);
+    if (meta.previous) { dropRound(meta.previous); dropReady(meta.previous); }
     const rate = await frameRate(blob);
     S.fps = rate || DEFAULT_FPS; S.fpsKnown = !!rate;
     S.video = { name: meta.name, size: meta.size, path: meta.path || null, duration: 0, width: 0, height: 0, fps: +S.fps.toFixed(3) };
@@ -762,7 +762,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     renderSkill();
     // A round still in progress (for example after the app reloads) keeps showing its steps.
-    if (S.sentAt) {
+    // With its new version already waiting in the bar, the round is over.
+    if (S.sentAt && !S.ready.some((x) => x.prev === S.id)) {
       const pr = await readProgress(S.id);
       if (pr && pr.step !== "ready" && Date.parse(pr.at || 0) >= S.sentAt - 5000) { S.trackSince = S.sentAt; S.progress = pr; S.resumeRound = true; }
     }
@@ -1050,7 +1051,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   S.rounds = loadList("fn:rounds"); S.ready = loadList("fn:ready");
   const saveRounds = () => { lsSet("fn:rounds", JSON.stringify(S.rounds)); lsSet("fn:ready", JSON.stringify(S.ready)); };
   function keepRound(r) { S.rounds = [...S.rounds.filter((x) => x.id !== r.id), r]; saveRounds(); }
-  function dropRound(id) { S.rounds = S.rounds.filter((x) => x.id !== id); S.ready = S.ready.filter((x) => x.prev !== id); saveRounds(); renderReady(); }
+  function dropRound(id) { S.rounds = S.rounds.filter((x) => x.id !== id); saveRounds(); }
+  // A new version waiting in the bar goes only when it's opened, or when a newer answer to the same review comes.
+  function dropReady(prev) { S.ready = S.ready.filter((x) => x.prev !== prev); saveRounds(); renderReady(); }
   async function pollRounds() {
     const day = 24 * 3600 * 1000;
     for (const r of S.rounds) {

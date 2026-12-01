@@ -871,6 +871,16 @@ try {
   check("Claude is told the new version is waiting for you", await until(() => readJSON(path.join(s.home, ".spotframe/status.json"))?.state === "queued", 2000), JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
   check("A notification says it's ready", (await sfState(page, "notifications")).includes("New version of a.mp4 is ready."), JSON.stringify(await sfState(page, "notifications")));
   await setFocus(page, true);
+  // Going back to the old version first doesn't lose the new one waiting in the bar, and doesn't show that round as still going.
+  progressA("working", "A late report");
+  await openVideo(page, vA);
+  await onScreen(vA);
+  await sleep(1200);
+  check("Opening the old version keeps its new version waiting in the bar",
+    (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "Claude's new version of a.mp4 is ready." && (await text(page, "#needBadge")) === "1" && (await stepsNow()) === null,
+    `bar: ${await text(page, "#readyBar")} / badge: ${await text(page, "#needBadge")} / progress: ${await stepsNow()}`);
+  await openVideo(page, vB);
+  await onScreen(vB);
   fs.writeFileSync(path.join(s.home, ".spotframe/threads.json"), JSON.stringify({ [vA]: { name: "a.mp4 review", session: "local_test" } }));
   await page.keyboard.press("Meta+BracketRight");
   check("⌘] opens the video that needs you: its new version, with the earlier round's note to check, without asking about b's unsent note",
