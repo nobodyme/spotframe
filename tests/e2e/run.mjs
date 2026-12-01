@@ -530,6 +530,25 @@ try {
   check("Without ffmpeg, the app says how to get it", await until(async () => (await text(page, "#toast")).includes("brew install ffmpeg"), 4000), await text(page, "#toast"));
   await s.context.close();
 
+  /* ================= 13c. Frame rate ================= */
+  section = "Frame rate";
+  s = await session("fps", { access: "granted" });
+  page = s.page;
+  // Written by a muxer that puts the header (moov) after the video data, as some do without faststart.
+  await openVideo(page, path.join(ROOT, "tests/fixtures/clip-2997fps-moov-last.mp4"));
+  check("A 29.97 fps video reads its frame rate, even with the header at the end of the file", await until(async () => (await text(page, "#hintMeta")).endsWith("29.97 fps"), 3000), await text(page, "#hintMeta"));
+  const clip24 = path.join(ROOT, "tests/fixtures/clip-24fps.mp4");
+  await openVideo(page, clip24);
+  check("A 24 fps video reads as 24 fps", await until(async () => (await text(page, "#hintMeta")).endsWith("24 fps"), 3000), await text(page, "#hintMeta"));
+  await focusStage(page);
+  for (let i = 0; i < 24; i++) await page.keyboard.press(".");
+  check("Twenty-four presses of . step one second of a 24 fps video", await until(async () => (await text(page, "#tcNow")) === "00:00:01:00", 3000), await text(page, "#tcNow"));
+  await typedNote(page, "at one second");
+  const r24 = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(clip24), "review.json")), 3000);
+  check("Claude gets the real frame rate and a timecode in it", r24?.video?.fps === 24 && r24?.notes?.[0]?.tc === "00:00:01:00", JSON.stringify({ fps: r24?.video?.fps, tc: r24?.notes?.[0]?.tc }));
+  check("No script errors in the frame-rate session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
   /* ================= 14. Skill file from Finder ================= */
   section = "Skill file";
   s = await session("skillfile", { access: "granted", pickPath: "/Users/me/skills/demo/SKILL.md" });

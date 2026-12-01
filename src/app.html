@@ -434,7 +434,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const FPS = 30;
+  const DEFAULT_FPS = 30; // when the header can't be read (a WebM, say); the hint bar then says "assumed"
   const ROOT = "~/.spotframe";
   const INBOX = ROOT + "/open.json";
   const STATUS = ROOT + "/status.json";
@@ -454,7 +454,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   const S = {
     desk: null, fs: null, dict: null, comments: null, claudeHere: "off",
     video: null, id: null, notes: [], previous: null, prev: null, skill: null,
-    mode: "idle", draft: null, sel: null, compare: false, urls: {},
+    mode: "idle", draft: null, sel: null, compare: false, urls: {}, fps: DEFAULT_FPS, fpsKnown: false,
     claude: "idle", busy: false, strip: null, stripToken: 0,
   };
   const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
@@ -462,8 +462,10 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   /* ---------- helpers ---------- */
   const pad = (n) => String(n).padStart(2, "0");
   function tc(t) {
-    const f = Math.floor((t || 0) * FPS + 1e-6), s = Math.floor(f / FPS);
-    return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f % FPS)}`;
+    // Non-drop-frame timecode: frames counted at the real rate, labelled at the nominal one (29.97 counts as 30).
+    const fps = S.fps, nominal = Math.round(fps);
+    const f = Math.floor((t || 0) * fps + 1e-6), s = Math.floor(f / nominal);
+    return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f % nominal)}`;
   }
   const short = (t) => tc(t).replace(/^00:/, "");
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -513,11 +515,60 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     ov.appendChild(b);
   }
 
+  /* ---------- frame rate ---------- */
+  // The video track's frame rate from an MP4/MOV header: moov → trak (handler "vide") → mdia → mdhd for
+  // the timescale, and minf → stbl → stts for the most common sample duration. Reads only the top-level
+  // box headers and the moov box, wherever it sits in the file. Null when there's no such header.
+  async function frameRate(blob) {
+    try {
+      const fourcc = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+      let off = 0, moov = null;
+      while (off + 8 <= blob.size && !moov) {
+        const h = new DataView(await blob.slice(off, off + 16).arrayBuffer());
+        let size = h.getUint32(0), hdr = 8;
+        if (size === 1) { size = Number(h.getBigUint64(8)); hdr = 16; } else if (size === 0) size = blob.size - off;
+        if (size < hdr) return null;
+        if (fourcc(h, 4) === "moov") moov = new DataView(await blob.slice(off + hdr, off + size).arrayBuffer());
+        off += size;
+      }
+      if (!moov) return null;
+      const kids = (start, end) => {
+        const out = [];
+        for (let o = start; o + 8 <= end;) {
+          let size = moov.getUint32(o), hdr = 8;
+          if (size === 1) { size = Number(moov.getBigUint64(o + 8)); hdr = 16; } else if (size === 0) size = end - o;
+          if (size < hdr || o + size > end) break;
+          out.push({ type: fourcc(moov, o + 4), start: o + hdr, end: o + size });
+          o += size;
+        }
+        return out;
+      };
+      const kid = (box, type) => box && kids(box.start, box.end).find((b) => b.type === type);
+      for (const trak of kids(0, moov.byteLength).filter((b) => b.type === "trak")) {
+        const mdia = kid(trak, "mdia"), hdlr = kid(mdia, "hdlr");
+        if (!hdlr || fourcc(moov, hdlr.start + 8) !== "vide") continue;
+        const mdhd = kid(mdia, "mdhd");
+        const timescale = moov.getUint8(mdhd.start) === 1 ? moov.getUint32(mdhd.start + 20) : moov.getUint32(mdhd.start + 12);
+        const stts = kid(kid(kid(mdia, "minf"), "stbl"), "stts");
+        let delta = 0, most = 0;
+        for (let i = 0, n = moov.getUint32(stts.start + 4); i < n; i++) {
+          const count = moov.getUint32(stts.start + 8 + i * 8), d = moov.getUint32(stts.start + 12 + i * 8);
+          if (count > most) { most = count; delta = d; }
+        }
+        const fps = timescale && delta ? timescale / delta : 0;
+        return fps >= 1 && fps <= 1000 ? fps : null;
+      }
+    } catch (e) { console.warn("frame rate:", e); }
+    return null;
+  }
+
   /* ---------- open a video ---------- */
   async function openBlob(blob, meta) {
     if (S.mode !== "idle") cancelNote();
     if (v.src) URL.revokeObjectURL(v.src);
-    S.video = { name: meta.name, size: meta.size, path: meta.path || null, duration: 0, width: 0, height: 0, fps: FPS };
+    const rate = await frameRate(blob);
+    S.fps = rate || DEFAULT_FPS; S.fpsKnown = !!rate;
+    S.video = { name: meta.name, size: meta.size, path: meta.path || null, duration: 0, width: 0, height: 0, fps: +S.fps.toFixed(3) };
     S.id = reviewId(meta.name, meta.size);
     S.sel = null; S.prev = null; S.previous = null; S.notes = []; S.skill = null; S.progress = null; S.trackSince = 0;
     setCompare(false);
@@ -536,7 +587,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     label.title = meta.path || meta.name;
     ["playBtn", "backFrame", "fwdFrame", "rateBtn"].forEach((id) => { $(id).disabled = false; });
     $("tcDur").textContent = tc(v.duration);
-    $("hintMeta").textContent = `${v.videoWidth}×${v.videoHeight} · ${FPS} fps`;
+    $("hintMeta").textContent = `${v.videoWidth}×${v.videoHeight} · ${+S.fps.toFixed(3)} fps${S.fpsKnown ? "" : " (assumed)"}`;
     seekEl.setAttribute("aria-valuemax", String(Math.round(v.duration)));
     $("toast").hidden = true;
     fit(); drawBox(undefined); showTime(); updateTarget();
@@ -941,7 +992,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     const d = S.draft, rid = S.id;
     const id = "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const note = { id, t: +d.t.toFixed(3), tc: tc(d.t), rect: d.rect && roundRect(d.rect), text, frame: `frames/${id}.jpg`, createdAt: new Date().toISOString() };
-    const shot = Math.abs(v.currentTime - d.t) > 1 / FPS
+    const shot = Math.abs(v.currentTime - d.t) > 1 / S.fps
       ? new Promise((r) => { v.addEventListener("seeked", r, { once: true }); v.currentTime = d.t; }).then(() => snapshot(d.rect))
       : snapshot(d.rect);
     cancelNote(); S.sel = id; drawBox(note.rect);
@@ -974,7 +1025,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     v.currentTime = clamp(t, 0, v.duration || 0); showTime();
     if (S.sel && S.mode === "idle") {
       const n = selNote();
-      if (!n || Math.abs(n.t - v.currentTime) > 0.5 / FPS) { S.sel = null; drawBox(undefined); setCompare(false); render(); }
+      if (!n || Math.abs(n.t - v.currentTime) > 0.5 / S.fps) { S.sel = null; drawBox(undefined); setCompare(false); render(); }
     }
   }
   function selectNote(note, isPrev) {
@@ -1156,7 +1207,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   /* ---------- transport ---------- */
   const play = () => v.play().catch(() => {}); // a pause right after play rejects play()'s promise
   const togglePlay = () => { if (S.video && S.mode === "idle") (v.paused ? play() : v.pause()); };
-  const step = (n) => { if (!S.video) return; v.pause(); const f = Math.floor(v.currentTime * FPS + 1e-6) + n; seek((f + 0.5) / FPS); };
+  const step = (n) => { if (!S.video) return; v.pause(); const f = Math.floor(v.currentTime * S.fps + 1e-6) + n; seek((f + 0.5) / S.fps); };
   $("playBtn").onclick = togglePlay;
   $("backFrame").onclick = () => step(-1);
   $("fwdFrame").onclick = () => step(1);
