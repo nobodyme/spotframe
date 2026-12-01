@@ -815,7 +815,17 @@ try {
   await until(async () => (await comments(page)).length >= 1, 3000);
   const ridA = reviewIdFor(vA);
   const progressA = (step, detail) => fs.writeFileSync(path.join(s.home, ".spotframe/reviews", ridA, "progress.json"), JSON.stringify({ step, detail, at: new Date().toISOString() }));
+  // Away and back before Claude's first report: the round is still followed.
+  const stepsNow = () => page.evaluate(() => { const p = document.getElementById("steps"); return p.hidden ? null : p.querySelector(".pname").textContent + " | " + p.querySelector(".pdetail").textContent; });
+  const onScreen = (f) => until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === f, 4000);
+  await openVideo(page, vB);
+  await onScreen(vB);
+  await sleep(1200);
+  await openVideo(page, vA);
+  await onScreen(vA);
+  check("Coming back to a video you just sent, before Claude's first report, shows it as sent", await until(async () => (await stepsNow())?.startsWith("Sent | "), 2000), String(await stepsNow()));
   progressA("working", "Note 1 of 1");
+  check("Claude's first report then shows", await until(async () => (await stepsNow()) === "Working on your notes | Note 1 of 1", 4000), String(await stepsNow()));
   await openVideo(page, vB);
   check("You can open another video while Claude works on the first", await until(async () => (await text(page, "#fileLabel")).includes("b.mp4"), 4000) && !(await visible(page, "#confirm")), await text(page, "#fileLabel"));
   await page.evaluate(() => { document.getElementById("v").currentTime = 2.5; });

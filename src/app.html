@@ -686,6 +686,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Leaving a video whose round is still going keeps following it in the background.
     // A new version of a review ends that review's round, whether or not its ready step was read yet.
     if (S.id && S.trackSince && meta.previous !== S.id && !(S.progress && S.progress.step === "ready")) keepRound({ id: S.id, name: S.video.name, path: S.video.path, since: S.trackSince, progress: S.progress });
+    // The round this video already has (you sent it, then looked at another video) comes back to the screen with it.
+    const round = S.rounds.find((r) => r.id === reviewId(meta.name, meta.size));
     dropRound(reviewId(meta.name, meta.size));
     if (meta.previous) dropRound(meta.previous);
     const rate = await frameRate(blob);
@@ -716,6 +718,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     stage.focus({ preventScroll: true });
     S.resumeRound = false;
     await loadReview(meta.previous || null);
+    // loadReview picks a round up from Claude's latest report; one Claude hasn't reported on yet has only this.
+    if (round && !S.resumeRound) { S.trackSince = round.since; S.progress = round.progress; S.resumeRound = true; }
     setClaude(S.resumeRound ? "sent" : "idle");
     render();
     buildStrip();
