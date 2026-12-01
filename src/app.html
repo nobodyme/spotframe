@@ -1762,6 +1762,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const skillPhrase = () => !S.skill ? "" : S.skill.path ? ` using the skill at ${S.skill.path}` : ` using the ${S.skill.name} skill`;
 
   const bytes = (t) => new TextEncoder().encode(t).length;
+  // The comment channel takes at most 4 KiB as UTF-8 and no control characters except newlines and tabs, so
+  // pasted text is cleaned and long text is cut by bytes (review.json always has it in full).
+  const cleanText = (s) => s.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "");
+  const clipBytes = (s, max) => { if (bytes(s) <= max) return s; const cp = [...s]; while (cp.length && bytes(cp.join("")) > max - 3) cp.length = Math.floor(cp.length * 0.9); return cp.join("") + "…"; };
   function commentText(prevSent, message) {
     const n = S.notes.length, c = checkCounts();
     const pl = (k) => (k === 1 ? "" : "s");
@@ -1777,7 +1781,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // A session started before the guide changed may not have read it; this makes it load the current one.
       + "\nLoad the spotframe skill first if you have it: it says how to apply this review, and when to pass it to this video's own session."
       + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json with the Write tool as {"step":"received|working|rendering|ready|error","detail":"under 80 chars"}, starting with received now.` + "\n";
-    if (message) t += `Message from the reviewer:\n${message.slice(0, 1200)}\n`;
+    if (message) { const m = cleanText(message), short = clipBytes(m, 1200); t += `Message from the reviewer:\n${short}${short !== m ? " (the full message is in review.json)" : ""}\n`; }
     if (c.prevN) {
       const checks = S.previous.checks || {};
       const box = (x) => x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame";
@@ -1785,7 +1789,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         const items = S.prev.notes.filter(pick);
         if (!items.length) return;
         t += `${label} (from ${S.previous.review}):\n`;
-        for (const x of items) { const line = `- ${x.tc}${box(x)}: ${x.text}\n`; if (bytes(t + line) > 3000) { t += "- …more in the review folder\n"; break; } t += line; }
+        for (const x of items) { const line = `- ${x.tc}${box(x)}: ${clipBytes(cleanText(x.text), 500)}\n`; if (bytes(t + line) > 3000) { t += "- …more in the review folder\n"; break; } t += line; }
       };
       group("Still wrong, redo these", (x) => checks[x.id] === "still-wrong");
       group("Not checked yet", (x) => !checks[x.id]);
@@ -1794,12 +1798,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     let shown = 0;
     for (const x of S.notes) {
       const isNew = prevSent && Date.parse(x.createdAt) > prevSent;
-      const line = `- ${isNew ? "[new] " : ""}${x.tc}${x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame"}: ${x.text}\n`;
+      const line = `- ${isNew ? "[new] " : ""}${x.tc}${x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame"}: ${clipBytes(cleanText(x.text), 500)}\n`;
       if (bytes(t + line) > 3600) break;
       t += line; shown++;
     }
     if (shown < n) t += `…and ${n - shown} more in the review folder.\n`;
-    return t;
+    return clipBytes(cleanText(t), 4000);
   }
 
   $("sendBtn").onclick = () => {
@@ -1822,7 +1826,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       S.comments.anchorFor($("side"))
         .then((anchor) => S.comments.sendToClaude({ anchor, text: commentText(prevSent, message) }))
         .then(() => finish("sent"))
-        .catch(() => { fail("Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude."); checkRoutes(); });
+        .catch((e) => {
+          // Declining the desktop app's "comment as you" prompt isn't a connection problem: say what to do instead.
+          const why = `${(e && e.code) || ""} ${errText(e)}`;
+          fail(/consent_required/.test(why) ? "Not sent: Spotframe needs your OK to send comments to Claude. Press Send again and choose Allow."
+            : "Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude.");
+          checkRoutes();
+        });
       return;
     }
     (async () => {

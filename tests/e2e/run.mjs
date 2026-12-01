@@ -798,6 +798,37 @@ try {
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
+  /* ================= 13d2. What the comment channel accepts ================= */
+  section = "Comment limits";
+  s = await session("limits", { access: "granted" });
+  page = s.page;
+  await openVideo(page, CLIP);
+  // Pasted text can carry control characters, and a long message in a script that takes 3 bytes a letter
+  // passes 4 KiB quickly. The comment channel refuses both, so the app has to send something it accepts.
+  await page.click("#cText");
+  await page.evaluate(() => { const t = document.getElementById("cText"); t.value = "Fix the bell\u0007 here\r\nand the form\u000c feed"; t.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.keyboard.press("Enter");
+  await until(async () => (await noteCount(page)) === 1, 3000);
+  await page.fill("#msgText", "視".repeat(1200));
+  await page.click("#sendBtn");
+  const big = await until(async () => (await comments(page))[0], 4000);
+  check("A long message in a 3-byte script and a note with control characters still reach Claude",
+    !!big && Buffer.byteLength(big) <= 4096 && !(await sfState(page, "refused")) && big.includes("Fix the bell here") && big.includes("the full message is in review.json"),
+    `${big ? Buffer.byteLength(big) + " bytes" : "no comment"}; refused ${await sfState(page, "refused")}; toast: ${await text(page, "#toast")}`);
+  check("The review file keeps the whole message", readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "review.json"))?.message?.text.length === 1200);
+  check("No script errors in the limits session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  s = await session("consent", { access: "granted", sendError: "consent_required" });
+  page = s.page;
+  await openVideo(page, CLIP);
+  await typedNote(page, "a note");
+  await page.click("#sendBtn");
+  check("Declining the comment prompt says so and how to fix it, and the note stays unsent",
+    await until(async () => /needs your OK to send comments/.test(await text(page, "#toast")), 3000) && !(await page.isDisabled("#sendBtn")) && (await page.locator("#noteList .sentmark").count()) === 0,
+    `${await text(page, "#toast")} / ${await text(page, "#sendBtn")}`);
+  await s.context.close();
+
   /* ================= 13e. Clearing old reviews ================= */
   section = "Old reviews";
   s = await session("old", { access: "granted" });
