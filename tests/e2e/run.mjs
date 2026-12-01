@@ -832,6 +832,20 @@ try {
   await page.click("#swBtn");
   check("The switcher lists the blocked video under Needs you, and the one on screen under Yours",
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Needs you", "a.mp4 | Claude needs you: “Which intro cut?”", "# Yours", "b.mp4 | On screen · 1 note not sent"]), 2000), JSON.stringify(await swRows()));
+  // From the keyboard: the list isn't rebuilt between updates, so focus stays where the arrow keys put it.
+  await page.keyboard.press("ArrowDown");
+  await page.evaluate(() => { document.activeElement.__kept = true; });
+  await sleep(2300);
+  check("The switcher keeps keyboard focus on the same row while it's open",
+    await page.evaluate(() => document.activeElement.__kept === true && document.activeElement.textContent.startsWith("Open Video")), await page.evaluate(() => document.activeElement.tagName + " " + document.activeElement.textContent));
+  const chose = await choosers();
+  await page.keyboard.press("Space");
+  check("Space presses the focused row, and doesn't play the video behind the switcher",
+    await until(async () => (await choosers()) === chose + 1 && !(await visible(page, "#swPop")), 2000) && (await page.evaluate(() => document.getElementById("v").paused)),
+    `${(await choosers()) - chose} file choosers, paused ${await page.evaluate(() => document.getElementById("v").paused)}`);
+  await sleep(300);
+  await page.keyboard.press("Meta+p");
+  await until(() => visible(page, "#swPop"), 2000);
   await page.keyboard.press("Escape");
   check("Esc closes the switcher", await until(async () => !(await visible(page, "#swPop")), 1000));
   progressA("ready", "New version sent");
@@ -895,6 +909,14 @@ try {
   check("With many videos, the switcher stays inside the window, with its Open Video… row always in reach", !!popFit && popFit.bottom <= popFit.win - 8 && popFit.foot <= popFit.win - 8, JSON.stringify(popFit));
   await page.locator("#swPop .vrow").last().scrollIntoViewIfNeeded();
   check("Its last row can be scrolled into view", await page.evaluate(() => { const r = [...document.querySelectorAll("#swPop .vrow")].at(-1).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+  // A row changes while you're at the bottom of the list: it stays scrolled there, with focus on the same row.
+  await page.locator("#swPop .vrow").last().focus();
+  await page.evaluate(() => { const map = JSON.parse(localStorage.getItem("fn:pending")); map["extra-3"].unsent = 2; localStorage.setItem("fn:pending", JSON.stringify(map)); });
+  check("When a row changes, the switcher stays scrolled where it was, with focus on the same row",
+    await until(async () => (await text(page, "#swPop")).includes("2 notes not sent"), 3000) && await page.evaluate(() => {
+      const last = [...document.querySelectorAll("#swPop .vrow")].at(-1), r = last.getBoundingClientRect();
+      return document.activeElement === last && r.top >= 0 && r.bottom <= innerHeight && document.querySelector("#swPop .vlist").scrollTop > 0;
+    }), await page.evaluate(() => `scrolled ${document.querySelector("#swPop .vlist").scrollTop}, focus on ${document.activeElement.tagName} ${document.activeElement.textContent}`));
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1360, height: 860 });
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));

@@ -1150,25 +1150,35 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     return rows;
   }
+  // The app refreshes the open switcher every second. It's rebuilt only when a row changed (the "12s ago" at a
+  // row's end is just rewritten), and a rebuild keeps the scroll position and the keyboard focus on the same row.
+  let swSig = "";
   async function renderSwitch() {
     const rows = await switchRows(), pop = $("swPop");
+    const endOf = (r) => r.act || r.end || (r.here ? "now" : "");
+    const sig = JSON.stringify(rows.map(({ end, ...r }) => r));
+    if (sig === swSig) { pop.querySelectorAll(".vend").forEach((e, i) => { e.textContent = endOf(rows[i]); }); return; }
+    swSig = sig;
+    const key = pop.contains(document.activeElement) ? document.activeElement.dataset.key : null, top = pop.firstChild ? pop.firstChild.scrollTop : 0;
     pop.textContent = "";
     // The rows scroll inside the window when there are many; the row of buttons under them always shows.
     const list = el("div", "vlist");
     let group = null;
     for (const r of rows) {
       if (r.group !== group) { group = r.group; list.appendChild(el("div", "vgroup", group)); }
-      const b = el("button", "vrow" + (r.here ? " here" : "")); b.setAttribute("role", "menuitem");
+      const b = el("button", "vrow" + (r.here ? " here" : "")); b.setAttribute("role", "menuitem"); b.dataset.key = r.group + "/" + r.name;
       const what = el("span", "vwhat"); what.append(el("span", "vname", r.name), el("span", "vsub", r.sub));
-      b.append(el("i", "vdot " + r.dot), what, el("span", "vend" + (r.act ? " act" : ""), r.act || r.end || (r.here ? "now" : "")));
+      b.append(el("i", "vdot " + r.dot), what, el("span", "vend" + (r.act ? " act" : ""), endOf(r)));
       if (r.here) b.disabled = true; else b.onclick = () => { closeSwitch(); r.go(); };
       list.appendChild(b);
     }
     pop.append(list, el("div", "vsep"));
     const foot = el("div", "vfoot");
-    const open = el("button", "btn"); open.append("Open Video… ", el("kbd", null, "⌘O")); open.onclick = () => { closeSwitch(); $("openBtn").click(); };
-    const next = el("button", "btn"); next.append("Next that needs you ", el("kbd", null, "⌘]")); next.onclick = () => { closeSwitch(); nextNeedsYou(); };
+    const open = el("button", "btn"); open.append("Open Video… ", el("kbd", null, "⌘O")); open.dataset.key = "open"; open.onclick = () => { closeSwitch(); $("openBtn").click(); };
+    const next = el("button", "btn"); next.append("Next that needs you ", el("kbd", null, "⌘]")); next.dataset.key = "next"; next.onclick = () => { closeSwitch(); nextNeedsYou(); };
     foot.append(open, next); pop.appendChild(foot);
+    list.scrollTop = top;
+    if (key) ([...pop.querySelectorAll("button:not(:disabled)")].find((b) => b.dataset.key === key) || open).focus();
   }
   function closeSwitch() { $("swPop").hidden = true; $("swBtn").setAttribute("aria-expanded", "false"); }
   async function toggleSwitch() {
@@ -1619,6 +1629,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const items = [...$("swPop").querySelectorAll("button:not(:disabled)")], i = items.indexOf(document.activeElement);
       if (e.key === "Escape") { e.preventDefault(); closeSwitch(); return; }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const j = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length; items[j] && items[j].focus(); return; }
+      // Return and Space press the focused row, as buttons do; no other plain key reaches the player behind.
+      if (!e.metaKey && !e.ctrlKey) return;
     }
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === "]") { e.preventDefault(); once("next", nextNeedsYou); return; }
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "p" || e.key === "P")) { e.preventDefault(); once("switch", toggleSwitch); return; }
