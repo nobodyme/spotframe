@@ -40,6 +40,7 @@ Spotframe is a [Claude artifact](https://claude.ai) that you install as a Mac ap
 - While Claude works, a menu bar item shows where it is; when the new version is ready and you're in another app, a notification says how many notes to check, and the Dock icon keeps the count
 - Videos it can't play, or too big to read, open as a playable review copy made with ffmpeg (`brew install ffmpeg`)
 - Several videos at once: the Claude Code session Spotframe sends to can hand each video to a session of its own, and a new version of a video you're not looking at waits in a bar instead of interrupting you
+- A video switcher on the file name in the title bar (⌘P): what needs you, what Claude is working on, and videos with notes you haven't sent. ⌘] opens the next one that needs you, and each video comes back where you left it
 - File → Clear Old Reviews… moves reviews you haven't touched in 30 days to the Trash
 - Attach a Claude skill by name, or a local `.md` / `.txt` file, so edits follow your project's conventions
 - Everything stays local as plain JSON and JPG files in `~/.spotframe/`, which is where Claude reads your review

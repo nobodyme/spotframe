@@ -48,6 +48,32 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 .top .mid::before { content: ""; flex: none; width: 1px; height: 14px; margin-right: 4px; background: var(--bd2); }
 .top .mid .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top .mid b { color: var(--t1); font-weight: 500; }
+.top .mid { position: relative; }
+/* Video switcher: the file name opens a menu of every video you're working on */
+.sw { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px 0 9px; border-radius: 7px; color: var(--t2); font-weight: 500; min-width: 0; -webkit-app-region: no-drag; app-region: no-drag; }
+.sw:hover, .sw[aria-expanded="true"] { background: var(--raised); }
+.sw svg { flex: none; }
+.need { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--warn); color: #1a0b03; font: 600 10.5px/1 var(--sans); }
+.pop.swpop { left: -2px; right: auto; top: 36px; width: 430px; padding: 6px; gap: 2px; }
+.swpop .vgroup { font: 600 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--t3); padding: 9px 10px 5px; margin: 0; }
+.swpop .vrow { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; text-align: left; width: 100%; box-sizing: border-box; }
+.swpop .vrow:not(:disabled):hover, .swpop .vrow:focus-visible { background: var(--hover); outline: none; }
+.swpop .vrow.here, .swpop .vrow.here:disabled { background: var(--raised); cursor: default; opacity: 1; }
+.swpop .vdot { width: 8px; height: 8px; border-radius: 50%; justify-self: center; }
+.swpop .vwhat { min-width: 0; display: grid; gap: 1px; }
+.swpop .vname { color: var(--t1); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.swpop .vsub { color: var(--t2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.swpop .vend { font: 500 10.5px/1 var(--mono); color: var(--t3); white-space: nowrap; }
+.swpop .vend.act { font: 600 11px/1 var(--sans); color: var(--ice-ink); background: var(--ice); padding: 6px 9px; border-radius: 6px; }
+.swpop .vsep { height: 1px; background: var(--bd); margin: 4px 6px; }
+.swpop .vfoot { display: flex; justify-content: space-between; padding: 2px 4px; }
+.swpop .vfoot .btn { height: 26px; padding: 0 8px; font-size: 12px; }
+.swpop kbd { font: 500 10.5px/1 var(--mono); color: var(--t1); background: var(--raised); padding: 3px 5px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--bd2); }
+.d-ready { background: var(--ok); box-shadow: 0 0 0 3px rgba(52,199,123,.18); }
+.d-need { background: var(--warn); box-shadow: 0 0 0 3px rgba(255,138,76,.18); }
+.d-work { background: var(--ice); box-shadow: 0 0 0 3px rgba(110,168,255,.18); }
+.d-unsent { box-shadow: inset 0 0 0 2px var(--vio); }
+.d-idle { background: var(--t3); }
 .chip { font: 500 11px/1 var(--mono); color: var(--t2); background: var(--raised); padding: 4px 7px; border-radius: 6px; white-space: nowrap; }
 .top .r { justify-self: end; display: flex; align-items: center; gap: 6px; position: relative; }
 .btn { height: 28px; padding: 0 11px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--t2); white-space: nowrap; }
@@ -274,7 +300,11 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 <div class="app" id="app">
   <header class="top">
     <div class="l"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M1.6 5.6V3.2a1.6 1.6 0 0 1 1.6-1.6h2.4M12.4 1.6h2.4a1.6 1.6 0 0 1 1.6 1.6v2.4M16.4 12.4v2.4a1.6 1.6 0 0 1-1.6 1.6h-2.4M5.6 16.4H3.2a1.6 1.6 0 0 1-1.6-1.6v-2.4" stroke="#9b6bff" stroke-width="1.7" stroke-linecap="round"/><path d="M7 5.9v6.2a.5.5 0 0 0 .76.43l5.06-3.1a.5.5 0 0 0 0-.86L7.76 5.47A.5.5 0 0 0 7 5.9z" fill="#f2f2f3"/></svg>Spotframe</div>
-    <div class="mid" id="fileBox" hidden><span class="name" id="fileLabel"></span><span class="chip" id="roundChip" hidden></span></div>
+    <div class="mid" id="fileBox" hidden>
+      <button class="sw" id="swBtn" aria-haspopup="menu" aria-expanded="false" title="Switch video (⌘P)"><span class="name" id="fileLabel"></span><span class="need" id="needBadge" hidden></span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <span class="chip" id="roundChip" hidden></span>
+      <div class="pop swpop" id="swPop" hidden role="menu" aria-label="Your videos"></div>
+    </div>
     <div class="r">
       <button class="btn pri" id="openBtn">Open video…</button>
       <button class="btn sec skill" id="skillBtn" aria-haspopup="dialog" aria-expanded="false" title="Skill Claude uses for these notes">
@@ -397,6 +427,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     <span><kbd>←</kbd><kbd>→</kbd>Jump 1s</span>
     <span><kbd>⇧</kbd><kbd>←</kbd><kbd>→</kbd>Jump 5s</span>
     <span><kbd>C</kbd>Compare last render</span>
+    <span><kbd>⌘</kbd><kbd>]</kbd>Next that needs you</span>
     <span><kbd>⌘</kbd><kbd>B</kbd>Hide notes</span>
     <span class="meta" id="hintMeta"></span>
   </footer>
@@ -569,6 +600,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   async function openBlob(blob, meta) {
     if (S.mode !== "idle") cancelNote();
     if (v.src) URL.revokeObjectURL(v.src);
+    rememberPlace();
     // Leaving a video whose round is still going keeps following it in the background.
     // A new version of a review ends that review's round, whether or not its ready step was read yet.
     if (S.id && S.trackSince && meta.previous !== S.id && !(S.progress && S.progress.step === "ready")) keepRound({ id: S.id, name: S.video.name, path: S.video.path, since: S.trackSince, progress: S.progress });
@@ -606,6 +638,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     render();
     buildStrip();
     rememberRecent(S.video); buildMenu();
+    restorePlace(); refreshSwitch();
   }
 
   async function loadReview(previousId) {
@@ -645,6 +678,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       await S.fs.mkdir(dirOf(S.id) + "/frames", { recursive: true });
       await S.fs.writeFile(dirOf(S.id) + "/review.json", JSON.stringify(data, null, 2), "utf8");
     } catch (e) { toast("Couldn't save notes: " + errText(e), 6000); }
+    noteUnsent();
   }
 
   let preConfirmed = false;
@@ -710,20 +744,21 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     return (S.notes.length > 0 || checks > 0) && (S.changedAt || 0) > (S.sentAt || 0);
   }
   const hasDraft = () => S.mode !== "idle" && !!$("cText").value.trim();
-  // Opening another video asks only when something would be lost from the screen: notes or checks not
-  // sent to Claude yet (they stay saved with this video), or a note half written (that one is lost).
-  const needsConfirm = () => !!S.video && (isDirty() || hasDraft());
+  // Switching videos asks only before losing a half-written note: unsent notes stay with their video and
+  // wait in the switcher. Claude's new version of the video on screen also asks while it has unsent notes,
+  // or they'd come back as last-render notes Claude never got.
+  const needsConfirm = (opts = {}) => !!S.video && (hasDraft() || (!!opts.reply && isDirty()));
   function askOpen(name, proceed, opts = {}) {
-    if (!needsConfirm()) return proceed();
+    if (!needsConfirm(opts)) return proceed();
     const here = opts.reply ? "this version" : S.video.name, parts = [];
     const unsent = S.notes.filter((x) => Date.parse(x.editedAt || x.createdAt) > (S.sentAt || 0)).length;
     const one = unsent === 1;
-    if (isDirty() && unsent) parts.push(`You have ${unsent} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with ${here} and ${one ? "comes" : "come"} back when you open it again.`);
-    else if (isDirty()) parts.push(`Your Fixed / Still wrong checks haven't been sent. They stay saved with ${here}.`);
+    if (opts.reply && isDirty() && unsent) parts.push(`You have ${unsent} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with ${here} and ${one ? "comes" : "come"} back when you open it again.`);
+    else if (opts.reply && isDirty()) parts.push(`Your Fixed / Still wrong checks haven't been sent. They stay saved with ${here}.`);
     if (hasDraft()) parts.push("The note you're writing now will be lost.");
     $("cfTitle").textContent = opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?";
     $("cfBody").textContent = parts.join(" ");
-    $("cfSend").hidden = !isDirty();
+    $("cfSend").hidden = !(opts.reply && isDirty());
     $("cfSend").textContent = unsent ? `Send note${one ? "" : "s"} first` : "Send checks first";
     $("cfOk").textContent = opts.reply ? "Open new version" : name ? "Open video" : "Choose video…"; $("cfOk").className = "btn pri";
     const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
@@ -871,7 +906,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
             // A new version of a review that isn't on screen waits in a bar instead of replacing what you're looking at.
             if (S.video && prev && prev !== S.id) await offerReady(req.path, prev);
             // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
-            else if (needsConfirm()) askOpen(basename(req.path), go, { fromClaude: true, reply: req.previous === S.id, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
+            else if (needsConfirm({ reply: prev === S.id })) askOpen(basename(req.path), go, { fromClaude: true, reply: req.previous === S.id, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
             else await go();
           }
         }
@@ -908,7 +943,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     // A round with no word from Claude for a day is let go.
     const live = S.rounds.filter((r) => Date.now() - (Date.parse(r.progress && r.progress.at) || r.since) < day);
     if (live.length !== S.rounds.length) { S.rounds = live; saveRounds(); }
-    updateTray();
+    updateTray(); refreshSwitch();
   }
   async function offerReady(path, prev) {
     const round = S.rounds.find((r) => r.id === prev);
@@ -924,11 +959,111 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     $("readyBar").hidden = !r;
     if (!r) return;
     $("readyText").textContent = `Claude's new version of ${r.name} is ready.` + (S.ready.length > 1 ? ` (${S.ready.length - 1} more)` : "");
-    $("readyBtn").onclick = () => askOpen(r.name, () => {
-      S.ready = S.ready.filter((x) => x !== r); saveRounds(); renderReady();
-      openPath(r.path, r.prev);
-    }, { fromClaude: true });
+    $("readyBtn").onclick = () => openReady(r);
+    refreshSwitch();
   }
+  const openReady = (r) => askOpen(r.name, () => {
+    S.ready = S.ready.filter((x) => x !== r); saveRounds(); renderReady();
+    openPath(r.path, r.prev);
+  }, { fromClaude: true });
+
+  /* ---------- video switcher ---------- */
+  // Every video you're working on, from the file name in the title bar: the ones that need you, the ones
+  // Claude is working on, and yours (the one on screen, and others with notes you haven't sent).
+  const loadMap = (k) => { try { return JSON.parse(lsGet(k) || "{}"); } catch { return {}; } };
+  const unsentOf = () => S.notes.filter((x) => Date.parse(x.editedAt || x.createdAt) > (S.sentAt || 0)).length;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  function noteUnsent() {
+    const map = loadMap("fn:unsent"), n = unsentOf();
+    if (n && S.video.path) map[S.id] = { name: S.video.name, path: S.video.path, count: n, at: Date.now() };
+    else delete map[S.id];
+    lsSet("fn:unsent", JSON.stringify(map));
+  }
+  function rememberPlace() {
+    if (!S.id) return;
+    const map = loadMap("fn:place");
+    map[S.id] = { t: v.currentTime, sel: S.sel, at: Date.now() };
+    const keep = Object.entries(map).sort((a, b) => b[1].at - a[1].at).slice(0, 50);
+    lsSet("fn:place", JSON.stringify(Object.fromEntries(keep)));
+  }
+  function restorePlace() {
+    const p = loadMap("fn:place")[S.id];
+    if (!p) return;
+    const n = p.sel && (p.sel.startsWith("p:") ? S.prev && S.prev.notes.find((x) => "p:" + x.id === p.sel) : S.notes.find((x) => x.id === p.sel));
+    if (n) selectNote(n, p.sel.startsWith("p:")); else seek(p.t);
+  }
+  const needsYou = () => [...S.ready, ...S.rounds.filter((r) => r.progress && r.progress.step === "error")];
+  const openRound = (r) => (r.path ? askOpen(r.name, () => openLocal(r.path, null).catch((e) => toast(errText(e), 7000))) : toast(`${r.name} was dropped on the window; open it again from Finder.`));
+  function nextNeedsYou() {
+    const r = S.ready[0];
+    if (r) return openReady(r);
+    const b = S.rounds.find((x) => x.progress && x.progress.step === "error");
+    if (b) return openRound(b);
+    toast("Nothing needs you right now.");
+  }
+  function refreshSwitch() {
+    const n = needsYou().length;
+    $("needBadge").hidden = !n; $("needBadge").textContent = n ? String(n) : "";
+    if (!$("swPop").hidden) renderSwitch();
+  }
+  async function switchRows() {
+    const threads = S.fs ? await S.fs.readFile(ROOT + "/threads.json", "utf8").then(JSON.parse).catch(() => ({})) : {};
+    const rows = [];
+    for (const r of S.ready) {
+      const prev = await S.fs.readFile(dirOf(r.prev) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
+      const k = prev && prev.notes ? prev.notes.length : 0;
+      rows.push({ group: "Needs you", dot: "d-ready", name: r.name, sub: "New version ready" + (k ? ` · ${plural(k, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
+    }
+    for (const r of S.rounds.filter((x) => x.progress && x.progress.step === "error"))
+      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: `Claude needs you: “${r.progress.detail || "open it to see"}”`, end: ago(Date.parse(r.progress.at)), go: () => openRound(r) });
+    for (const r of S.rounds.filter((x) => !(x.progress && x.progress.step === "error"))) {
+      const t = r.path && threads[r.path];
+      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: ((r.progress && r.progress.detail) || stageText(r.progress)) + (t && t.name ? ` · ${t.name}` : ""), end: r.progress ? ago(Date.parse(r.progress.at)) : "", go: () => openRound(r) });
+    }
+    if (S.video) {
+      const c = checkCounts(), u = unsentOf(), bits = ["On screen"];
+      if (u) bits.push(`${plural(u, "note")} not sent`);
+      if (c.unmarked) bits.push(`${plural(c.unmarked, "note")} to check`);
+      if (S.trackSince && !(S.progress && S.progress.step === "ready")) bits.push(stageText(S.progress));
+      rows.push({ group: "Yours", dot: "d-idle", here: true, name: S.video.name, sub: bits.join(" · ") });
+    }
+    for (const [id, u] of Object.entries(loadMap("fn:unsent")).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at))
+      rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: `${plural(u.count, "note")} not sent`, end: ago(u.at), go: () => askOpen(u.name, () => openLocal(u.path, null).catch((e) => toast(errText(e), 7000))) });
+    return rows;
+  }
+  async function renderSwitch() {
+    const rows = await switchRows(), pop = $("swPop");
+    pop.textContent = "";
+    let group = null;
+    for (const r of rows) {
+      if (r.group !== group) { group = r.group; pop.appendChild(el("div", "vgroup", group)); }
+      const b = el("button", "vrow" + (r.here ? " here" : "")); b.setAttribute("role", "menuitem");
+      const what = el("span", "vwhat"); what.append(el("span", "vname", r.name), el("span", "vsub", r.sub));
+      b.append(el("i", "vdot " + r.dot), what, el("span", "vend" + (r.act ? " act" : ""), r.act || r.end || (r.here ? "now" : "")));
+      if (r.here) b.disabled = true; else b.onclick = () => { closeSwitch(); r.go(); };
+      pop.appendChild(b);
+    }
+    pop.appendChild(el("div", "vsep"));
+    const foot = el("div", "vfoot");
+    const open = el("button", "btn"); open.append("Open Video… ", el("kbd", null, "⌘O")); open.onclick = () => { closeSwitch(); $("openBtn").click(); };
+    const next = el("button", "btn"); next.append("Next that needs you ", el("kbd", null, "⌘]")); next.onclick = () => { closeSwitch(); nextNeedsYou(); };
+    foot.append(open, next); pop.appendChild(foot);
+  }
+  function closeSwitch() { $("swPop").hidden = true; $("swBtn").setAttribute("aria-expanded", "false"); }
+  async function toggleSwitch() {
+    if (!S.video) return;
+    if (!$("swPop").hidden) return closeSwitch();
+    closeSkill(); closeRoute();
+    await renderSwitch();
+    $("swPop").hidden = false; $("swBtn").setAttribute("aria-expanded", "true");
+    const first = $("swPop").querySelector(".vrow:not(:disabled)") || $("swPop").querySelector(".vfoot .btn");
+    if (first) first.focus();
+  }
+  $("swBtn").onclick = () => toggleSwitch();
+  document.addEventListener("pointerdown", (e) => { if (!$("swPop").hidden && !e.target.closest("#swPop, #swBtn")) closeSwitch(); });
+  // One press of ⌘] or ⌘P can reach both this page and the Go menu; the second within a quarter second is the same press.
+  const lastAct = {};
+  const once = (k, f) => { const now = performance.now(); if (now - (lastAct[k] || 0) < 250) return; lastAct[k] = now; f(); };
 
   /* ---------- writing notes ---------- */
   function updateTarget() {
@@ -1325,6 +1460,13 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     if (!$("confirm").hidden) { if (e.key === "Escape") $("cfCancel").click(); return; }
     if (!$("setup").hidden) { if (e.key === "Escape") $("setup").hidden = true; return; }
     if (!$("keys").hidden) { if (e.key === "Escape") $("keys").hidden = true; return; }
+    if (!$("swPop").hidden) {
+      const items = [...$("swPop").querySelectorAll("button:not(:disabled)")], i = items.indexOf(document.activeElement);
+      if (e.key === "Escape") { e.preventDefault(); closeSwitch(); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const j = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length; items[j] && items[j].focus(); return; }
+    }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === "]") { e.preventDefault(); once("next", nextNeedsYou); return; }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "p" || e.key === "P")) { e.preventDefault(); once("switch", toggleSwitch); return; }
     if (!$("skillPop").hidden && e.key === "Escape") { closeSkill(); return; }
     if (!$("routePop").hidden && e.key === "Escape") { closeRoute(); return; }
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "b" || e.key === "B")) { e.preventDefault(); toggleNotes("key"); return; }
@@ -1729,6 +1871,10 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
         { label: "Notes as Text", type: "radio", checked: view === "text", click: () => document.querySelector('.seg [data-view="text"]').click() },
         { type: "separator" },
         { label: "Filmstrip Seek Bar", type: "checkbox", checked: !seekEl.classList.contains("bar"), click: () => setSeekMode(seekEl.classList.contains("bar") ? "film" : "bar") },
+      ] },
+      { label: "Go", submenu: [
+        { label: "Switch Video…", accelerator: "CmdOrCtrl+P", enabled: !!S.video, click: () => once("switch", toggleSwitch) },
+        { label: "Next Video That Needs You", accelerator: "CmdOrCtrl+]", click: () => once("next", nextNeedsYou) },
       ] },
       { role: "windowMenu" },
       { label: "Help", submenu: [

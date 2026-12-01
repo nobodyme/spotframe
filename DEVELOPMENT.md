@@ -22,6 +22,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | Notes | `~/.spotframe/reviews/<video>-<size>/review.json` and `frames/*.jpg` |
 | Progress | Claude writes `reviews/<id>/progress.json`; the app shows it as steps under Send |
 | Threads | `~/.spotframe/threads.json`: the Claude Code session that works on each video, written by the attached session when it hands a review on ("One session per video" in the guide). Shown in Where Send goes |
+| Switcher | Lists `fn:ready` and `fn:rounds`, the video on screen, and videos with unsent notes (`fn:unsent`). Each video's frame and selected note are kept in `fn:place` |
 | Rounds | A sent review keeps being followed after you open another video (`localStorage` `fn:rounds`); its new version waits in a bar (`fn:ready`) and `status.json` says `queued` |
 | Review copies | `~/.spotframe/copies/<review id>.mp4`: an H.264 copy ffmpeg makes of a video the app can't play or read. `status.json` says `copying` meanwhile |
 
@@ -36,7 +37,7 @@ Two layers. Each catches what the other can't.
 
 | Layer | Command | Catches | Blind to |
 |---|---|---|---|
-| End-to-end | `make e2e` (~30 s, headless) | Every feature, driven with real mouse and keys in Chromium: opening videos, notes (box, spot, whole frame), edit, delete, Clear all, frame stepping and shortcuts, both seek bars, Frames/Text, ⌘B, skills, Send and its states, Claude's progress steps, a new version from Claude, Last render checks and Compare, the switch confirmations, the start screens without file access (installed app and browser tab), the frame rate read from the video's header (24 and 29.97 fps fixtures), review copies, the Mac menus, notifications, Dock badge and menu bar item. Checks the screen, the files on disk and what would be sent to Claude | The real Claude desktop runtime |
+| End-to-end | `make e2e` (~30 s, headless) | Every feature, driven with real mouse and keys in Chromium: opening videos, notes (box, spot, whole frame), edit, delete, Clear all, frame stepping and shortcuts, both seek bars, Frames/Text, ⌘B, skills, Send and its states, Claude's progress steps, a new version from Claude, Last render checks and Compare, the switch confirmations, the start screens without file access (installed app and browser tab), the frame rate read from the video's header (24 and 29.97 fps fixtures), review copies, the Mac menus, notifications, Dock badge and menu bar item, the video switcher and picking up where you left off. Checks the screen, the files on disk and what would be sent to Claude | The real Claude desktop runtime |
 | Manual | The list below, in the installed app | What only the desktop app and the platform do | Nothing, but it's slow |
 
 The end-to-end test swaps the Claude desktop runtime (`window.claude`) for a stand-in, `tests/e2e/fake-claude.js`: file access goes to a throwaway folder, Allow answers yes, and Send is recorded instead of posted. Everything else is the real page in a real browser. It writes `build/e2e/report.md`, screenshots and a video per session, and exits 0 only if every check passed. It never touches your screen.
@@ -59,6 +60,7 @@ Run these after a change that touches them, and after a platform update:
 - [ ] A ProRes or HEVC file opens as a review copy when ffmpeg is installed.
 - [ ] With reviews of two videos sent, the attached session starts one thread per video and records it in `threads.json`; Where Send goes names it; a thread's new version for the video not on screen shows in the bar.
 - [ ] File → Clear Old Reviews… lists reviews older than 30 days and moves them to the Trash.
+- [ ] ⌘P and Go → Switch Video… open the switcher once per press; ⌘] opens the next video that needs you once per press.
 
 ## README pictures
 

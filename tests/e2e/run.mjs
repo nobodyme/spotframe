@@ -584,11 +584,22 @@ try {
   progressA("working", "Note 1 of 1");
   await openVideo(page, vB);
   check("You can open another video while Claude works on the first", await until(async () => (await text(page, "#fileLabel")).includes("b.mp4"), 4000) && !(await visible(page, "#confirm")), await text(page, "#fileLabel"));
+  await page.evaluate(() => { document.getElementById("v").currentTime = 2.5; });
+  await sleep(300);
+  await typedNote(page, "b note not sent yet");
+  await until(async () => (await noteCount(page)) === 1, 3000);
+  const swRows = () => page.$$eval("#swPop .vgroup, #swPop .vrow", (els) => els.map((e) => (e.classList.contains("vgroup") ? "# " + e.textContent.trim() : e.querySelector(".vname").textContent + " | " + e.querySelector(".vsub").textContent)));
   check("The menu bar item keeps following the first video's round", await until(async () => (await sfState(page, "tray"))?.title === "a.mp4 · Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));
   await setFocus(page, false);
   progressA("error", "Which intro cut?");
   check("A round on another video still notifies when Claude needs you",
     await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on a.mp4: Which intro cut?"), 3000), JSON.stringify(await sfState(page, "notifications")));
+  check("The file name's badge counts the videos that need you", await until(async () => (await visible(page, "#needBadge")) && (await text(page, "#needBadge")) === "1", 3000), await text(page, "#needBadge"));
+  await page.click("#swBtn");
+  check("The switcher lists the blocked video under Needs you, and the one on screen under Yours",
+    await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Needs you", "a.mp4 | Claude needs you: “Which intro cut?”", "# Yours", "b.mp4 | On screen · 1 note not sent"]), 2000), JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
+  check("Esc closes the switcher", await until(async () => !(await visible(page, "#swPop")), 1000));
   progressA("ready", "New version sent");
   const vA2 = path.join(s.home, "v2", "a.mp4");
   fs.mkdirSync(path.dirname(vA2)); fs.copyFileSync(CLIP, vA2); fs.appendFileSync(vA2, Buffer.alloc(16));
@@ -600,12 +611,20 @@ try {
   check("A notification says it's ready", (await sfState(page, "notifications")).includes("New version of a.mp4 is ready."), JSON.stringify(await sfState(page, "notifications")));
   await setFocus(page, true);
   fs.writeFileSync(path.join(s.home, ".spotframe/threads.json"), JSON.stringify({ [vA]: { name: "a.mp4 review", session: "local_test" } }));
-  await page.click("#readyBtn");
-  check("Open brings it up with the earlier round's note to check",
+  await page.keyboard.press("Meta+BracketRight");
+  check("⌘] opens the video that needs you: its new version, with the earlier round's note to check, without asking about b's unsent note",
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));
   check("The bar goes once it's open", !(await visible(page, "#readyBar")));
   await page.click("#routeBtn");
   check("Where Send goes names the video's own Claude session", await until(async () => (await text(page, "#routeText")).includes("“a.mp4 review”"), 2000), await text(page, "#routeText"));
+  await page.keyboard.press("Escape");
+  await page.click("#swBtn");
+  check("The video left with unsent notes waits under Yours",
+    await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Yours", "a.mp4 | On screen · 1 note to check", "b.mp4 | 1 note not sent"]), 2000), JSON.stringify(await swRows()));
+  await page.click('#swPop .vrow:has-text("b.mp4")');
+  check("Picking it brings it back where you left it: same frame, its note, no dialog",
+    await until(async () => (await text(page, "#fileLabel")).includes("b.mp4") && (await text(page, "#tcNow")) === "00:00:02:15" && (await noteCount(page)) === 1, 4000) && !(await visible(page, "#confirm")),
+    `${await text(page, "#fileLabel")} ${await text(page, "#tcNow")} ${await noteCount(page)} notes`);
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
