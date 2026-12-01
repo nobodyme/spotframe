@@ -621,7 +621,30 @@ try {
   const odd2 = path.join(s.home, "talk.mov");
   fs.writeFileSync(odd2, Buffer.alloc(4096, 7));
   await openVideo(page, odd2);
-  check("Without ffmpeg, the app says how to get it", await until(async () => (await text(page, "#toast")).includes("brew install ffmpeg"), 4000), await text(page, "#toast"));
+  check("Without ffmpeg, the app says how to get it, naming the video once",
+    await until(async () => /^Couldn't open talk\.mov: .*brew install ffmpeg/.test(await text(page, "#toast")) && (await text(page, "#toast")).split("talk.mov").length === 2, 4000), await text(page, "#toast"));
+  // Claude asks for a file that has since gone: a plain answer for Claude and for the person, no error codes.
+  const gone = path.join(s.home, "gone.mp4");
+  fs.mkdirSync(path.join(s.home, ".spotframe"), { recursive: true });
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: gone, previous: null }));
+  const goneStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.state === "error" ? j : null; }, 4000);
+  check("A file that isn't there gets a plain answer, without error codes",
+    goneStatus?.message === "it isn't at that path any more. It may have been moved or deleted." && (await text(page, "#toast")) === "Couldn't open gone.mp4: it isn't at that path any more. It may have been moved or deleted.",
+    JSON.stringify(goneStatus) + " / " + await text(page, "#toast"));
+  // A video left with an unsent note, then deleted: picking it in the switcher says so and drops it from the list.
+  const doomed = path.join(s.home, "doomed.mp4");
+  fs.copyFileSync(CLIP, doomed);
+  await openVideo(page, doomed);
+  await typedNote(page, "never sent");
+  await openVideo(page, CLIP);
+  fs.rmSync(doomed);
+  await page.click("#swBtn");
+  await page.click('#swPop .vrow:has-text("doomed.mp4")');
+  check("A video under Yours whose file is gone says so, and leaves the switcher",
+    await until(async () => (await text(page, "#toast")).startsWith("Couldn't open doomed.mp4: it isn't at that path any more"), 3000)
+      && await until(async () => { await page.click("#swBtn"); const t = await text(page, "#swPop"); await page.keyboard.press("Escape"); return !t.includes("doomed.mp4"); }, 3000),
+    await text(page, "#toast"));
+  check("No script errors in the no-ffmpeg session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
   /* ================= 13c. Frame rate ================= */

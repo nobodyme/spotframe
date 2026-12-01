@@ -883,8 +883,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Opens a video from disk. One too big to read here, or in a format the app can't play, opens as an
   // H.264 review copy that ffmpeg makes in ~/.spotframe/copies/. The review keeps the original's name,
   // size and path, so Claude still edits the source.
+  // Errors read after "Couldn't open <name>: ", in the app and in what Claude reads from status.json.
+  const isMissing = (e) => (e && e.code === "ENOENT") || errText(e).startsWith("ENOENT");
+  const openFailed = (name, path) => (e) => {
+    if (isMissing(e) && path) { const map = loadMap("fn:pending"); for (const [id, u] of Object.entries(map)) if (u.path === path) delete map[id]; lsSet("fn:pending", JSON.stringify(map)); refreshSwitch(); }
+    toast(`Couldn't open ${name}: ${errText(e)}`, 7000);
+  };
   async function openLocal(path, previous, onCopy) {
-    const st = await S.fs.stat(path);
+    let st;
+    try { st = await S.fs.stat(path); }
+    catch (e) { if (!isMissing(e)) throw e; const err = new Error("it isn't at that path any more. It may have been moved or deleted."); err.code = "ENOENT"; throw err; }
     const meta = { name: basename(path), size: st.size, path, previous };
     const ext = (path.split(".").pop() || "").toLowerCase();
     let bytes = null;
@@ -906,7 +914,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   async function reviewCopy(src, id, name) {
     const ff = await findFfmpeg();
-    if (!ff) throw new Error(`Spotframe can't play ${name}. Install ffmpeg (brew install ffmpeg) and it will make a playable review copy itself.`);
+    if (!ff) throw new Error("Spotframe needs a playable review copy of it, and that needs ffmpeg. Install it with brew install ffmpeg, then open the video again.");
     const out = (await S.desk.os.homedir()) + `/.spotframe/copies/${id}.mp4`;
     await S.fs.mkdir(COPIES, { recursive: true });
     const [made, orig] = await Promise.all([S.fs.stat(out).catch(() => null), S.fs.stat(src).catch(() => null)]);
@@ -923,7 +931,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         if (t && dur) toast(`Making a playable copy of ${name}… ${Math.min(99, Math.round(secs(t[1], t[2], t[3]) / dur * 100))}%`, 600000);
       });
       p.on("error", reject);
-      p.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg couldn't convert ${name}: ${tail.trim().split("\n").pop() || "exit " + code}`))));
+      p.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`it isn't a video Spotframe can play, even as a review copy (ffmpeg: ${tail.trim().split("\n").pop() || "exit " + code})`))));
     });
     $("toast").hidden = true;
     return out;
@@ -1051,7 +1059,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (n) selectNote(n, p.sel.startsWith("p:")); else seek(p.t);
   }
   const needsYou = () => [...S.ready, ...S.rounds.filter((r) => r.progress && r.progress.step === "error")];
-  const openRound = (r) => (r.path ? askOpen(r.name, () => openLocal(r.path, null).catch((e) => toast(errText(e), 7000))) : toast(`${r.name} was dropped on the window; open it again from Finder.`));
+  const openRound = (r) => (r.path ? askOpen(r.name, () => openLocal(r.path, null).catch(openFailed(r.name))) : toast(`${r.name} was dropped on the window; open it again from Finder.`));
   function nextNeedsYou() {
     const r = S.ready[0];
     if (r) return openReady(r);
@@ -1087,7 +1095,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     for (const [id, u] of Object.entries(loadMap("fn:pending")).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at)) {
       const bits = [u.unsent && `${plural(u.unsent, "note")} not sent`, u.check && `${plural(u.check, "note")} to check`].filter(Boolean);
-      rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: bits.join(" · "), end: ago(u.at), go: () => askOpen(u.name, () => openLocal(u.path, null).catch((e) => toast(errText(e), 7000))) });
+      rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: bits.join(" · "), end: ago(u.at), go: () => askOpen(u.name, () => openLocal(u.path, null).catch(openFailed(u.name, u.path))) });
     }
     return rows;
   }
@@ -1564,7 +1572,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const r = await S.desk.childProcess.exec(`osascript -e 'POSIX path of (choose file of type {"public.movie"} with prompt "Choose a video to review")'`, { timeout: 600000 });
       const path = (r.stdout || "").trim();
       if (r.code !== 0 || !path) return;
-      await openLocal(path, null);
+      await openLocal(path, null).catch(openFailed(basename(path), path));
     } catch (e) { toast(errText(e), 7000); }
   }
   const pick = () => (S.desk && S.desk.childProcess ? chooseVideo() : $("filePick").click());
@@ -1956,8 +1964,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!video || !video.path) return;
     lsSet("fn:recent", JSON.stringify([{ name: video.name, path: video.path }, ...recentVideos().filter((r) => r.path !== video.path)].slice(0, 10)));
   }
-  const openRecent = (path) => askOpen(basename(path), () => openLocal(path, null).catch((e) =>
-    toast(errText(e).startsWith("ENOENT") ? `${basename(path)} isn't there any more.` : errText(e), 7000)));
+  const openRecent = (path) => askOpen(basename(path), () => openLocal(path, null).catch(openFailed(basename(path), path)));
   const showFolder = () => { if (!S.id) return; S.fs.mkdir(dirOf(S.id), { recursive: true }).then(() => S.desk.shell.showItemInFolder(dirOf(S.id))).catch((e) => toast(errText(e))); };
   const showFrame = (rid, n) => S.desk.shell.showItemInFolder(dirOf(rid) + "/" + n.frame).catch((e) => toast("Couldn't show the frame: " + errText(e)));
   // A menu pick isn't a click in the page, so the browser clipboard may refuse it; pbcopy doesn't.
