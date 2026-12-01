@@ -105,7 +105,10 @@ async function listChurnWhileTyping(page, sel, text) {
 }
 async function confirmDialog(page) {
   if (!(await until(() => visible(page, "#confirm"), 3000))) return null;
-  return { title: await text(page, "#cfTitle"), body: await text(page, "#cfBody") };
+  return {
+    title: await text(page, "#cfTitle"), body: await text(page, "#cfBody"),
+    buttons: await page.locator("#confirm .sf button:visible").allTextContents(),
+  };
 }
 
 try {
@@ -396,12 +399,20 @@ try {
 
   /* ================= 10. Switching videos ================= */
   section = "Switch videos";
+  const choosers = async () => (await sfState(page, "execs")).filter((c) => c.includes("choose file of type")).length;
+  const before = await choosers();
+  await page.click("#openBtn");
+  check("With every note sent, Open video… goes straight to the file chooser", await until(async () => (await choosers()) === before + 1, 2000) && !(await visible(page, "#confirm")));
+  await page.click("#cText");
+  await page.keyboard.type("half a thought");
   await page.click("#openBtn");
   const sw = await confirmDialog(page);
-  check("Open video… with notes asks first, even when they were sent", !!sw, "no dialog");
-  check("The dialog says the notes stay with that video", sw && /stay saved/.test(sw.body), sw && sw.body);
+  check("With a note half written, Open video… asks first and says it would be lost",
+    sw && sw.title === "Open another video?" && sw.body === "The note you're writing now will be lost." && JSON.stringify(sw.buttons) === JSON.stringify(["Cancel", "Choose video…"]), JSON.stringify(sw));
+  await page.click("#cfCancel");
+  check("Cancel keeps the video, its notes and the half-written note", !(await visible(page, "#confirm")) && (await noteCount(page)) === 3 && (await page.inputValue("#cText")) === "half a thought");
+  await page.click("#cText");
   await page.keyboard.press("Escape");
-  check("Cancel keeps the video and its notes", !(await visible(page, "#confirm")) && (await noteCount(page)) === 3);
 
   /* ================= 11. Claude sends a new version ================= */
   section = "New version";
@@ -414,9 +425,7 @@ try {
   let helperOut = "";
   helper.stdout.on("data", (d) => { helperOut += d; });
   const helperDone = new Promise((r) => helper.on("close", r));
-  const nv = await confirmDialog(page);
-  check("A video from Claude asks before replacing one with notes", nv && nv.title.startsWith("Claude sent clip-v2.mp4"), JSON.stringify(nv));
-  await page.click("#cfOk");
+  check("Claude's new version of the review you sent opens without asking", !(await confirmDialog(page)), await text(page, "#cfTitle"));
   const status = await until(() => { const st = readJSON(path.join(s.home, ".spotframe/status.json")); return st && st.state === "loaded" ? st : null; }, 6000);
   check("The app opens it and tells Claude it loaded", !!status, JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
   await Promise.race([helperDone, sleep(8000)]);
@@ -467,6 +476,16 @@ try {
   const v2dir = path.join(s.home, ".spotframe/reviews", reviewIdFor(v2));
   check("Two boxed notes in quick succession both save", await until(async () => (await noteCount(page)) === 2 && readJSON(path.join(v2dir, "review.json"))?.notes.filter((n) => n.rect).length === 2, 3000),
     `${await noteCount(page)} notes`);
+  const v3 = path.join(s.home, "clip-v3.mp4");
+  fs.copyFileSync(CLIP, v3);
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: v3, previous: reviewIdFor(v2) }));
+  const nv3 = await confirmDialog(page);
+  check("A new version from Claude while you have unsent notes asks first, and says what stays",
+    nv3 && nv3.title === "Open Claude's new version?" && nv3.body === "You have 2 notes you haven't sent. They stay saved with this version and come back when you open it again."
+      && JSON.stringify(nv3.buttons) === JSON.stringify(["Cancel", "Send notes first", "Open new version"]), JSON.stringify(nv3));
+  await page.click("#cfCancel");
+  check("Cancel keeps your notes and tells Claude you kept this version open",
+    (await noteCount(page)) === 2 && await until(() => /^declined/.test(readJSON(path.join(s.home, ".spotframe/status.json"))?.message || ""), 2000), JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
   await page.evaluate(() => { document.getElementById("v").currentTime = 2; });
   await sleep(200);
   await dragBoxNote(page, "temp c", [0.4, 0.2], [0.7, 0.5]);

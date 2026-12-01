@@ -39,7 +39,7 @@ If you are asked to approve one of these, the person hasn't run the setup: tell 
    - `loaded`: go on.
    - A video too big for the app to read, or in a format it can't play, opens as an H.264 review copy the app makes with ffmpeg in `~/.spotframe/copies/`; the helper keeps waiting while it does. The review still names your original, so edit the source as usual.
    - `error` saying ffmpeg isn't installed: ask the person to run `brew install ffmpeg`, or make a review copy yourself, keeping the audio (`ffmpeg -i in.mov -c:v libx264 -crf 23 -preset veryfast -pix_fmt yuv420p -c:a aac in.review.mp4`), and open that.
-   - `error` with a message starting `declined`: the person had unsent notes on another video and chose to keep it open. Tell them, and don't send the video again unless they ask.
+   - `error` with a message starting `declined`: the person had notes they hadn't sent (or one half written) and chose to keep the current video open. Tell them, and don't send the video again unless they ask. A new version of the review they sent opens without asking when nothing is unsent.
    - `no answer`: Spotframe is not open, or has no file access yet. Ask the person to open it and allow file access. It reads `open.json` when it starts, so nothing needs to be sent again.
 3. Wait for Send to Claude, in the background. The helper clears the last signal, waits for the next and prints it:
    ```bash

@@ -273,6 +273,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     <div class="l"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M1.6 5.6V3.2a1.6 1.6 0 0 1 1.6-1.6h2.4M12.4 1.6h2.4a1.6 1.6 0 0 1 1.6 1.6v2.4M16.4 12.4v2.4a1.6 1.6 0 0 1-1.6 1.6h-2.4M5.6 16.4H3.2a1.6 1.6 0 0 1-1.6-1.6v-2.4" stroke="#9b6bff" stroke-width="1.7" stroke-linecap="round"/><path d="M7 5.9v6.2a.5.5 0 0 0 .76.43l5.06-3.1a.5.5 0 0 0 0-.86L7.76 5.47A.5.5 0 0 0 7 5.9z" fill="#f2f2f3"/></svg>Spotframe</div>
     <div class="mid" id="fileBox" hidden><span class="name" id="fileLabel"></span><span class="chip" id="roundChip" hidden></span></div>
     <div class="r">
+      <button class="btn pri" id="openBtn">Open video…</button>
       <button class="btn sec skill" id="skillBtn" aria-haspopup="dialog" aria-expanded="false" title="Skill Claude uses for these notes">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 9.6 6l4.9.2-3.8 3 1.3 4.8L8 11.3 4 14l1.3-4.8-3.8-3L6.4 6z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         <span id="skillLabel">Attach skill</span>
@@ -289,7 +290,6 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
         <input type="file" id="skillFilePick" accept=".md,.markdown,.txt,text/*" hidden>
         <div class="guide" id="guideRow" hidden><span id="guideText"></span><button class="btn" id="setupBtn">Install</button></div>
       </div>
-      <button class="btn pri" id="openBtn">Open video…</button>
     </div>
     <input type="file" id="filePick" accept="video/*" hidden>
   </header>
@@ -702,18 +702,22 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     return (S.notes.length > 0 || checks > 0) && (S.changedAt || 0) > (S.sentAt || 0);
   }
   const hasDraft = () => S.mode !== "idle" && !!$("cText").value.trim();
-  const needsConfirm = () => !!S.video && (S.notes.length > 0 || isDirty() || hasDraft());
+  // Opening another video asks only when something would be lost from the screen: notes or checks not
+  // sent to Claude yet (they stay saved with this video), or a note half written (that one is lost).
+  const needsConfirm = () => !!S.video && (isDirty() || hasDraft());
   function askOpen(name, proceed, opts = {}) {
     if (!needsConfirm()) return proceed();
-    const n = S.notes.length, parts = [];
-    if (isDirty() && n) parts.push(`You have ${n} note${n === 1 ? "" : "s"} on ${S.video.name} that you haven't sent to Claude. They stay saved with that video and come back when you open it again.`);
-    else if (isDirty()) parts.push(`Your Fixed / Still wrong checks on ${S.video.name} haven't been sent to Claude. They stay saved with that video.`);
-    else if (n) parts.push(`${S.video.name} has ${n} note${n === 1 ? "" : "s"}. They leave the screen when you switch, but stay saved with that video and come back when you open it again.`);
+    const here = opts.reply ? "this version" : S.video.name, parts = [];
+    const unsent = S.notes.filter((x) => Date.parse(x.editedAt || x.createdAt) > (S.sentAt || 0)).length;
+    const one = unsent === 1;
+    if (isDirty() && unsent) parts.push(`You have ${unsent} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with ${here} and ${one ? "comes" : "come"} back when you open it again.`);
+    else if (isDirty()) parts.push(`Your Fixed / Still wrong checks haven't been sent. They stay saved with ${here}.`);
     if (hasDraft()) parts.push("The note you're writing now will be lost.");
-    $("cfTitle").textContent = opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?";
+    $("cfTitle").textContent = opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?";
     $("cfBody").textContent = parts.join(" ");
     $("cfSend").hidden = !isDirty();
-    $("cfOk").textContent = "Open anyway"; $("cfOk").className = "btn pri";
+    $("cfSend").textContent = unsent ? `Send note${one ? "" : "s"} first` : "Send checks first";
+    $("cfOk").textContent = opts.reply ? "Open new version" : name ? "Open video" : "Choose video…"; $("cfOk").className = "btn pri";
     const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
     $("cfOk").onclick = () => { done(); proceed(); };
     $("cfSend").onclick = () => { $("sendBtn").click(); done(); proceed(); };
@@ -855,7 +859,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
           try { req = JSON.parse(await S.fs.readFile(INBOX, "utf8")); } catch (e) { await writeStatus({ state: "error", message: "open.json is not valid JSON: " + errText(e) }); }
           if (req && typeof req.path === "string") {
             const go = () => openPath(req.path, typeof req.previous === "string" ? req.previous : null);
-            if (needsConfirm()) askOpen(basename(req.path), go, { fromClaude: true, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
+            // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
+            if (needsConfirm()) askOpen(basename(req.path), go, { fromClaude: true, reply: req.previous === S.id, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
             else await go();
           }
         }
