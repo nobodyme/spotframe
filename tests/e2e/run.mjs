@@ -437,9 +437,23 @@ try {
   section = "File access";
   s = await session("access", { access: "prompt" });
   page = s.page;
-  check("With access off, the banner offers Turn on file access", await until(async () => (await text(page, "#bannerBtn")) === "Turn on file access", 4000), await text(page, "#banner"));
-  await page.click("#bannerBtn");
-  check("Turn on file access asks and the banner goes once allowed", await until(async () => !(await visible(page, "#banner")), 4000) && (await page.evaluate(() => window.__sf.permissionRequests)) === 1);
+  check("With access off, the start screen asks for file access instead of offering Open video",
+    await until(async () => (await visible(page, "#emptyAccess")) && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
+    await text(page, "#empty"));
+  check("With access off, there's no separate file-access banner", !(await visible(page, "#banner")), await text(page, "#banner"));
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(64)], "dropped.mp4", { type: "video/mp4" }));
+    document.getElementById("stage").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await sleep(500);
+  check("With access off, a dropped video isn't opened, and the app says why",
+    (await page.evaluate(() => document.getElementById("frame").hidden)) && (await text(page, "#toast")).includes("file access"), await text(page, "#toast"));
+  await page.click("#emptyAccess");
+  check("Turn on file access asks once, then Open video appears",
+    await until(async () => (await visible(page, "#emptyOpen")) && (await visible(page, "#openBtn")) && !(await visible(page, "#emptyAccess")), 4000)
+      && (await page.evaluate(() => window.__sf.permissionRequests)) === 1, await text(page, "#empty"));
+  check("Once access is on, the next banner offers the Claude Code setup", await until(async () => (await text(page, "#bannerBtn")) === "Set up Claude Code", 3000), await text(page, "#banner"));
   check("No script errors in the access session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

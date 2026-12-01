@@ -307,9 +307,9 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     </div>
     <div class="empty" id="empty">
       <div class="glyph"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M6.8 6.2v3.6L10 8z" fill="currentColor"/></svg></div>
-      <h1>Drop a video to review it</h1>
-      <p>Pause anywhere, box the part of the frame you mean, and write what should change. Claude gets every note with the exact frame.</p>
-      <div class="row"><button class="btn pri" id="emptyOpen">Open video…</button></div>
+      <h1 id="emptyTitle">Drop a video to review it</h1>
+      <p id="emptyText">Pause anywhere, box the part of the frame you mean, and write what should change. Claude gets every note with the exact frame.</p>
+      <div class="row"><button class="btn pri" id="emptyOpen">Open video…</button><button class="btn pri" id="emptyAccess" hidden>Turn on file access</button></div>
     </div>
     <div class="banner" id="banner" hidden><span id="bannerText"></span><button class="btn" id="bannerBtn" hidden></button></div>
     <div class="toast" id="toast" hidden role="status"></div>
@@ -1174,7 +1174,11 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   $("filePick").onchange = (e) => { openPicked(e.target.files[0], true); e.target.value = ""; };
   stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("dragover"); });
   stage.addEventListener("dragleave", () => stage.classList.remove("dragover"));
-  stage.addEventListener("drop", (e) => { e.preventDefault(); stage.classList.remove("dragover"); openPicked(e.dataTransfer.files[0]); });
+  stage.addEventListener("drop", (e) => {
+    e.preventDefault(); stage.classList.remove("dragover");
+    if (S.gated) { toast("Turn on file access first, so your notes and frames reach Claude.", 5000); return; }
+    openPicked(e.dataTransfer.files[0]);
+  });
 
   /* ---------- skill ---------- */
   function defaultSkill() { try { return JSON.parse(lsGet("fn:skill") || "null"); } catch { return null; } }
@@ -1498,6 +1502,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     S.started = true;
     S.fs = S.desk.fs;
     $("skillPick").hidden = false;
+    gate(null);
     banner(null);
     await refreshSetup();
     setInterval(tick, 1000);
@@ -1523,16 +1528,24 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     showAccess(desk, st || "unavailable");
     toast(ACCESS_HELP, 8000);
   }
+  // In the installed app without file access, notes would stay in the app and never reach Claude with their
+  // frames, and Claude couldn't open its renders here. So the start screen asks for access before it offers a video.
+  const EMPTY = { title: $("emptyTitle").textContent, text: $("emptyText").textContent };
+  function gate(st, desk) {
+    S.gated = !!st;
+    $("emptyTitle").textContent = st ? "Turn on file access to start" : EMPTY.title;
+    $("emptyText").textContent = !st ? EMPTY.text
+      : st === "denied" ? "File access is turned off. Spotframe needs it to save your notes and frames where Claude can read them, and to open the new versions Claude renders."
+        : st === "prompt" ? "Spotframe saves your notes and frames where Claude can read them, and opens the new versions Claude renders. It needs file access for both."
+          : "Waiting for the desktop app to confirm file access. You can also turn it on yourself.";
+    $("emptyOpen").hidden = !!st; $("openBtn").hidden = !!st; $("emptyAccess").hidden = !st;
+    $("emptyAccess").onclick = st ? () => turnOnAccess(desk) : null;
+  }
   let shownAccess = null;
   function showAccess(desk, st) {
     if (shownAccess === st) return;
     shownAccess = st;
-    const text = st === "denied"
-      ? "File access is turned off, so Claude can't send you videos or read your notes."
-      : st === "prompt"
-        ? "Spotframe needs file access to open the videos Claude sends and to save notes where Claude can read them."
-        : "Waiting for the desktop app to confirm file access (status: " + st + "). You can also turn it on yourself.";
-    banner(text, "Turn on file access", () => turnOnAccess(desk));
+    gate(st, desk);
   }
   async function setupAccess(desk) {
     // The desktop app can answer "unavailable" while it is still loading this window, so keep checking.
