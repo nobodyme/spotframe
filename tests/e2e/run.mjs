@@ -254,7 +254,15 @@ try {
   check("Sent notes show a green sent mark", (await page.locator("#noteList .sentmark").count()) === 2, await page.locator("#noteList .sentmark").count());
   check("After sending, Send is greyed out and says so", await page.isDisabled("#sendBtn") && (await text(page, "#sendBtn")).startsWith("Sent ✓"), await text(page, "#sendBtn"));
   check("The step list starts at Sent", await until(async () => (await text(page, "#steps .step.cur")).startsWith("Sent")), await text(page, "#steps"));
-  const progress = (step, detail) => fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step, detail, at: new Date().toISOString() }));
+  // A session without the Spotframe guide never writes progress.json, and a busy one or one
+  // waiting on a permission prompt writes it late. The comment was delivered, so after a
+  // minute of silence the app must not suggest the session is closed.
+  check("The review comment tells Claude where to report progress", sent[0] && sent[0].includes(`~/.spotframe/reviews/${rid}/progress.json`), sent[0]);
+  await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 90000; });
+  const quiet = await until(async () => { const t = await text(page, "#steps .step.cur"); return /\d+ min ago/.test(t) ? t : null; }, 3000);
+  await page.evaluate(() => { Date.now = window.__realNow; });
+  check("A delivered review with no progress after a minute never asks whether the session is open", quiet && !/still open|session.*open/i.test(quiet) && /Delivered/.test(quiet), quiet);
+  const progress =(step, detail) => fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step, detail, at: new Date().toISOString() }));
   progress("received", "Read 2 notes");
   check("Claude's received step shows as Claude has it", await until(async () => (await text(page, "#steps .step.cur")).startsWith("Claude has it"), 3000), await text(page, "#steps"));
   progress("working", "Note 1 of 2: the box");

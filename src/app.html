@@ -1271,7 +1271,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       if (i === cur) {
         let d = pr && pr.detail ? pr.detail : !pr ? (S.claude === "sent" ? "Waiting for Claude Code to pick it up" : "Waiting for a Claude session to pick it up") : "";
         let warn = false;
-        if (!pr && age > 60000) { d = "Not picked up yet. Is that Claude session still open?"; warn = true; }
+        // A comment that went out was handed to a session, so silence there means it hasn't reported yet (no guide, busy, or waiting on a prompt), not that it is closed.
+        if (!pr && age > 60000) { d = S.claude === "sent" ? "Delivered to Claude Code, no update yet. Check that session: it may be busy or waiting for your OK" : "Not picked up yet. Is that Claude session still open?"; warn = true; }
         else if (pr && !err && key !== "ready" && age > 300000) { d = (d ? d + " · " : "") + `no update for ${Math.round(age / 60000)} min`; warn = true; }
         li.appendChild(el("span", "d" + (warn ? " warn" : ""), (d ? d + " · " : "") + ago(since)));
       }
@@ -1300,7 +1301,9 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     const pl = (k) => (k === 1 ? "" : "s");
     const head = [`${n} note${pl(n)}`];
     if (c.prevN) head.push(`last render: ${c.wrong} still wrong, ${c.fixed} fixed, ${c.unmarked} not checked`);
-    let t = `Spotframe review of ${S.video.name}: ${head.join("; ")}${skillPhrase()}.` + (S.fs ? `\nReview folder with frames: ${dirOf(S.id)}/` : "") + "\n";
+    // The progress line lets a session without the Spotframe guide still show the reviewer it has the review.
+    let t = `Spotframe review of ${S.video.name}: ${head.join("; ")}${skillPhrase()}.` + (S.fs ? `\nReview folder with frames: ${dirOf(S.id)}/`
+      + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json as {"step":"received|working|rendering|ready|error","detail":"under 80 chars","at":"<UTC ISO time>"}, starting with received now.` : "") + "\n";
     if (message) t += `Message from the reviewer:\n${message.slice(0, 1200)}\n`;
     if (c.prevN) {
       const checks = S.previous.checks || {};
