@@ -652,7 +652,20 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   /* ---------- open a video ---------- */
+  // Tries the file in a throwaway player first, so a file that can't play never replaces the video on screen.
+  async function playable(blob) {
+    const url = URL.createObjectURL(blob), probe = document.createElement("video");
+    probe.preload = "metadata"; probe.muted = true;
+    try {
+      await new Promise((res, rej) => {
+        probe.onloadedmetadata = () => res();
+        probe.onerror = () => { const e = new Error("This file can't be played here. Try an H.264 MP4."); e.code = "UNPLAYABLE"; rej(e); };
+        probe.src = url;
+      });
+    } finally { probe.removeAttribute("src"); probe.load(); URL.revokeObjectURL(url); }
+  }
   async function openBlob(blob, meta) {
+    await playable(blob);
     if (S.mode !== "idle") cancelNote();
     if (v.src) URL.revokeObjectURL(v.src);
     rememberPlace();
@@ -842,6 +855,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       if (token !== S.stripToken) return;
       probe.currentTime = Math.min(d - 0.05, (i + 0.5) * d / STRIP_N);
       await new Promise((res) => { probe.onseeked = res; setTimeout(res, 1500); });
+      // Another video may have opened while this frame was seeking; its own strip has replaced this one.
+      if (token !== S.stripToken) return;
       g.drawImage(probe, i * W, 0, W, H);
       S.strip.n = i + 1;
       if (i % 8 === 7) drawStrip();

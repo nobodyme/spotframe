@@ -644,6 +644,25 @@ try {
     await until(async () => (await text(page, "#toast")).startsWith("Couldn't open doomed.mp4: it isn't at that path any more"), 3000)
       && await until(async () => { await page.click("#swBtn"); const t = await text(page, "#swPop"); await page.keyboard.press("Escape"); return !t.includes("doomed.mp4"); }, 3000),
     await text(page, "#toast"));
+  // Claude sends a file that can't be played (and can't be copied without ffmpeg). The video on screen stays the
+  // current one: Claude's new version of it then opens as a reply, not as "another video".
+  await until(async () => (await text(page, "#fileLabel")).includes("clip"), 3000);
+  const junk = path.join(s.home, "junk.mp4");
+  fs.writeFileSync(junk, Buffer.alloc(2048, 3));
+  const statusOf = async (req) => {
+    fs.rmSync(path.join(s.home, ".spotframe/status.json"), { force: true });
+    fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify(req));
+    return until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && ["loaded", "queued", "error"].includes(j.state) ? j : null; }, 5000);
+  };
+  const junkStatus = await statusOf({ path: junk, previous: null });
+  check("A file that fails to open leaves the video on screen as it was",
+    junkStatus?.state === "error" && (await text(page, "#fileLabel")).includes("clip") && !(await page.evaluate(() => document.getElementById("frame").hidden)),
+    JSON.stringify(junkStatus) + " / " + await text(page, "#fileLabel"));
+  const clipV2 = path.join(s.home, "v2", "clip.mp4");
+  fs.mkdirSync(path.dirname(clipV2), { recursive: true }); fs.copyFileSync(CLIP, clipV2); fs.appendFileSync(clipV2, Buffer.alloc(16));
+  const replyStatus = await statusOf({ path: clipV2, previous: reviewIdFor(CLIP) });
+  check("After a failed open, Claude's new version of the video on screen opens as its reply, not queued as another video",
+    replyStatus?.state === "loaded" && (await page.evaluate(() => document.getElementById("fileLabel").title)) === clipV2, JSON.stringify(replyStatus));
   check("No script errors in the no-ffmpeg session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
