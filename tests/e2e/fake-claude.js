@@ -8,6 +8,7 @@
 //   pickPath       what the skill-file Finder dialog returns
 //   ffmpeg         the path `command -v ffmpeg` finds, or unset for none
 //   copySource     the playable file the stand-in ffmpeg "converts" to
+//   badge          the Dock badge left over from an earlier run (the Dock keeps it across reloads)
 // The Open Video dialog returns `window.__sf.nextPick`, which the test sets before clicking.
 // File calls go to the runner's throwaway home folder through `window.__fsBridge`.
 // Everything the app asks of Claude is recorded on `window.__sf` for the checks.
@@ -15,7 +16,7 @@
   const cfg = window.__SF_CONFIG || {};
   const sf = (window.__sf = {
     comments: [], permissionRequests: 0, manageCalls: 0, execs: [], requested: [],
-    notifications: [], badge: "", tray: null, appMenu: null, popup: null, shown: [], spawns: [], nextPick: null, clipboard: null,
+    notifications: [], badge: cfg.badge || "", tray: null, appMenu: null, popup: null, shown: [], spawns: [], nextPick: null, clipboard: null,
   });
   const fromB64 = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
   const toB64 = (u) => {

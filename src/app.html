@@ -1907,7 +1907,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.desk.permissions.request(["notifications", "menu-bar"]).catch(() => {});
   }
   // The Dock badge counts the last render's notes still to check.
-  let badgeText = "";
+  // null until the first update: the Dock keeps a badge across reloads, so the first update always sets it.
+  let badgeText = null;
   function updateBadge() {
     const n = S.prev ? checkCounts().unmarked : 0, t = n ? String(n) : "";
     if (!(S.desk && S.desk.app) || t === badgeText) return;
@@ -1998,6 +1999,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.platform = await S.desk.os.platform().catch(() => "");
     buildMenu();
     renderReady();
+    updateBadge();
     await refreshSetup();
     setInterval(tick, 1000);
     tick();

@@ -114,7 +114,7 @@ async function confirmDialog(page) {
 try {
   /* ================= 1. Launch (installed app, file access on) ================= */
   section = "Launch";
-  let s = await session("main", { access: "granted" });
+  let s = await session("main", { access: "granted", badge: "1" });
   let { page } = s;
   await until(() => page.evaluate(() => document.title === "Spotframe"));
   check("The page loads with the title Spotframe", (await page.title()) === "Spotframe");
@@ -127,6 +127,7 @@ try {
   check("Hint bar lists the shortcuts", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Hide notes"].every((k) => hint.includes(k)), hint);
   check("Send's destination reads Claude Code", (await until(async () => (await text(page, "#routeLabel")) === "Claude Code", 3000)), await text(page, "#routeLabel"));
   check("Send is disabled with no video", await page.isDisabled("#sendBtn"));
+  check("A Dock badge left from an earlier run clears when nothing is left to check", await until(async () => (await sfState(page, "badge")) === "", 2000), await sfState(page, "badge"));
   await shot(page, "01-launch");
   // The test screen is 1512 × 982 points, like a 14-inch MacBook Pro, whose notch is 32 points tall.
   const padLeft = () => page.evaluate(() => getComputedStyle(document.querySelector(".top")).paddingLeft);
