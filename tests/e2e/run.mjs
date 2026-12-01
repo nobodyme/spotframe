@@ -800,6 +800,20 @@ try {
   check("The version it replaced doesn't linger in the switcher",
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Yours", "a.mp4 | On screen · 1 note to check", "b.mp4 | 1 note not sent"]), 2000), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
+  // Many videos in play, in a small window: the switcher scrolls inside the window instead of running off it.
+  await page.evaluate(() => {
+    const map = JSON.parse(localStorage.getItem("fn:pending") || "{}");
+    for (let i = 0; i < 14; i++) map["extra-" + i] = { name: `extra-video-${i}.mp4`, path: `/nowhere/extra-video-${i}.mp4`, unsent: 1, check: 0, answers: null, at: Date.now() - i * 1000 };
+    localStorage.setItem("fn:pending", JSON.stringify(map));
+  });
+  await page.setViewportSize({ width: 960, height: 600 });
+  await page.click("#swBtn");
+  const popFit = await until(async () => { const g = await page.evaluate(() => { const p = document.getElementById("swPop").getBoundingClientRect(), f = document.querySelector("#swPop .vfoot").getBoundingClientRect(); return { rows: document.querySelectorAll("#swPop .vrow").length, bottom: Math.round(p.bottom), foot: Math.round(f.bottom), win: innerHeight }; }); return g.rows >= 15 ? g : null; }, 3000);
+  check("With many videos, the switcher stays inside the window, with its Open Video… row always in reach", !!popFit && popFit.bottom <= popFit.win - 8 && popFit.foot <= popFit.win - 8, JSON.stringify(popFit));
+  await page.locator("#swPop .vrow").last().scrollIntoViewIfNeeded();
+  check("Its last row can be scrolled into view", await page.evaluate(() => { const r = [...document.querySelectorAll("#swPop .vrow")].at(-1).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1360, height: 860 });
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

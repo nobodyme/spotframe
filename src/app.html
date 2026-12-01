@@ -68,6 +68,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .swpop .vsub { color: var(--t2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .swpop .vend { font: 500 10.5px/1 var(--mono); color: var(--t3); white-space: nowrap; }
 .swpop .vend.act { font: 600 11px/1 var(--sans); color: var(--ice-ink); background: var(--ice); padding: 6px 9px; border-radius: 6px; }
+.swpop .vlist { display: grid; gap: 2px; min-height: 0; max-height: calc(100vh - 150px); overflow-y: auto; }
 .swpop .vsep { height: 1px; background: var(--bd); margin: 4px 6px; }
 .swpop .vfoot { display: flex; justify-content: space-between; padding: 2px 4px; }
 .swpop .vfoot .btn { height: 26px; padding: 0 8px; font-size: 12px; }
@@ -1148,16 +1149,18 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function renderSwitch() {
     const rows = await switchRows(), pop = $("swPop");
     pop.textContent = "";
+    // The rows scroll inside the window when there are many; the row of buttons under them always shows.
+    const list = el("div", "vlist");
     let group = null;
     for (const r of rows) {
-      if (r.group !== group) { group = r.group; pop.appendChild(el("div", "vgroup", group)); }
+      if (r.group !== group) { group = r.group; list.appendChild(el("div", "vgroup", group)); }
       const b = el("button", "vrow" + (r.here ? " here" : "")); b.setAttribute("role", "menuitem");
       const what = el("span", "vwhat"); what.append(el("span", "vname", r.name), el("span", "vsub", r.sub));
       b.append(el("i", "vdot " + r.dot), what, el("span", "vend" + (r.act ? " act" : ""), r.act || r.end || (r.here ? "now" : "")));
       if (r.here) b.disabled = true; else b.onclick = () => { closeSwitch(); r.go(); };
-      pop.appendChild(b);
+      list.appendChild(b);
     }
-    pop.appendChild(el("div", "vsep"));
+    pop.append(list, el("div", "vsep"));
     const foot = el("div", "vfoot");
     const open = el("button", "btn"); open.append("Open Video… ", el("kbd", null, "⌘O")); open.onclick = () => { closeSwitch(); $("openBtn").click(); };
     const next = el("button", "btn"); next.append("Next that needs you ", el("kbd", null, "⌘]")); next.onclick = () => { closeSwitch(); nextNeedsYou(); };
