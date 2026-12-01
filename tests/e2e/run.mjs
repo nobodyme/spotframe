@@ -128,6 +128,24 @@ try {
   check("Send's destination reads Claude Code", (await until(async () => (await text(page, "#routeLabel")) === "Claude Code", 3000)), await text(page, "#routeLabel"));
   check("Send is disabled with no video", await page.isDisabled("#sendBtn"));
   await shot(page, "01-launch");
+  // The test screen is 1512 × 982 points, like a 14-inch MacBook Pro, whose notch is 32 points tall.
+  const padLeft = () => page.evaluate(() => getComputedStyle(document.querySelector(".top")).paddingLeft);
+  const placeWindow = async (top, width, height) => {
+    // Playwright resizes its stand-in screen with the window, so pin the screen's size too.
+    await page.evaluate((y) => {
+      Object.defineProperty(window, "screenY", { configurable: true, get: () => y });
+      Object.defineProperty(screen, "width", { configurable: true, get: () => 1512 });
+      Object.defineProperty(screen, "height", { configurable: true, get: () => 982 });
+    }, top);
+    await page.setViewportSize({ width, height });
+  };
+  check("In a window, the title bar keeps room for the traffic lights", await until(async () => (await padLeft()) === "84px", 2000), await padLeft());
+  await placeWindow(32, 1512, 950);
+  check("In full screen below the notch (traffic lights hidden), the logo moves to the left edge", await until(async () => (await padLeft()) === "16px", 2000), await padLeft());
+  await placeWindow(32, 1512, 880);
+  check("A zoomed window that stops above the Dock keeps room for the traffic lights", await until(async () => (await padLeft()) === "84px", 2000), await padLeft());
+  await placeWindow(0, 1360, 860);
+  check("Leaving full screen moves the logo back beside the traffic lights", await until(async () => (await padLeft()) === "84px", 2000), await padLeft());
 
   /* ================= 1b. Claude setup ================= */
   section = "Claude setup";

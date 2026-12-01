@@ -40,6 +40,9 @@ svg { display: block; }
 /* Title bar */
 .top { grid-area: top; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); -webkit-app-region: drag; app-region: drag; min-width: 0; }
 html.installed:not(.fullscreen) .top { padding-left: 84px; }
+/* Full screen hides the traffic lights: the logo slides left into their space, and back when they return. */
+html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { html.installed .top { transition: none; } }
 .top button, .top .pop { -webkit-app-region: no-drag; app-region: no-drag; }
 .top .l { display: flex; align-items: center; gap: 8px; color: var(--t2); font-weight: 600; min-width: 0; }
 .top .l { color: var(--t1); letter-spacing: -.005em; }
@@ -2075,8 +2078,13 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     if (desk && desk.fs) {
       document.documentElement.classList.add("installed");
       // In full screen macOS hides the traffic lights, so the title bar drops the space kept for them.
-      const fsCheck = () => document.documentElement.classList.toggle("fullscreen", Math.abs(innerWidth - screen.width) < 4 && Math.abs(innerHeight - screen.height) < 4);
-      fsCheck(); window.addEventListener("resize", fsCheck);
+      // Full screen fills the screen's width and reaches its bottom edge. On a Mac with a notch it starts below the
+      // notch, so the top may be a few dozen points down. A zoomed window stops above the Dock (or 4 points short
+      // of a hidden one), so it doesn't match.
+      const fsMode = matchMedia("(display-mode: fullscreen)");
+      const fsCheck = () => document.documentElement.classList.toggle("fullscreen", fsMode.matches ||
+        (Math.abs(innerWidth - screen.width) < 2 && Math.abs(screenY + innerHeight - screen.height) < 2 && screenY < 60));
+      fsCheck(); window.addEventListener("resize", fsCheck); fsMode.addEventListener("change", fsCheck);
       desk.app.dock.setIcon(drawIcon()).catch(() => {});
       desk.window.setOptions(WINDOW).catch(() => {});
       await setupAccess(desk);

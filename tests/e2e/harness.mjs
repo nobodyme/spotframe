@@ -53,7 +53,7 @@ function bridge(home) {
 
 /** Opens the page in a new context with the fake runtime configured by `cfg`. `video` is a folder to record into. */
 export async function openSession(browser, url, cfg, { home = makeHome(), video = null, viewport = { width: 1360, height: 860 }, scale = 1 } = {}) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: scale, ...(video ? { recordVideo: { dir: video, size: viewport } } : {}) });
+  const context = await browser.newContext({ viewport, screen: { width: 1512, height: 982 }, deviceScaleFactor: scale, ...(video ? { recordVideo: { dir: video, size: viewport } } : {}) });
   await context.exposeBinding("__fsBridge", bridge(home));
   await context.addInitScript({ content: `window.__SF_CONFIG = ${JSON.stringify(cfg)};\n${FAKE}` });
   const page = await context.newPage();
