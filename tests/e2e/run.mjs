@@ -332,6 +332,23 @@ try {
   await second.locator("textarea").fill("should not stick");
   await second.locator("textarea").press("Escape");
   check("Esc cancels an edit without saving", (await text(page, "#noteList > li:nth-child(2) p")) === "Whole frame note two", await text(page, "#noteList > li:nth-child(2) p"));
+  // An edit in progress survives whatever redraws the list: selecting the note, a click on the seek bar.
+  await second.hover();
+  await second.locator('button[aria-label="Edit note"]').click();
+  await page.keyboard.type(" EDITED");
+  await second.locator(".th").click();
+  check("Selecting a note keeps its open edit box and what was typed in it",
+    await until(async () => (await text(page, "#tcNow")) === "00:00:01:15", 2000) && (await second.locator("textarea").inputValue().catch(() => null)) === "Whole frame note two EDITED",
+    await text(page, "#noteList > li:nth-child(2)"));
+  {
+    const sb = await page.locator("#seek").boundingBox();
+    await page.mouse.click(sb.x + sb.width * 0.9, sb.y + sb.height / 2);
+    check("A click on the seek bar keeps it too",
+      await until(async () => (await page.locator("#noteList > li.sel").count()) === 0, 2000) && (await second.locator("textarea").inputValue().catch(() => null)) === "Whole frame note two EDITED",
+      await text(page, "#noteList > li:nth-child(2)"));
+  }
+  await second.locator("textarea").press("Escape");
+  check("Esc still cancels that edit", (await text(page, "#noteList > li:nth-child(2) p")) === "Whole frame note two", await text(page, "#noteList > li:nth-child(2)"));
 
   /* ================= 6. Delete a note ================= */
   section = "Delete";
@@ -354,6 +371,13 @@ try {
   await focusStage(page);
   await page.keyboard.press("ArrowRight");
   check("Moving away from a note clears its box", await until(async () => (await page.locator("#ov .box").count()) === 0, 2000));
+  await page.click("#cText");
+  await page.keyboard.type("half a note");
+  await page.locator("#noteList > li").nth(1).locator("p").click();
+  check("Selecting a note keeps a half-written note in the note field",
+    await until(async () => (await text(page, "#tcNow")) === "00:00:01:15", 2000) && (await page.inputValue("#cText")) === "half a note", `${await text(page, "#tcNow")} "${await page.inputValue("#cText")}"`);
+  await page.click("#cText");
+  await page.keyboard.press("Escape");
   await page.click('.seg [data-view="text"]');
   check("Text view hides the frame pictures", await until(() => page.evaluate(() => getComputedStyle(document.querySelector("#noteList .th")).display === "none")));
   await page.click('.seg [data-view="frames"]');
@@ -418,6 +442,10 @@ try {
     return [...document.querySelectorAll("#noteList img")].every((i) => i.getAttribute("src"));
   }));
   check("A message adds to what Send says", await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes + message"), await text(page, "#sendBtn"));
+  // Send with a note's edit box still open: what was typed there is what goes, and it's saved.
+  await second.hover();
+  await second.locator('button[aria-label="Edit note"]').click();
+  await second.locator("textarea").fill("Whole frame note two, edited as I sent");
   await page.click("#sendBtn");
   await page.click("#sendBtn", { force: true }).catch(() => {});
   await until(async () => (await comments(page)).length >= 1, 3000);
@@ -426,6 +454,10 @@ try {
   check("A double click sends the review once", sent.length === 1, `${sent.length} sends`);
   check("The first Send asks to allow notifications and the menu bar item", await until(async () => { const r = await sfState(page, "requested"); return r.includes("notifications") && r.includes("menu-bar"); }, 2000), JSON.stringify(await sfState(page, "requested")));
   check("The review names the video, the notes and the skill", sent[0] && sent[0].startsWith("Spotframe review of clip.mp4: 2 notes") && sent[0].includes("using the video-review skill") && sent[0].includes("Box note one, edited"), sent[0]);
+  check("Send with a note's edit box open sends and saves the text typed in it",
+    sent[0] && sent[0].includes("Whole frame note two, edited as I sent") && (await text(page, "#noteList > li:nth-child(2) p")) === "Whole frame note two, edited as I sent"
+      && readJSON(path.join(rdir, "review.json"))?.notes[1].text === "Whole frame note two, edited as I sent",
+    sent[0] + " / " + await text(page, "#noteList > li:nth-child(2)"));
   check("The message goes at the top of the review", sent[0] && /Message from the reviewer:\nMake it punchier for the booth/.test(sent[0]), sent[0]);
   check("The message box clears after sending", (await page.inputValue("#msgText")) === "");
   check("The message is saved with the review for Claude", readJSON(path.join(rdir, "review.json"))?.message?.text === "Make it punchier for the booth");

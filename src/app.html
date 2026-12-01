@@ -551,7 +551,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const S = {
     desk: null, fs: null, dict: null, comments: null, claudeHere: "off",
     video: null, id: null, notes: [], previous: null, prev: null, skill: null,
-    mode: "idle", draft: null, sel: null, compare: false, urls: {}, fps: DEFAULT_FPS, fpsKnown: false,
+    mode: "idle", draft: null, edit: null, sel: null, compare: false, urls: {}, fps: DEFAULT_FPS, fpsKnown: false,
     claude: "idle", busy: false, strip: null, stripToken: 0,
   };
   const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
@@ -680,6 +680,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function openBlob(blob, meta) {
     await playable(blob);
     if (S.mode !== "idle") cancelNote();
+    if (commitEdit()) await save();
     if (v.src) URL.revokeObjectURL(v.src);
     rememberPlace();
     // Leaving a video whose round is still going keeps following it in the background.
@@ -1216,6 +1217,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("toast").hidden = true;
     stage.focus({ preventScroll: true });
   }
+  // Selecting a note or seeking drops a draft with nothing typed. One with text stays in the note field, pinned to its frame.
+  function draftAside() {
+    if (S.mode === "idle") return;
+    if (!$("cText").value.trim()) return cancelNote();
+    S.mode = "compose"; dragStart = null; frame.classList.remove("drawing"); drawBox(S.draft.rect);
+  }
   function frac(e) {
     const r = ov.getBoundingClientRect();
     return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) };
@@ -1343,7 +1350,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
   }
   function selectNote(note, isPrev) {
-    if (S.mode !== "idle") cancelNote();
+    draftAside();
     v.pause(); seek(note.t);
     S.sel = (isPrev ? "p:" : "") + note.id;
     setCompare(false);
@@ -1367,11 +1374,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   /* ---------- rendering ---------- */
   function render() {
-    const list = $("noteList"); list.textContent = "";
+    const list = $("noteList");
+    // The open edit box is rebuilt from S.edit; if you were typing in it, the caret goes back where it was.
+    const was = list.querySelector("textarea"), caret = was && document.activeElement === was ? [was.selectionStart, was.selectionEnd] : null;
+    list.textContent = "";
     $("noteCount").textContent = String(S.notes.length);
     $("clearBtn").hidden = !S.notes.length;
     $("noNotes").hidden = S.notes.length > 0;
     S.notes.forEach((n, i) => list.appendChild(noteItem(n, false, i + 1)));
+    const ta = caret && list.querySelector("textarea");
+    if (ta) { ta.focus(); ta.setSelectionRange(caret[0], caret[1]); }
     const prevList = $("prevList"); prevList.textContent = "";
     $("prevSec").hidden = !(S.prev && S.prev.notes.length);
     if (S.prev) {
@@ -1407,6 +1419,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     else if (S.sentAt && dirty) set(true, "Send changes");
     else set(false, cc.prevN && !total ? "Check the last render's notes" : "Send to Claude");
     $("compareBtn").disabled = !(S.sel && S.sel.startsWith("p:"));
+  }
+
+  // S.edit is the note whose edit box is open and the text typed in it so far, so redrawing the list keeps it.
+  // Send and leaving the video save it as Save would. True when that changed the note.
+  function commitEdit() {
+    const e = S.edit; S.edit = null;
+    const n = e && S.notes.find((x) => x.id === e.id), val = e ? e.text.trim() : "";
+    if (!n || !val || val === n.text) return false;
+    n.text = val; n.editedAt = new Date().toISOString();
+    return true;
   }
 
   const ICON_EDIT = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M10.5 2.5l3 3L6 13H3v-3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -1456,18 +1478,23 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const edit = el("button"); edit.innerHTML = ICON_EDIT; edit.title = "Edit"; edit.setAttribute("aria-label", "Edit note");
     const del = el("button"); del.innerHTML = ICON_DEL; del.title = "Delete"; del.setAttribute("aria-label", "Delete note");
     acts.append(edit, del); meta.appendChild(acts);
+    const editing = !!S.edit && S.edit.id === n.id;
     edit.onclick = () => {
-      const open = nt.querySelector("textarea");
-      if (open) { open.focus(); return; }
+      // One edit box at a time: opening another saves the first.
+      if (!editing) { if (commitEdit()) save(); S.edit = { id: n.id, text: n.text }; render(); }
+      $("noteList").querySelector("textarea").focus();
+    };
+    if (editing) {
       acts.hidden = true;
-      const ta = el("textarea"); ta.value = n.text; ta.setAttribute("aria-label", "Note text");
+      const ta = el("textarea"); ta.value = S.edit.text; ta.setAttribute("aria-label", "Note text");
       const ok = el("button", "btn pri", "Save"), no = el("button", "btn", "Cancel");
       const row = el("div", "editrow"); row.append(no, ok);
-      p.replaceWith(ta); nt.appendChild(row); ta.focus();
-      ok.onclick = async () => { const val = ta.value.trim(); if (!val) return; n.text = val; n.editedAt = new Date().toISOString(); await save(); render(); };
-      no.onclick = () => render();
-      ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ok.click(); } if (e.key === "Escape") { e.stopPropagation(); render(); } });
-    };
+      p.replaceWith(ta); nt.appendChild(row);
+      ta.addEventListener("input", () => { S.edit.text = ta.value; });
+      ok.onclick = async () => { if (!ta.value.trim()) return; if (commitEdit()) await save(); render(); };
+      no.onclick = () => { S.edit = null; render(); };
+      ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ok.click(); } if (e.key === "Escape") { e.stopPropagation(); no.click(); } });
+    }
     del.onclick = () => {
       const excerpt = n.text.length > 60 ? n.text.slice(0, 60) + "…" : n.text;
       confirmDelete("Delete this note?", `“${excerpt}” at ${short(n.t)} and its frame picture will be deleted. It can't be undone.`, "Delete note", [n]);
@@ -1552,7 +1579,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const fracX = (e) => { const r = seekEl.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };
   seekEl.addEventListener("pointerdown", (e) => {
     if (!S.video) return;
-    if (S.mode === "draw" || (S.mode === "compose" && !$("cText").value.trim())) cancelNote();
+    draftAside();
     seekEl.setPointerCapture(e.pointerId); seek(fracX(e) * v.duration);
     seekEl.onpointermove = (ev) => { seek(fracX(ev) * v.duration); hover(ev); };
   });
@@ -1820,6 +1847,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   $("sendBtn").onclick = () => {
     if (!S.video || S.sending) return;
+    commitEdit();
     askAlerts();
     const prevSent = S.sentAt || 0, prevMessage = S.message;
     const message = $("msgText").value.trim();
