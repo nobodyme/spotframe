@@ -266,6 +266,14 @@ try {
   check("Typing straight into the note field saves a whole-frame note", await until(async () => (await noteCount(page)) === 2));
   review = readJSON(path.join(rdir, "review.json"));
   check("The whole-frame note has no box", review && review.notes.find((x) => x.text === "Whole frame note two")?.rect === null);
+  // A whole-frame note's top line is longer ("· frame"): its edit and delete buttons must stay inside the panel.
+  await page.locator("#noteList > li").nth(1).click();
+  const fits = await page.evaluate(() => {
+    const side = document.getElementById("side").getBoundingClientRect(), li = document.querySelectorAll("#noteList > li")[1];
+    const edges = [...li.querySelectorAll(".acts button"), li.querySelector("p")].map((e) => Math.round(e.getBoundingClientRect().right));
+    return { side: Math.round(side.right), edges };
+  });
+  check("A selected whole-frame note keeps its buttons and text inside the notes panel", fits.edges.length === 3 && fits.edges.every((r) => r <= fits.side - 6), JSON.stringify(fits));
   await page.evaluate(() => { document.getElementById("v").currentTime = 2.5; });
   await sleep(300);
   await focusStage(page);

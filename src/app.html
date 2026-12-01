@@ -241,11 +241,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note .th { width: 160px; height: 90px; border-radius: 6px; overflow: hidden; background: var(--well); }
 .note.sel .th { box-shadow: 0 0 0 2px var(--ice); }
 .note .th img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.note .nt { min-width: 0; display: grid; align-content: start; gap: 3px; }
-.note .meta { display: flex; align-items: center; gap: 6px; font: 500 11px/18px var(--mono); color: var(--t3); }
+.note .nt { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 3px; }
+.note .meta { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; font: 500 11px/18px var(--mono); color: var(--t3); }
 .note .meta .n { color: var(--vio-text); }
 .note .meta .grow { flex: 1; }
-.note .acts { display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+/* Edit and delete sit over the end of the top line, so a long one ("· frame") can't push them out of the panel. */
+.note .acts { position: absolute; top: 5px; right: 6px; display: flex; gap: 2px; padding-left: 4px; border-radius: 6px; background: var(--raised); opacity: 0; transition: opacity .12s; }
 .note:hover .acts, .note.sel .acts, .note .acts:focus-within { opacity: 1; }
 .note .acts button { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; color: var(--t3); }
 .note .acts button:hover { background: var(--hover); color: var(--t1); }
