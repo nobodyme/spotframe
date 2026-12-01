@@ -5,13 +5,11 @@
 <h1 align="center">Spotframe</h1>
 
 <p align="center">
-  <strong>Frame-accurate visual review for AI-rendered videos on macOS.</strong><br>
-  Pause on a frame, box the exact spot, write what should change, and send the round to Claude Code—then verify the re-render side by side.
+  <strong>Frame-accurate video review for macOS</strong>
 </p>
 
 <p align="center">
   <a href="#how-it-works">How it works</a> ·
-  <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
   <a href="#using-spotframe">Using Spotframe</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
@@ -24,32 +22,22 @@
 
 ---
 
-## Why Spotframe?
+Iterating on a video with an AI assistant usually means pasting screenshots, guessing timestamps and typing *"no, the callout slightly to the left."* Spotframe replaces that with a native review deck: you mark the frame, and Claude gets a precise visual brief.
 
-Iterating on product demos and code-rendered videos with an AI assistant usually turns into a messy chat thread—pasting screenshots, guessing timestamps, and explaining *"no, the callout slightly to the left."*
-
-Spotframe gives you a calm, native-feeling macOS review deck built specifically for the **review → AI fixes → compare → repeat** loop. Instead of describing visual edits in prose, you mark the video directly and hand Claude Code an exact visual brief.
+Spotframe is a [Claude artifact](https://claude.ai) that you install as a Mac app from the Claude desktop app, so it talks directly to your Claude Code sessions. There's no separate server or account.
 
 ## How it works
 
-### 1. Pinpoint what needs to change
-Scrub to the exact frame, press **N**, and drag a box over the element you mean—or click a spot, or type directly for a whole-frame note (e.g. *"move this callout up"*, *"hold this beat half a second longer"*, *"use brand green here"*). Every note records its timecode (`HH:MM:SS:FF`), normalized box coordinates, and a snapshot of the frame with your box drawn on it.
+1. **Mark it.** Pause on a frame, press <kbd>N</kbd>, and box a region, click a spot, or note the whole frame. Each note saves its timecode, box coordinates and a marked-up snapshot.
+2. **Send it.** Add an optional message (and a skill, if your project has one) and click **Send to Claude**. Progress shows under the button: received → working on note 2 of 3 → rendering → ready.
+3. **Check it.** The new render opens with your previous notes under **Last render**. Flip between old and new frames, mark each note **Fixed** or **Still wrong**, and send back only what still needs work.
 
-### 2. Send the round to Claude Code
-Add an optional overall message for the round and, if you want, attach a custom skill (like your project's video-making guide). Click **Send to Claude** and follow live progress right under the button—`received`, `working on note 2 of 3`, `rendering`, and `new version ready`.
+**Also:**
 
-### 3. Compare and verify
-When Claude finishes re-rendering, it opens the new version straight into Spotframe with your previous notes lined up under **Last render**. Press **C** to flip between the old and new frame, mark each item **Fixed** or **Still wrong**, add any new notes, and send back only what still needs work.
-
-## Features
-
-- **Exact visual context** — Box a region, click a spot, or note the whole frame. Claude sees the exact timecode and a marked-up frame image for every note.
-- **Round-by-round verification** — Previous notes stay attached to the new render so you can mark each one **Fixed** or **Still wrong** and toggle before/after frames with **C**.
-- **Live progress tracking** — Follow Claude's progress step by step in the sidebar without switching windows.
-- **Pro-grade playback deck** — Step frame by frame (`,` / `.`), switch between a minimal seek bar and a filmstrip scrubber with color-coded note markers, and slow playback down to `0.5×` or `0.25×`.
-- **Clean, distraction-free UI** — Switch the notes sidebar between **Frames** (thumbnails) and **Text**, or press **⌘B** to hide the sidebar and focus on the picture.
-- **Bring your own skill** — Attach a Claude skill by name or choose a local instruction file (`.md` / `.txt`) so Claude applies edits using your project's conventions.
-- **Local-first by design** — Everything stays on your Mac as plain JSON and JPG files inside `~/.spotframe/`, which is where Claude reads your review.
+- Frame stepping, `0.5×` / `0.25×` playback, and a filmstrip scrubber with note markers
+- Notes sidebar shown as thumbnails or text, or hidden entirely
+- Attach a Claude skill by name, or a local `.md` / `.txt` file, so edits follow your project's conventions
+- Everything stays local as plain JSON and JPG files in `~/.spotframe/`, which is where Claude reads your review
 
 ## Install
 
@@ -86,9 +74,9 @@ The second build embeds your artifact's link into Spotframe's built-in Claude gu
 
 ## Using Spotframe
 
-- **Review a video Claude rendered:** In any Claude Code session, ask Claude to *"show it in Spotframe"*—Spotframe opens the file automatically.
-- **Review any local video:** Click **Open video…**, drag and drop a video onto the window, or click **Try a sample clip** to explore the interface right away.
-- **Where Send goes:** **Send to Claude** delivers your notes to the Claude Code session Spotframe is attached to (the session that published it, or any session you attach using `/artifacts` or by pasting your Spotframe link into chat). Click the status indicator above **Send to Claude** anytime to see the active connection.
+- **A video Claude rendered:** ask Claude to *"show it in Spotframe"*.
+- **Any local video:** click **Open video…**, drop a file on the window, or click **Try a sample clip**.
+- **Where Send goes:** to the Claude Code session Spotframe is attached to: the one that published it, or any session you attach with `/artifacts` or by pasting your Spotframe link. Click the status indicator above **Send to Claude** to see which.
 
 ## Keyboard shortcuts
 
