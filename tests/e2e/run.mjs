@@ -307,6 +307,53 @@ try {
       await text(page, "#cTarget"));
     await page.keyboard.press("Escape");
     check("Esc drops that box", (await noteCount(page)) === 3 && (await page.locator("#ov .box").count()) === 0);
+    // A draft whose note field lost focus still answers the keyboard and the Play button.
+    await page.evaluate(() => { document.getElementById("v").currentTime = 1; });
+    const st = await page.locator("#stage").boundingBox();
+    const blur = () => page.mouse.click(st.x + 6, st.y + st.height - 6);
+    const boxThenBlur = async () => {
+      await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
+      await page.mouse.down();
+      await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 6 });
+      await page.mouse.up();
+      await blur();
+    };
+    const draft = () => page.evaluate(() => ({ boxes: document.querySelectorAll("#ov .box").length, active: document.getElementById("composer").classList.contains("active"),
+      paused: document.getElementById("v").paused, focus: document.activeElement.id, text: document.getElementById("cText").value, toast: document.getElementById("toast").hidden ? "" : document.getElementById("toast").textContent }));
+    const dropped = async (playing) => until(async () => { const d = await draft(); return d.boxes === 0 && !d.active && d.paused === !playing; }, 2000);
+    await boxThenBlur();
+    await page.keyboard.press("Escape");
+    check("With a box drawn and the note field out of focus, Esc drops the box", await dropped(false), JSON.stringify(await draft()));
+    await boxThenBlur();
+    await page.keyboard.press("Space");
+    check("Space drops a box with nothing written and plays", await dropped(true), JSON.stringify(await draft()));
+    await page.keyboard.press("Space");
+    await boxThenBlur();
+    await page.click("#playBtn");
+    check("So does the Play button", await dropped(true), JSON.stringify(await draft()));
+    await page.click("#playBtn");
+    await page.click("#cText");
+    await page.keyboard.type("keep me");
+    await blur();
+    await page.keyboard.press("Space");
+    check("With a note written, Space goes back to the note field and says to save or cancel it first",
+      await until(async () => { const d = await draft(); return d.paused && d.focus === "cText" && d.text === "keep me" && d.toast === "Save (Return) or cancel (Esc) your note first."; }, 2000), JSON.stringify(await draft()));
+    await blur();
+    await page.keyboard.press("Escape");
+    check("Esc goes back to the written note rather than dropping it", await until(async () => { const d = await draft(); return d.focus === "cText" && d.text === "keep me"; }, 2000), JSON.stringify(await draft()));
+    // The note was started on one frame; a box drawn after scrubbing belongs to the frame it was drawn on.
+    const sb = await page.locator("#seek").boundingBox();
+    await page.mouse.click(sb.x + sb.width * 0.8, sb.y + sb.height / 2);
+    await sleep(300);
+    const drawnAt = (await text(page, "#tcNow")).replace(/^00:/, "");
+    await page.mouse.move(fb.x + fb.width * 0.6, fb.y + fb.height * 0.6);
+    await page.mouse.down();
+    await page.mouse.move(fb.x + fb.width * 0.8, fb.y + fb.height * 0.8, { steps: 6 });
+    await page.mouse.up();
+    check("A box drawn after scrubbing away from a written note moves the note to the frame on screen",
+      await until(async () => (await text(page, "#cTarget")) === "box · " + drawnAt, 2000) && (await page.inputValue("#cText")) === "keep me", `${await text(page, "#cTarget")} vs ${drawnAt}`);
+    await page.keyboard.press("Escape");
+    check("Esc in the note field still cancels it", await until(async () => { const d = await draft(); return d.text === "" && !d.active && d.boxes === 0; }, 2000) && (await noteCount(page)) === 3, JSON.stringify(await draft()));
   }
   await shot(page, "02-notes");
 

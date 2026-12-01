@@ -1196,7 +1196,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     v.pause(); setCompare(false);
     S.mode = "compose"; frame.classList.remove("drawing");
     if (!S.draft) S.draft = { t: v.currentTime, rect: null };
-    if (rect !== undefined) S.draft.rect = rect;
+    // A box (or N then Return for the whole frame) marks the frame on screen, even if the note was started on another.
+    if (rect !== undefined) Object.assign(S.draft, { t: v.currentTime, rect });
     drawBox(S.draft.rect);
     $("composer").classList.add("active"); updateTarget();
     const ta = $("cText"); if (document.activeElement !== ta) ta.focus();
@@ -1548,7 +1549,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   /* ---------- transport ---------- */
   const play = () => v.play().catch(() => {}); // a pause right after play rejects play()'s promise
-  const togglePlay = () => { if (S.video && S.mode === "idle") (v.paused ? play() : v.pause()); };
+  // A draft with nothing written gives way to playing. A written one has to be saved or cancelled first.
+  function togglePlay() {
+    if (!S.video || S.mode === "draw") return;
+    if (hasDraft()) { $("cText").focus(); toast("Save (Return) or cancel (Esc) your note first."); return; }
+    if (S.mode === "compose") cancelNote();
+    if (v.paused) play(); else v.pause();
+  }
   const step = (n) => { if (!S.video) return; v.pause(); const f = Math.floor(v.currentTime * S.fps + 1e-6) + n; seek((f + 0.5) / S.fps); };
   $("playBtn").onclick = togglePlay;
   $("backFrame").onclick = () => step(-1);
@@ -1626,7 +1633,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       if (k === "Enter") { e.preventDefault(); startDraft(null); }
       return;
     }
-    if (k === " " || k === "k" || k === "K") { e.preventDefault(); togglePlay(); }
+    // Esc outside the note field: a draft with nothing written goes, a written one gets the field back.
+    if (k === "Escape" && S.mode === "compose") { e.preventDefault(); if (hasDraft()) $("cText").focus(); else cancelNote(); }
+    else if (k === " " || k === "k" || k === "K") { e.preventDefault(); togglePlay(); }
     else if (k === "n" || k === "N") { e.preventDefault(); startDraw(); }
     else if (k === ",") step(-1);
     else if (k === ".") step(1);
