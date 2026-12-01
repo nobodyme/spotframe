@@ -290,7 +290,6 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
         <input id="skillName" type="text" placeholder="e.g. video-review" autocomplete="off" spellcheck="false">
         <div class="sugg" id="skillSugg"></div>
         <div class="row"><button class="btn" id="skillNone">No skill</button></div>
-        <input type="file" id="skillFilePick" accept=".md,.markdown,.txt,text/*" hidden>
         <div class="guide" id="guideRow" hidden><span id="guideText"></span><button class="btn" id="setupBtn">Install</button></div>
       </div>
     </div>
@@ -1381,14 +1380,14 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
 
   /* ---------- skill ---------- */
   function defaultSkill() { try { return JSON.parse(lsGet("fn:skill") || "null"); } catch { return null; } }
-  function skillText(s) { return !s ? "" : s.name ? s.name : s.path ? basename(s.path.replace(/\/SKILL\.md$/i, "")) || basename(s.path) : s.file ? s.file : ""; }
+  function skillText(s) { return !s ? "" : s.name ? s.name : s.path ? basename(s.path.replace(/\/SKILL\.md$/i, "")) || basename(s.path) : ""; }
   function renderSkill() {
     const s = S.skill, b = $("skillBtn");
     $("skillLabel").textContent = s ? "Skill · " + skillText(s) : "Attach skill";
     b.classList.toggle("set", !!s);
-    b.title = s ? (s.path ? "Claude uses the skill at " + s.path : s.file ? "Claude uses the skill file " + s.file : "Claude uses the " + s.name + " skill") : "Pick a skill for Claude to use with these notes";
+    b.title = s ? (s.path ? "Claude uses the skill at " + s.path : "Claude uses the " + s.name + " skill") : "Pick a skill for Claude to use with these notes";
     $("skillName").value = s && s.name ? s.name : "";
-    const fileLabel = s && (s.path || (s.file ? s.file + " (its text is sent with the notes)" : ""));
+    const fileLabel = s && s.path;
     $("skillFile").hidden = !fileLabel; $("skillFile").textContent = fileLabel || "";
   }
   async function setSkill(s) {
@@ -1415,8 +1414,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   $("skillName").addEventListener("change", () => { const n = $("skillName").value.trim(); if (n && (!S.skill || S.skill.name !== n)) setSkill({ name: n }); });
   $("skillNone").onclick = () => { setSkill(null); closeSkill(); };
   $("skillPick").onclick = async () => {
-    // Outside the installed app the page can't learn a file's path, so it keeps the file's text instead.
-    if (!(S.desk && S.desk.childProcess)) { $("skillFilePick").click(); return; }
+    if (!(S.desk && S.desk.childProcess)) { toast("Choose skill file… works in the installed app with file access."); return; }
     if (!S.fs) {
       const p = await S.desk.permissions.request(["full-access"]).catch(() => null);
       if (!(p && p["full-access"] === "granted")) { toast("Allow file access to choose a skill file.", 5000); return; }
@@ -1428,12 +1426,6 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       if (r.code !== 0 || !path) return;
       await setSkill({ path }); closeSkill(); toast("Claude will use " + skillText(S.skill) + ".");
     } catch (e) { if (!/-128|cancel/i.test(errText(e))) toast("Couldn't open the file picker: " + errText(e), 6000); }
-  };
-  $("skillFilePick").onchange = async (e) => {
-    const f = e.target.files[0]; e.target.value = "";
-    if (!f) return;
-    const text = (await f.text()).slice(0, 20000);
-    await setSkill({ file: f.name, text }); closeSkill(); toast("Claude will use " + f.name + ".");
   };
   document.addEventListener("pointerdown", (e) => { if (!$("skillPop").hidden && !e.target.closest("#skillPop, #skillBtn")) closeSkill(); });
 
@@ -1513,7 +1505,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       ol.appendChild(li);
     });
   }
-  const skillPhrase = () => !S.skill ? "" : S.skill.path ? ` using the skill at ${S.skill.path}` : S.skill.file ? ` using the skill file ${S.skill.file} (its text follows the notes)` : ` using the ${S.skill.name} skill`;
+  const skillPhrase = () => !S.skill ? "" : S.skill.path ? ` using the skill at ${S.skill.path}` : ` using the ${S.skill.name} skill`;
 
   const bytes = (t) => new TextEncoder().encode(t).length;
   function commentText(prevSent, message) {
@@ -1546,7 +1538,6 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       t += line; shown++;
     }
     if (shown < n) t += `…and ${n - shown} more in the review folder.\n`;
-    if (S.skill && S.skill.file) { const room = 3900 - bytes(t); if (room > 200) t += `\nSkill file ${S.skill.file}:\n` + S.skill.text.slice(0, Math.floor(room / 2)); }
     return t;
   }
 
