@@ -472,10 +472,10 @@ try {
   section = "Browser tab";
   s = await session("browser", { installed: false, comments: false });
   page = s.page;
-  check("In a browser tab, the banner offers Install as app", await until(async () => (await text(page, "#bannerBtn")) === "Install as app", 4000), await text(page, "#banner"));
-  check("Open video… loads a clip in a browser tab", await openVideo(page, CLIP));
-  await typedNote(page, "browser note");
-  check("Notes work without file access", await until(async () => (await noteCount(page)) === 1));
+  check("In a browser tab, the start screen offers Install as app instead of Open video",
+    await until(async () => (await text(page, "#emptyAccess")) === "Install as app" && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
+    await text(page, "#empty"));
+  check("In a browser tab, there's no separate install banner", !(await visible(page, "#banner")), await text(page, "#banner"));
   check("Without Claude attached, Send's destination says so", (await text(page, "#routeLabel")) === "No Claude attached", await text(page, "#routeLabel"));
   check("No script errors in the browser session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();

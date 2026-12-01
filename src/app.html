@@ -1176,7 +1176,7 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   stage.addEventListener("dragleave", () => stage.classList.remove("dragover"));
   stage.addEventListener("drop", (e) => {
     e.preventDefault(); stage.classList.remove("dragover");
-    if (S.gated) { toast("Turn on file access first, so your notes and frames reach Claude.", 5000); return; }
+    if (S.gated) { toast(S.gated + ", so your notes and frames reach Claude.", 5000); return; }
     openPicked(e.dataTransfer.files[0]);
   });
 
@@ -1528,24 +1528,30 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
     showAccess(desk, st || "unavailable");
     toast(ACCESS_HELP, 8000);
   }
-  // In the installed app without file access, notes would stay in the app and never reach Claude with their
-  // frames, and Claude couldn't open its renders here. So the start screen asks for access before it offers a video.
+  // Without file access (in a browser tab, or the installed app before it's allowed), notes would stay in
+  // the page and never reach Claude with their frames, and Claude couldn't open its renders here. So the
+  // start screen says what's missing, with the one button that fixes it, before it offers a video.
   const EMPTY = { title: $("emptyTitle").textContent, text: $("emptyText").textContent };
-  function gate(st, desk) {
-    S.gated = !!st;
-    $("emptyTitle").textContent = st ? "Turn on file access to start" : EMPTY.title;
-    $("emptyText").textContent = !st ? EMPTY.text
-      : st === "denied" ? "File access is turned off. Spotframe needs it to save your notes and frames where Claude can read them, and to open the new versions Claude renders."
-        : st === "prompt" ? "Spotframe saves your notes and frames where Claude can read them, and opens the new versions Claude renders. It needs file access for both."
-          : "Waiting for the desktop app to confirm file access. You can also turn it on yourself.";
-    $("emptyOpen").hidden = !!st; $("openBtn").hidden = !!st; $("emptyAccess").hidden = !st;
-    $("emptyAccess").onclick = st ? () => turnOnAccess(desk) : null;
+  function gate(view) {
+    S.gated = view ? view.first : null;
+    $("emptyTitle").textContent = view ? view.title : EMPTY.title;
+    $("emptyText").textContent = view ? view.text : EMPTY.text;
+    $("emptyOpen").hidden = !!view; $("openBtn").hidden = !!view;
+    $("emptyAccess").hidden = !(view && view.label);
+    $("emptyAccess").textContent = (view && view.label) || "";
+    $("emptyAccess").onclick = (view && view.onClick) || null;
   }
   let shownAccess = null;
   function showAccess(desk, st) {
     if (shownAccess === st) return;
     shownAccess = st;
-    gate(st, desk);
+    gate({
+      title: "Turn on file access to start",
+      text: st === "denied" ? "File access is turned off. Spotframe needs it to save your notes and frames where Claude can read them, and to open the new versions Claude renders."
+        : st === "prompt" ? "Spotframe saves your notes and frames where Claude can read them, and opens the new versions Claude renders. It needs file access for both."
+          : "Waiting for the desktop app to confirm file access. You can also turn it on yourself.",
+      label: "Turn on file access", onClick: () => turnOnAccess(desk), first: "Turn on file access first",
+    });
   }
   async function setupAccess(desk) {
     // The desktop app can answer "unavailable" while it is still loading this window, so keep checking.
@@ -1563,7 +1569,8 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
   async function init() {
     renderSkill(); renderRoute();
     const claude = window.claude;
-    if (!claude || !claude.use) { banner("Open Spotframe in the Claude desktop app to install it as an app. You can still review a video you open here."); return; }
+    const why = "It saves your notes and frames where Claude can read them, and opens the new versions Claude renders.";
+    if (!claude || !claude.use) { gate({ title: "Open Spotframe in the Claude desktop app", text: "Install it as an app from there. " + why, first: "Open Spotframe in the Claude desktop app first" }); return; }
     const [desk, room, dict, comments] = await Promise.all([
       claude.use("desktop").catch(() => null), claude.use("room").catch(() => null), claude.use("dictation").catch(() => null), claude.use("comments").catch(() => null),
     ]);
@@ -1586,9 +1593,9 @@ html.installed:not(.fullscreen) .top { padding-left: 84px; }
       return;
     }
     const installState = desk && desk.install ? await desk.install.state().catch(() => "unavailable") : "unavailable";
-    if (installState === "available") banner("Install Spotframe as an app so it can open the videos Claude renders and save notes for Claude.", "Install as app", () => desk.install.request().catch(() => {}));
-    else if (installState === "installed") banner("Spotframe is installed. Open it from your Applications to get videos from Claude.");
-    else banner("Open this page in the Claude desktop app and install it as an app, so it can open Claude's renders and save notes for Claude. You can still review a video here.");
+    if (installState === "available") gate({ title: "Install Spotframe as an app to start", text: why, label: "Install as app", onClick: () => desk.install.request().catch(() => {}), first: "Install Spotframe as an app first" });
+    else if (installState === "installed") gate({ title: "Open Spotframe from your Applications", text: "It's installed. The app is where it can work with Claude: " + why[0].toLowerCase() + why.slice(1), first: "Open Spotframe from your Applications" });
+    else gate({ title: "Open Spotframe in the Claude desktop app", text: "Install it as an app from there. " + why, first: "Open Spotframe in the Claude desktop app first" });
   }
 
   init();
