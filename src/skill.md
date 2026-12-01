@@ -63,11 +63,16 @@ A review arrives as a comment on the Spotframe artifact starting with `Spotframe
 
 ## A second Send during a round
 
-If the person sends again while you're working, to add notes they just spotted (marked `[new]`), fold them into the round you're on: one re-render, not two. Report `working` with "Added 1 new note to this round", say so in the new thread, and resolve both threads when the new version is out.
+The person can send again before your new version is out, to add notes they just spotted (marked `[new]`; you already have the rest).
+
+- **It reaches you while you're still working:** fold the new notes into the round you're on: one re-render, not two. Report `working` with "Added 1 new note to this round".
+- **It reaches you after you've opened the new version** (a message that arrives mid-turn can wait until the turn ends): apply only the `[new]` notes on top of that version, render once more, and open it with the same review id as before. Spotframe puts it in place of the earlier render.
+
+Either way, say so in the new comment thread, and resolve both threads when the last version is out.
 
 ## One session per video
 
-Each video gets its own Claude Code session (its thread), so one video's render never holds up another's review. The session Spotframe is attached to is the inbox: it passes each review on and goes straight back to waiting. Do this when you have the `start_session` and `SendMessage` tools; otherwise, or if starting a session is refused, apply the review yourself.
+Each video gets its own Claude Code session (its thread), so one video's render never holds up another's review. The session Spotframe is attached to is the inbox: it passes each review on and goes straight back to waiting. Do this when you have the `start_session` and `SendMessage` tools (if they're only listed as deferred tools, load them first); otherwise, or if starting a session is refused, apply the review yourself.
 
 When a review comment reaches the inbox:
 
@@ -75,6 +80,8 @@ When a review comment reaches the inbox:
 2. **A thread exists:** send it the whole comment with `SendMessage`, starting "Apply this Spotframe review:". Add this video's path to that thread's entry if it isn't there yet, so the next render finds it too.
 3. **No thread yet:** start a session named "<video file name> review" in the project that renders the video (this session's folder if the video lives in it, otherwise the repository holding `video.path`). Its brief: "Use the spotframe skill to apply this Spotframe review. You are this video's thread: later reviews come from the inbox session, so don't run the helper's `wait`." then the whole comment. Record it in `threads.json` under the video's path, keeping the other entries.
 4. Reply in the comment thread in one line, such as "Passed to kestrel-act2.mp4 review", and stop: the thread reports progress and does the edits.
+
+If you are a video's thread, add each new render to `threads.json` when you open it: its path, with your own `name` and `session`. The next review of it then comes straight to you.
 
 ## Report progress
 
