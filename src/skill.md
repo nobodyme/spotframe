@@ -1,11 +1,11 @@
 ---
 name: spotframe
-description: Review a rendered video with the person in the Spotframe app (formerly Frame Notes, then Video Editor), where they pause on a frame, box the spot and write or dictate what should change. Use when asked to open, show or play a video in Spotframe (or "Frame Notes", "Video Editor", "the review app"), to wait for a video review, or to apply one ("apply the Spotframe review in ...").
+description: Review a rendered video with the person in the Spotframe app, where they pause on a frame, box the spot and write or dictate what should change. Use when asked to open, show or play a video in Spotframe (or "the review app"), to wait for a video review, or to apply one ("apply the Spotframe review in ...").
 ---
 
 # Spotframe
 
-Spotframe (earlier called Frame Notes, then Video Editor) is an artifact the person installs as a Mac app from the Claude desktop app: @@URL@@ . It plays a local video. The person pauses, drags a box over part of a frame and writes or dictates what should change. The app saves the notes to disk, and its Send to Claude button tells a waiting Claude session the review is ready.
+Spotframe is an artifact the person installs as a Mac app from the Claude desktop app: @@URL@@ . It plays a local video. The person pauses, drags a box over part of a frame and writes or dictates what should change. The app saves the notes to disk, and its Send to Claude button tells a waiting Claude session the review is ready.
 
 Everything goes through `~/.spotframe/`:
 
