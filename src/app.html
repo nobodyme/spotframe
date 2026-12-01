@@ -111,7 +111,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note .meta .sentmark { color: var(--ok); font-size: 12px; }
 .btn.send { width: 100%; height: 38px; justify-content: center; font-size: 13px; border-radius: 8px; }
 .pop.up { top: auto; bottom: calc(100% + 6px); left: 12px; right: 12px; width: auto; }
-.btn.route { gap: 7px; }
+/* Where Send goes: a line that names the destination, with an info icon that opens the explanation. */
+.btn.route { gap: 8px; width: calc(100% + 16px); margin: -4px -8px 0; padding: 0 8px; justify-content: flex-start; font-size: 12.5px; }
+.btn.route .w { flex: 1; min-width: 0; text-align: left; white-space: nowrap; }
+.btn.route b { color: var(--t1); font-weight: 500; }
+.btn.route .info { flex: none; width: 15px; height: 15px; border-radius: 50%; box-shadow: inset 0 0 0 1.4px currentColor; display: grid; place-items: center; font: 600 10px/1 var(--sans); color: var(--t3); }
+.btn.route:hover .info, .btn.route[aria-expanded="true"] .info { color: var(--t1); }
 .btn.route .rdot { width: 7px; height: 7px; border-radius: 50%; background: var(--t3); }
 .btn.route.on .rdot { background: var(--ok); box-shadow: 0 0 0 3px rgba(52,199,123,.18); }
 .pop .lbl { font-size: 11px; font-weight: 600; color: var(--t3); margin-bottom: -4px; }
@@ -411,7 +416,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     </div>
     <div class="sendbar">
       <div class="sendrow">
-        <button class="btn route" id="routeBtn" aria-haspopup="dialog" aria-expanded="false"><span class="rdot" aria-hidden="true"></span><span id="routeLabel">Claude</span></button>
+        <button class="btn route" id="routeBtn" aria-haspopup="dialog" aria-expanded="false" title="Where Send goes"><span class="rdot" aria-hidden="true"></span><span class="w" id="routeLabel">Sends to <b>Claude Code</b></span><span class="info" aria-hidden="true">i</span></button>
       </div>
       <textarea class="msg" id="msgText" rows="2" placeholder="Message to Claude (optional): what these changes are about as a whole" aria-label="Message to Claude"></textarea>
       <button class="btn pri send" id="sendBtn" disabled>Send to Claude</button>
@@ -1597,7 +1602,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function renderRoute() {
     const k = routeKind(), thread = k === "code" ? await threadFor() : null;
     $("routeBtn").classList.toggle("on", k !== "copy");
-    $("routeLabel").textContent = k === "code" ? "Claude Code" : "No Claude attached";
+    const label = $("routeLabel"); label.textContent = "";
+    if (k === "code") label.append("Sends to ", el("b", null, thread ? thread.name : "Claude Code"));
+    else label.append("No Claude Code session attached");
     $("routeText").textContent = k === "code"
       ? (thread ? `Send goes to the Claude Code session Spotframe is attached to, which passes this video's reviews to its own session, “${thread.name}”.` : "Send goes to the Claude Code session Spotframe is attached to, as a review comment.")
         + " Claude replies in the app's comments. To use a different session, attach Spotframe to it with /artifacts, or paste the app's link into that chat."

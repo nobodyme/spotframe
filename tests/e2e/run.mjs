@@ -125,7 +125,7 @@ try {
   check("Before Claude Code is set up, a banner offers to set it up", await until(async () => (await text(page, "#bannerBtn")) === "Set up Claude Code", 3000), await text(page, "#banner"));
   const hint = await text(page, ".hint");
   check("Hint bar lists the shortcuts", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Hide notes"].every((k) => hint.includes(k)), hint);
-  check("Send's destination reads Claude Code", (await until(async () => (await text(page, "#routeLabel")) === "Claude Code", 3000)), await text(page, "#routeLabel"));
+  check("Send's destination reads Sends to Claude Code, with an info icon that says it opens more", (await until(async () => (await text(page, "#routeLabel")) === "Sends to Claude Code", 3000)) && (await visible(page, "#routeBtn .info")), await text(page, "#routeLabel"));
   check("Send is disabled with no video", await page.isDisabled("#sendBtn"));
   check("A Dock badge left from an earlier run clears when nothing is left to check", await until(async () => (await sfState(page, "badge")) === "", 2000), await sfState(page, "badge"));
   await shot(page, "01-launch");
@@ -652,6 +652,7 @@ try {
   check("The bar goes once it's open", !(await visible(page, "#readyBar")));
   await page.click("#routeBtn");
   check("Where Send goes names the video's own Claude session", await until(async () => (await text(page, "#routeText")).includes("“a.mp4 review”"), 2000), await text(page, "#routeText"));
+  check("Send's destination names that session", (await text(page, "#routeLabel")) === "Sends to a.mp4 review", await text(page, "#routeLabel"));
   await page.keyboard.press("Escape");
   await page.click("#swBtn");
   check("The video left with unsent notes waits under Yours",
@@ -710,7 +711,7 @@ try {
     await until(async () => (await text(page, "#emptyAccess")) === "Install as app" && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
     await text(page, "#empty"));
   check("In a browser tab, there's no separate install banner", !(await visible(page, "#banner")), await text(page, "#banner"));
-  check("Without Claude attached, Send's destination says so", (await text(page, "#routeLabel")) === "No Claude attached", await text(page, "#routeLabel"));
+  check("Without Claude attached, Send's destination says so", (await text(page, "#routeLabel")) === "No Claude Code session attached", await text(page, "#routeLabel"));
   check("No script errors in the browser session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 } catch (e) {
