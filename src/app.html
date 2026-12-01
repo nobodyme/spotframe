@@ -557,7 +557,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const short = (t) => tc(t).replace(/^00:/, "");
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
   const slug = (s) => s.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "video";
-  const reviewId = (name, size) => `${slug(name)}-${size.toString(36)}`;
+  // Review ids stay in plain characters (they're folder names, and Claude passes them to the helper). A name with
+  // letters outside those would lose them, and two such names could collide, so it also gets a short hash of the full name.
+  const nameHash = (name) => { let h = 5381; for (const ch of name) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(36).slice(-4); };
+  const reviewId = (name, size) => `${slug(name)}${/[^\x00-\x7F]/.test(name) ? "-" + nameHash(name) : ""}-${size.toString(36)}`;
   const dirOf = (id) => `${ROOT}/reviews/${id}`;
   const basename = (p) => p.split("/").pop();
   const errText = (e) => (e && e.message) || String(e);
@@ -968,6 +971,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     await writeStatus({ state: "loading", path });
     try {
       await openLocal(path, previous, () => writeStatus({ state: "copying", path, message: "making a playable review copy" }));
+      // An earlier answer to the same review, left only with checks to make, is replaced by this one.
+      if (previous) {
+        const map = loadMap("fn:pending");
+        for (const [id, u] of Object.entries(map)) if (id !== S.id && u.answers === previous && !u.unsent) delete map[id];
+        lsSet("fn:pending", JSON.stringify(map)); refreshSwitch();
+      }
       await writeStatus({ state: "loaded", path, review: S.id });
       toast("Claude opened " + basename(path));
       if (wasTracking) {
@@ -995,10 +1004,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           if (req && typeof req.path === "string") {
             const prev = typeof req.previous === "string" ? req.previous : null;
             const go = () => openPath(req.path, prev);
+            // It answers the video on screen when it replies to that video's review, or is a newer answer to the
+            // review the version on screen answers (a second render of the same round, after a late note).
+            const reply = !!prev && (prev === S.id || (!!S.previous && S.previous.review === prev));
             // A new version of a review that isn't on screen waits in a bar instead of replacing what you're looking at.
-            if (S.video && prev && prev !== S.id) await offerReady(req.path, prev);
+            if (S.video && prev && !reply) await offerReady(req.path, prev);
             // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
-            else if (needsConfirm({ reply: prev === S.id })) askOpen(basename(req.path), go, { fromClaude: true, reply: req.previous === S.id, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
+            else if (needsConfirm({ reply })) askOpen(basename(req.path), go, { fromClaude: true, reply, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
             else await go();
           }
         }
@@ -1069,7 +1081,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The switcher lists them under Yours until both are done.
   function notePending() {
     const map = loadMap("fn:pending"), unsent = unsentOf(), check = S.prev ? checkCounts().unmarked : 0;
-    if ((unsent || check) && S.video.path) map[S.id] = { name: S.video.name, path: S.video.path, unsent, check, at: Date.now() };
+    if ((unsent || check) && S.video.path) map[S.id] = { name: S.video.name, path: S.video.path, unsent, check, answers: (S.previous && S.previous.review) || null, at: Date.now() };
     else delete map[S.id];
     lsSet("fn:pending", JSON.stringify(map));
   }

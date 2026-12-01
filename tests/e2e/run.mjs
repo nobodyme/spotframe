@@ -678,6 +678,12 @@ try {
   check("A folder instead of a video gets a plain answer", folderStatus?.state === "error" && folderStatus.message === "it's a folder, not a video file.", JSON.stringify(folderStatus));
   const noPath = await statusOf({ previous: null });
   check("A request with no video path is answered, so Claude isn't left waiting", noPath?.state === "error" && /needs "path"/.test(noPath.message || ""), JSON.stringify(noPath));
+  // Names in other scripts: each video still gets its own review folder, with an id the helper accepts.
+  const cjk1 = path.join(s.home, "視頻.mp4"), cjk2 = path.join(s.home, "影片.mp4");
+  fs.copyFileSync(CLIP, cjk1); fs.copyFileSync(CLIP, cjk2);
+  const idA = (await statusOf({ path: cjk1, previous: null }))?.review, idB = (await statusOf({ path: cjk2, previous: null }))?.review;
+  check("Two videos of the same size named in non-Latin letters get different review ids, in plain characters",
+    !!idA && !!idB && idA !== idB && /^[A-Za-z0-9._-]+$/.test(idA) && /^[A-Za-z0-9._-]+$/.test(idB), `${idA} / ${idB}`);
   check("No script errors in the no-ffmpeg session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -768,6 +774,19 @@ try {
   await page.click('#swPop .vrow:has-text("a.mp4")');
   check("Picking it reopens that version with the note to check",
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));
+  // A second render of the same round (Claude got a late note after opening its new version): it answers the same
+  // review as the version on screen, so it replaces that version instead of waiting in the bar as "another video".
+  const vA3 = path.join(s.home, "v3", "a.mp4");
+  fs.mkdirSync(path.dirname(vA3)); fs.copyFileSync(CLIP, vA3); fs.appendFileSync(vA3, Buffer.alloc(32));
+  fs.rmSync(path.join(s.home, ".spotframe/status.json"), { force: true });
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: vA3, previous: ridA }));
+  check("A newer answer to the same review opens in place of the version on screen, with the same notes to check",
+    await until(async () => readJSON(path.join(s.home, ".spotframe/status.json"))?.state === "loaded" && (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA3 && (await page.locator("#prevList > li").count()) === 1, 4000)
+      && !(await visible(page, "#readyBar")), JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
+  await page.click("#swBtn");
+  check("The version it replaced doesn't linger in the switcher",
+    await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Yours", "a.mp4 | On screen · 1 note to check", "b.mp4 | 1 note not sent"]), 2000), JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

@@ -20,6 +20,8 @@ const plan = JSON.parse(fs.readFileSync(planFile, "utf8"));
 const home = path.join(BUILD, "live/home");
 fs.mkdirSync(path.join(home, ".spotframe"), { recursive: true });
 fs.rmSync(outDir, { recursive: true, force: true });
+// A request left from an earlier run would be opened first when the page starts.
+for (const f of ["open.json", "status.json"]) fs.rmSync(path.join(home, ".spotframe", f), { force: true });
 const { server, url } = await serve();
 const browser = await chromium.launch();
 const { page, errors } = await openSession(browser, url, { access: "granted" }, { home });
@@ -27,10 +29,10 @@ const fail = async (why) => { await page.screenshot({ path: path.join(outDir, "f
 fs.mkdirSync(outDir, { recursive: true });
 
 // Open the video the way Claude does, so a new version carries the review it answers.
-fs.rmSync(path.join(home, ".spotframe/status.json"), { force: true });
+await sleep(1500);
 fs.writeFileSync(path.join(home, ".spotframe/open.json"), JSON.stringify({ path: plan.video, previous: plan.previous || null }));
 const st = await until(() => { try { const j = JSON.parse(fs.readFileSync(path.join(home, ".spotframe/status.json"), "utf8")); return ["loaded", "error", "queued"].includes(j.state) ? j : null; } catch { return null; } }, 15000);
-if (!st || st.state !== "loaded") await fail("the video didn't open: " + JSON.stringify(st));
+if (!st || st.state !== "loaded" || st.path !== plan.video) await fail("the video didn't open: " + JSON.stringify(st));
 const id = st.review;
 
 for (const [i, c] of (plan.checks || []).entries()) if (c) await page.locator("#prevList > li").nth(i).locator(c === "fixed" ? "button.fix" : "button.wrong").click();
