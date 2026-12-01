@@ -17,7 +17,7 @@ Everything goes through `~/.spotframe/`:
 | `reviews/<id>/review.json` | the app | the notes (below) |
 | `reviews/<id>/frames/<note id>.jpg` | the app | the frame the person paused on, with their box drawn on it |
 | `done.json` | the app | `{"review", "dir", "notes", "skill", "message", "at"}`: Send, when no Claude Code session is attached |
-| `reviews/<id>/progress.json` | Claude | `{"step", "detail", "at"}`: what Claude is doing with the review, shown as steps under Send |
+| `reviews/<id>/progress.json` | Claude | `{"step", "detail"}`: what Claude is doing with the review, shown as a progress bar under Send |
 
 ## Working without prompts
 
@@ -78,10 +78,10 @@ When a review comment reaches the inbox:
 
 ## Report progress
 
-Spotframe shows `reviews/<id>/progress.json` as steps under Send. Write the whole file with the Write tool at each stage, with the current UTC time:
+Spotframe shows `reviews/<id>/progress.json` as a progress bar under Send. Write the whole file with the Write tool at each stage:
 
 ```json
-{"step":"working","detail":"Shortening the 7:18 caption","at":"2026-12-01T14:05:09Z"}
+{"step":"working","detail":"Shortening the 7:18 caption"}
 ```
 
 - `received` when you pick the review up, e.g. "Read 3 notes".

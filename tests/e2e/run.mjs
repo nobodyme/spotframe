@@ -429,6 +429,9 @@ try {
   // waiting on a permission prompt writes it late. The comment was delivered, so after a
   // minute of silence the app must not suggest the session is closed.
   check("The review comment tells the session to load the Spotframe guide, so one started before the guide changed reads the current one", sent[0] && sent[0].includes("Load the spotframe skill first"), sent[0]);
+  check("The review comment gives the video's path and says what the review folder holds",
+    sent[0] && sent[0].includes(`\nVideo: ${CLIP}\n`) && sent[0].includes(`Review folder: ~/.spotframe/reviews/${rid}/ (review.json has every note in full`), sent[0]);
+  check("A first Send doesn't talk about new notes", sent[0] && !/new since the last Send/.test(sent[0]), sent[0]);
   check("The review comment tells Claude where to report progress", sent[0] && sent[0].includes(`~/.spotframe/reviews/${rid}/progress.json`), sent[0]);
   await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 90000; });
   const quiet = await until(async () => { const g = await prog(); return /\d+ min ago/.test(g.time) ? g.detail : null; }, 3000);
@@ -437,6 +440,12 @@ try {
   const progress =(step, detail) => fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step, detail, at: new Date().toISOString() }));
   progress("received", "Read 2 notes");
   check("Claude's received step shows as Claude has it, with Sent filled in", await until(async () => { const g = await prog(); return g.name === "Claude has it" && g.detail === "Read 2 notes" && g.bars[0] === "done" && g.bars[1] === "cur"; }, 3000), JSON.stringify(await prog()));
+  // A Claude session rarely knows the exact time: a wrong time in the file, or none, must not hide its report.
+  fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step: "working", detail: "Stamped with a wrong time", at: "2020-01-01T00:00:00Z" }));
+  check("A report stamped with a wrong time still shows, timed by when it was saved",
+    await until(async () => { const g = await prog(); return g.detail === "Stamped with a wrong time" && /^\d+s ago$/.test(g.time); }, 3000), JSON.stringify(await prog()));
+  fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step: "working", detail: "No time at all" }));
+  check("A report with no time in it shows too", await until(async () => (await prog()).detail === "No time at all", 3000), JSON.stringify(await prog()));
   progress("working", "Note 1 of 2: the box");
   check("Working shows what Claude is doing", await until(async () => (await prog()).detail === "Note 1 of 2: the box", 3000), JSON.stringify(await prog()));
   check("While Claude works, a menu bar item says so", await until(async () => (await sfState(page, "tray"))?.title === "Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));
@@ -463,7 +472,8 @@ try {
   await until(async () => (await comments(page)).length >= 2, 3000);
   sent = await comments(page);
   const lines = (sent[1] || "").split("\n").filter((l) => l.startsWith("- "));
-  check("The second send marks only the new note [new]", lines.filter((l) => l.includes("[new]")).length === 1 && lines.find((l) => l.includes("[new]"))?.includes("Late new note"), sent[1]);
+  check("The second send marks only the new note [new]", lines.filter((l) => l.startsWith("- [new]")).length === 1 && lines.find((l) => l.startsWith("- [new]"))?.includes("Late new note"), sent[1]);
+  check("The second send says one note is new and to add it to the round Claude is on", sent[1].includes("1 note is new since the last Send, marked [new]. You already have the rest: add the new one to the round you're on."), sent[1]);
   check("Once sent, the new note gets its sent mark too", await until(async () => (await page.locator("#noteList .sentmark").count()) === 3));
   await page.fill("#msgText", "Also keep the pacing calm");
   check("A message alone can be sent", await until(async () => (await text(page, "#sendBtn")) === "Send message" && !(await page.isDisabled("#sendBtn"))), await text(page, "#sendBtn"));
@@ -663,6 +673,11 @@ try {
   const replyStatus = await statusOf({ path: clipV2, previous: reviewIdFor(CLIP) });
   check("After a failed open, Claude's new version of the video on screen opens as its reply, not queued as another video",
     replyStatus?.state === "loaded" && (await page.evaluate(() => document.getElementById("fileLabel").title)) === clipV2, JSON.stringify(replyStatus));
+  // Requests Claude could get wrong: a folder, and a request with no path. Both get a plain answer at once.
+  const folderStatus = await statusOf({ path: path.join(s.home, "v2"), previous: null });
+  check("A folder instead of a video gets a plain answer", folderStatus?.state === "error" && folderStatus.message === "it's a folder, not a video file.", JSON.stringify(folderStatus));
+  const noPath = await statusOf({ previous: null });
+  check("A request with no video path is answered, so Claude isn't left waiting", noPath?.state === "error" && /needs "path"/.test(noPath.message || ""), JSON.stringify(noPath));
   check("No script errors in the no-ffmpeg session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

@@ -710,6 +710,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     lsSet("fn:opened", "1"); renderStart();
   }
 
+  // Claude's report on a review, timed by when the file was saved. A Claude session rarely knows the exact
+  // time, so a time it writes into the file isn't used: a wrong one would hide the report or misdate it.
+  async function readProgress(id) {
+    const f = dirOf(id) + "/progress.json";
+    try {
+      const [raw, st] = await Promise.all([S.fs.readFile(f, "utf8"), S.fs.stat(f)]);
+      const pr = JSON.parse(raw);
+      if (!pr || typeof pr.step !== "string") return null;
+      return { step: pr.step, detail: typeof pr.detail === "string" ? pr.detail : "", at: new Date(st.mtimeMs).toISOString() };
+    } catch { return null; }
+  }
   async function loadReview(previousId) {
     let data = null;
     try { data = JSON.parse(await S.fs.readFile(dirOf(S.id) + "/review.json", "utf8")); }
@@ -734,7 +745,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     renderSkill();
     // A round still in progress (for example after the app reloads) keeps showing its steps.
     if (S.sentAt) {
-      const pr = await S.fs.readFile(dirOf(S.id) + "/progress.json", "utf8").then(JSON.parse).catch(() => null);
+      const pr = await readProgress(S.id);
       if (pr && pr.step !== "ready" && Date.parse(pr.at || 0) >= S.sentAt - 5000) { S.trackSince = S.sentAt; S.progress = pr; S.resumeRound = true; }
     }
   }
@@ -908,6 +919,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     let st;
     try { st = await S.fs.stat(path); }
     catch (e) { if (!isMissing(e)) throw e; const err = new Error("it isn't at that path any more. It may have been moved or deleted."); err.code = "ENOENT"; throw err; }
+    if (st.isDirectory) throw new Error("it's a folder, not a video file.");
     const meta = { name: basename(path), size: st.size, path, previous };
     const ext = (path.split(".").pop() || "").toLowerCase();
     let bytes = null;
@@ -979,6 +991,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           lastInbox = st.mtimeMs; lsSet("fn:lastInbox", String(lastInbox));
           let req = null;
           try { req = JSON.parse(await S.fs.readFile(INBOX, "utf8")); } catch (e) { await writeStatus({ state: "error", message: "open.json is not valid JSON: " + errText(e) }); }
+          if (req && typeof req.path !== "string") await writeStatus({ state: "error", message: 'open.json needs "path": the video\'s absolute path' });
           if (req && typeof req.path === "string") {
             const prev = typeof req.previous === "string" ? req.previous : null;
             const go = () => openPath(req.path, prev);
@@ -991,7 +1004,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         }
       }
       if (S.trackSince && S.id) {
-        const pr = await S.fs.readFile(dirOf(S.id) + "/progress.json", "utf8").then(JSON.parse).catch(() => null);
+        const pr = await readProgress(S.id);
         if (pr && Date.parse(pr.at || 0) >= S.trackSince - 5000) {
           S.progress = pr; if (S.claude === "unclaimed") setClaude("waiting");
           if (pr.step === "error" && pr.at !== S.errNotified) { S.errNotified = pr.at; notify(`Claude needs you on ${S.video.name}: ${pr.detail || "open Spotframe to see what it needs"}`); }
@@ -1014,7 +1027,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function pollRounds() {
     const day = 24 * 3600 * 1000;
     for (const r of S.rounds) {
-      const pr = await S.fs.readFile(dirOf(r.id) + "/progress.json", "utf8").then(JSON.parse).catch(() => null);
+      const pr = await readProgress(r.id);
       if (!pr || Date.parse(pr.at || 0) < r.since - 5000) continue;
       if (pr.step === "error" && pr.at !== (r.progress && r.progress.at)) notify(`Claude needs you on ${r.name}: ${pr.detail || "open Spotframe to see what it needs"}`);
       r.progress = pr;
@@ -1742,10 +1755,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const head = [`${n} note${pl(n)}`];
     if (c.prevN) head.push(`last render: ${c.wrong} still wrong, ${c.fixed} fixed, ${c.unmarked} not checked`);
     // The progress line lets a session without the Spotframe guide still show the reviewer it has the review.
-    let t = `Spotframe review of ${S.video.name}: ${head.join("; ")}${skillPhrase()}.` + `\nReview folder with frames: ${dirOf(S.id)}/`
+    const fresh = prevSent ? S.notes.filter((x) => Date.parse(x.createdAt) > prevSent).length : 0;
+    let t = `Spotframe review of ${S.video.name}: ${head.join("; ")}${skillPhrase()}.`
+      + (S.video.path ? `\nVideo: ${S.video.path}` : "")
+      + `\nReview folder: ${dirOf(S.id)}/ (review.json has every note in full; frames/ has the picture for each)`
+      // On a second Send, say which notes Claude hasn't seen, so it adds them to the round it's on.
+      + (fresh && fresh < n ? `\n${fresh} note${pl(fresh)} ${fresh === 1 ? "is" : "are"} new since the last Send, marked [new]. You already have the rest: add the new one${pl(fresh)} to the round you're on.` : "")
       // A session started before the guide changed may not have read it; this makes it load the current one.
       + "\nLoad the spotframe skill first if you have it: it says how to apply this review, and when to pass it to this video's own session."
-      + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json with the Write tool as {"step":"received|working|rendering|ready|error","detail":"under 80 chars","at":"<UTC ISO time>"}, starting with received now.` + "\n";
+      + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json with the Write tool as {"step":"received|working|rendering|ready|error","detail":"under 80 chars"}, starting with received now.` + "\n";
     if (message) t += `Message from the reviewer:\n${message.slice(0, 1200)}\n`;
     if (c.prevN) {
       const checks = S.previous.checks || {};
