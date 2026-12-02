@@ -400,14 +400,14 @@ await run("E", "send and progress", async () => {
   // A second Send
   await boxNote(page, 2.4, "One more: the gull crosses the title, mask it out", [0.2, 0.15], [0.5, 0.45]);
   await deselect(page); await settle(page);
-  await E4(page, "second-send-new-note", "A note added after Send: it has no ✓, and Send reads “Send 1 new note”.", "writing a fourth note after the review was sent.");
+  await E4(page, "second-send-new-note", "A note added after Send: it says “Not sent” where the others have their ✓, and Send reads “Send 1 new note”.", "writing a fourth note after the review was sent.");
   await sendAndWait(page);
   await page.locator("#noteList > li").nth(0).hover();
   await page.locator("#noteList > li").nth(0).locator('button[title="Edit"]').click();
   await page.keyboard.insertText(" (about 40 px)");
   await page.locator("#noteList .editrow button", { hasText: "Save" }).click(); await sleep(300);
   await deselect(page); await settle(page);
-  await E4(page, "send-after-edit", "A sent note edited afterwards: it loses its ✓ and Send reads “Send 1 changed note”.", "editing the first note after Send.");
+  await E4(page, "send-after-edit", "A sent note edited afterwards: its ✓ becomes “Not sent” and Send reads “Send 1 changed note”.", "editing the first note after Send.");
   await done(s, "send and progress");
 });
 

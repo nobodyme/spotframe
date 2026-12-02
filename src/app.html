@@ -119,6 +119,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .msg:focus { box-shadow: inset 0 0 0 1px var(--ice); }
 .note .meta > span { white-space: nowrap; }
 .note .meta .sentmark { color: var(--ok); font-size: 12px; }
+.note .meta .notsent { font-size: 10.5px; line-height: 16px; padding: 0 5px; border-radius: 4px; color: var(--vio-text); background: var(--vio-soft); }
 /* A long label (several kinds of change, a message) wraps to a second line between words, never cut. */
 .btn.send { width: 100%; height: auto; min-height: 38px; padding: 7px 12px; justify-content: center; font-size: 13px; line-height: 1.3; border-radius: 8px; white-space: normal; text-align: center; text-wrap: balance; }
 .pop.up { top: auto; bottom: calc(100% + 6px); left: 12px; right: 12px; width: auto; }
@@ -1921,6 +1922,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       mark.title = "Sent to Claude at " + new Date(S.sentAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       mark.setAttribute("aria-label", "Sent to Claude");
       meta.appendChild(mark);
+    }
+    // Once notes of this video have gone to Claude, one that hasn't (new, or changed since) says so where the others have their ✓.
+    else if (u && S.lastSent.notes.length) {
+      const tag = el("span", "notsent", "Not sent");
+      tag.title = u.edited.includes(n) ? "Your change to this note isn't sent yet" : "Not sent to Claude yet";
+      meta.appendChild(tag);
     }
     meta.appendChild(el("span", "grow"));
     const p = el("p", null, n.text);

@@ -642,6 +642,7 @@ try {
     return [...document.querySelectorAll("#noteList img")].every((i) => i.getAttribute("src"));
   }));
   check("A message adds to what Send says", await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes + message"), await text(page, "#sendBtn"));
+  check("Before anything is sent, no note says Not sent", (await page.locator("#noteList .notsent").count()) === 0, await page.locator("#noteList .notsent").count());
   // Send with a note's edit box still open: what was typed there is what goes, and it's saved.
   await second.hover();
   await second.locator('button[aria-label="Edit note"]').click();
@@ -740,13 +741,16 @@ try {
   await page.keyboard.press("Enter");
   check("Adding a note re-enables Send and says one new note", await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note"), await text(page, "#sendBtn"));
   check("The new note has no sent mark until it is sent", (await page.locator("#noteList .sentmark").count()) === 2 && (await noteCount(page)) === 3);
+  check("Among sent notes, the new one says Not sent where the others have their ✓",
+    (await page.locator("#noteList .notsent").count()) === 1 && (await page.locator("#noteList > li", { hasText: "Late new note" }).locator(".notsent").textContent()) === "Not sent",
+    await page.locator("#noteList .notsent").count());
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length >= 2, 3000);
   sent = await comments(page);
   const lines = (sent[1] || "").split("\n").filter((l) => l.startsWith("- "));
   check("The second send marks only the new note [new]", lines.filter((l) => l.startsWith("- [new]")).length === 1 && lines.find((l) => l.startsWith("- [new]"))?.includes("Late new note"), sent[1]);
   check("The second send says one note is new and to add it to the round Claude is on", sent[1].includes("1 note is new since the last Send, marked [new]. You already have the rest: add the new one to the round you're on."), sent[1]);
-  check("Once sent, the new note gets its sent mark too", await until(async () => (await page.locator("#noteList .sentmark").count()) === 3));
+  check("Once sent, the new note gets its sent mark too, and nothing says Not sent", await until(async () => (await page.locator("#noteList .sentmark").count()) === 3 && (await page.locator("#noteList .notsent").count()) === 0));
   progress("received", "Read 3 notes");
   await until(async () => (await prog()).detail === "Read 3 notes", 3000);
   await page.fill("#msgText", "Also keep the pacing calm");
