@@ -1198,6 +1198,26 @@ try {
   check("No script errors in the frame-rate session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
+  /* ================= 13c2. The window: a long file name, a long note, the last frame, drops ================= */
+  section = "Window";
+  s = await session("window", { access: "granted" });
+  page = s.page;
+  {
+    // The end of a long name is what tells versions apart: at 960 wide its start shortens and its end shows.
+    const LONG = path.join(s.home, "Quarterly-launch-film_FINAL_final_v7_colour-graded_for-the-keynote-stage-export-v2.mp4");
+    fs.copyFileSync(CLIP, LONG);
+    await page.setViewportSize({ width: 960, height: 600 });
+    await openVideo(page, LONG);
+    const title = () => page.evaluate(() => {
+      const l = document.getElementById("fileLabel"), b = l.querySelector("b"), sp = l.querySelector("span"), lr = l.getBoundingClientRect(), br = b.getBoundingClientRect();
+      return { end: b.textContent, shown: br.left >= lr.left - 0.5 && br.right <= lr.right + 0.5, cut: sp.scrollWidth > sp.clientWidth + 1 };
+    });
+    check("At 960 wide a long file name keeps its end in sight and shortens its start", await until(async () => { const t = await title(); return t.shown && t.cut && t.end === "-export-v2.mp4"; }, 2000), JSON.stringify(await title()));
+    await page.setViewportSize({ width: 1360, height: 860 });
+  }
+  check("No script errors in the window session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
   /* ================= 13d. Dictation ================= */
   section = "Dictation";
   s = await session("dictation", { access: "granted", dictation: true });

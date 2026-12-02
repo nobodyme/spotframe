@@ -54,7 +54,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .top .l svg { flex: none; }
 .top .mid { display: flex; align-items: center; gap: 8px; color: var(--t2); font-weight: 500; min-width: 0; }
 .top .mid::before { content: ""; flex: none; width: 1px; height: 14px; margin-right: 4px; background: var(--bd2); }
-.top .mid .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A long file name shortens its start; its end, which tells versions apart, always shows. */
+.top .mid .name { display: flex; min-width: 0; white-space: nowrap; }
+.top .mid .name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.top .mid .name b { flex: none; }
 .top .mid b { color: var(--t1); font-weight: 500; }
 .top .mid { position: relative; }
 /* Video switcher: the file name opens a menu of every video you're working on */
