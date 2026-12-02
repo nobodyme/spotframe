@@ -309,6 +309,17 @@ try {
       await text(page, "#cTarget"));
     await page.keyboard.press("Escape");
     check("Esc drops that box", (await noteCount(page)) === 3 && (await page.locator("#ov .box").count()) === 0);
+    // The system can take the pointer away mid-drag (a gesture, a sheet): the drag ends there, and later moves don't draw.
+    await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(fb.x + fb.width * 0.4, fb.y + fb.height * 0.4, { steps: 4 });
+    await page.evaluate(() => document.getElementById("ov").dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: 1 })));
+    await page.mouse.move(fb.x + fb.width * 0.7, fb.y + fb.height * 0.7, { steps: 4 });
+    const midCancel = await page.evaluate(() => ({ boxes: document.querySelectorAll("#ov .box").length, drawing: document.getElementById("frame").classList.contains("drawing") }));
+    await page.mouse.up();
+    check("A drag the system cancels ends there: no box follows the pointer and releasing starts no note",
+      midCancel.boxes === 0 && !midCancel.drawing && !(await page.evaluate(() => document.getElementById("composer").classList.contains("active"))) && (await page.locator("#ov .box").count()) === 0,
+      `after cancel ${JSON.stringify(midCancel)}, after release: composer active ${await page.evaluate(() => document.getElementById("composer").classList.contains("active"))}`);
     // A draft whose note field lost focus still answers the keyboard and the Play button.
     await page.evaluate(() => { document.getElementById("v").currentTime = 1; });
     const st = await page.locator("#stage").boundingBox();
@@ -343,6 +354,11 @@ try {
     await blur();
     await page.keyboard.press("Escape");
     check("Esc goes back to the written note rather than dropping it", await until(async () => { const d = await draft(); return d.focus === "cText" && d.text === "keep me"; }, 2000), JSON.stringify(await draft()));
+    await blur();
+    await page.keyboard.press("n");
+    await page.keyboard.press("Escape");
+    check("N then Esc on a written note goes back to the note with its text",
+      await until(async () => { const d = await draft(); return d.focus === "cText" && d.text === "keep me" && d.active; }, 2000) && !(await page.evaluate(() => document.getElementById("frame").classList.contains("drawing"))), JSON.stringify(await draft()));
     // The note was started on one frame; a box drawn after scrubbing belongs to the frame it was drawn on.
     const sb = await page.locator("#seek").boundingBox();
     await page.mouse.click(sb.x + sb.width * 0.8, sb.y + sb.height / 2);
@@ -356,6 +372,40 @@ try {
       await until(async () => (await text(page, "#cTarget")) === "box · " + drawnAt, 2000) && (await page.inputValue("#cText")) === "keep me", `${await text(page, "#cTarget")} vs ${drawnAt}`);
     await page.keyboard.press("Escape");
     check("Esc in the note field still cancels it", await until(async () => { const d = await draft(); return d.text === "" && !d.active && d.boxes === 0; }, 2000) && (await noteCount(page)) === 3, JSON.stringify(await draft()));
+    // Stepping treats a draft as scrubbing does: an empty one goes; a written one stays, its box shown only on its own frame.
+    await page.evaluate(() => { document.getElementById("v").currentTime = 1; });
+    await sleep(200);
+    const dragBox = async () => {
+      await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
+      await page.mouse.down();
+      await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 6 });
+      await page.mouse.up();
+    };
+    await dragBox();
+    await page.click("#fwdFrame");
+    check("Forward one frame drops a box with nothing written", await until(async () => { const d = await draft(); return d.boxes === 0 && !d.active; }, 2000), JSON.stringify(await draft()));
+    await dragBox();
+    const boxedAt = await text(page, "#cTarget");
+    await page.keyboard.type("boxed");
+    await page.click("#fwdFrame");
+    const away = await draft();
+    await page.keyboard.press(",");
+    const back = await until(async () => { const d = await draft(); return d.boxes === 1 ? d : null; }, 2000);
+    check("Stepping off a written note's frame keeps the note but hides its box until you step back",
+      away.boxes === 0 && away.text === "boxed" && away.active && !!back && (await text(page, "#cTarget")) === boxedAt, `away ${JSON.stringify(away)}, back ${JSON.stringify(back)}, ${await text(page, "#cTarget")} vs ${boxedAt}`);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    // Leaving the empty note field for another box: what you type lands there, not in the player's shortcuts.
+    await page.click("#cText");
+    await page.click("#msgText");
+    await sleep(300);
+    await page.keyboard.type("note");
+    check("Leaving an empty note field for Message to Claude keeps the typing there",
+      (await page.inputValue("#msgText")) === "note" && (await page.evaluate(() => document.activeElement.id)) === "msgText" && !(await page.evaluate(() => document.getElementById("frame").classList.contains("drawing"))),
+      `"${await page.inputValue("#msgText")}", focus on ${await page.evaluate(() => document.activeElement.id)}`);
+    await page.fill("#msgText", "");
+    await focusStage(page);
+    if (await page.evaluate(() => document.getElementById("frame").classList.contains("drawing"))) await page.keyboard.press("Escape");
   }
   await shot(page, "02-notes");
 
@@ -409,6 +459,10 @@ try {
   check("Delete asks to confirm", delDialog && /Delete/i.test(delDialog.title), JSON.stringify(delDialog));
   if (delDialog) await page.click("#cfOk");
   check("Confirming deletes the note", await until(async () => (await noteCount(page)) === 2), await noteCount(page));
+  // Starting and cancelling a note hides only note taking's own tips, not another message.
+  await page.click("#cText");
+  await page.keyboard.press("Escape");
+  check("Cancelling a note leaves another message on screen", (await visible(page, "#toast")) && (await text(page, "#toast")) === "Note deleted.", `${await visible(page, "#toast")} "${await text(page, "#toast")}"`);
   check("The note is removed from disk", readJSON(path.join(rdir, "review.json"))?.notes.length === 2);
   check("Its frame picture is removed from disk", await until(() => !fs.existsSync(path.join(rdir, thirdFrame)), 2000));
 
@@ -658,6 +712,13 @@ try {
   await shot(page, "05-compare");
   await page.keyboard.press("c");
   check("C again flips back", await until(async () => !(await visible(page, "#abImg"))));
+  // Compare turned off before its picture has loaded: the picture must not land over the video afterwards.
+  await page.evaluate(() => { const b = document.getElementById("compareBtn"); b.click(); b.click(); });
+  await sleep(300);
+  check("Compare turned off before its picture loads leaves the video uncovered",
+    !(await visible(page, "#abImg")) && (await page.locator(".ab-tag").count()) === 0 && (await page.getAttribute("#compareBtn", "aria-pressed")) === "false",
+    `picture ${await visible(page, "#abImg")}, tags ${await page.locator(".ab-tag").count()}, pressed ${await page.getAttribute("#compareBtn", "aria-pressed")}`);
+  if (await visible(page, "#abImg")) await page.keyboard.press("c");
   // Playing on leaves the note's frame behind, so the note is no longer selected and C has nothing stale to compare with.
   await page.keyboard.press("Space");
   await sleep(500);
@@ -898,7 +959,58 @@ try {
   check("No script errors in the frame-rate session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
-  /* ================= 13d. Rounds on other videos ================= */
+  /* ================= 13d. Dictation ================= */
+  section = "Dictation";
+  s = await session("dictation", { access: "granted", dictation: true });
+  page = s.page;
+  await openVideo(page, CLIP);
+  const say = (kind, t) => page.evaluate(([kind, t]) => window.__sf.dict[kind](t), [kind, t]);
+  const field = () => page.inputValue("#cText");
+  await page.click("#micBtn");
+  check("The mic button starts dictating into a new note",
+    await until(async () => (await sfState(page, "dict")).starts === 1 && await page.evaluate(() => document.getElementById("micBtn").classList.contains("on") && document.activeElement.id === "cText"), 2000));
+  await say("partial", "make the");
+  check("What you're saying shows in the note field as you say it", (await field()) === "make the", await field());
+  await say("final", "make the logo bigger");
+  check("A finished phrase stays in the note field", (await field()) === "make the logo bigger ", await field());
+  await page.click("#micBtn");
+  check("The mic button stops dictating", await until(async () => (await sfState(page, "dict")).stops === 1 && !(await page.evaluate(() => document.getElementById("micBtn").classList.contains("on"))), 2000));
+  await page.focus("#cText");
+  await page.keyboard.press("Enter");
+  const dictRid = reviewIdFor(CLIP);
+  check("A dictated note saves like a typed one",
+    await until(() => readJSON(path.join(s.home, ".spotframe/reviews", dictRid, "review.json"))?.notes?.[0]?.text === "make the logo bigger", 3000),
+    JSON.stringify(readJSON(path.join(s.home, ".spotframe/reviews", dictRid, "review.json"))?.notes));
+  // The runtime can deliver the last phrase after it was told to stop: by then the note is saved or cancelled.
+  const listening = (n) => until(async () => (await sfState(page, "dict")).starts === n && await page.evaluate(() => document.getElementById("micBtn").classList.contains("on")), 2000);
+  await page.evaluate(() => { document.getElementById("v").currentTime = 2; });
+  await sleep(200);
+  await page.click("#micBtn");
+  await listening(2);
+  await say("partial", "too dark");
+  await page.keyboard.press("Enter");
+  await until(async () => (await noteCount(page)) === 2, 3000);
+  await say("final", "too dark here");
+  const afterSave = await field();
+  await page.click("#micBtn");
+  await listening(3);
+  await say("partial", "never mind");
+  await page.keyboard.press("Escape");
+  await say("final", "never mind that");
+  await page.click("#cText");
+  check("Dictated words that arrive after the note was saved or cancelled don't come back in the note field",
+    afterSave === "" && (await field()) === "", `after Return "${afterSave}", after Esc "${await field()}"`);
+  await page.click("#micBtn");
+  await listening(4);
+  await say("final", "the logo");
+  await page.keyboard.type("big");
+  await say("partial", "please");
+  check("Words typed while dictating stay when the next phrase comes in", (await field()) === "the logo big please", await field());
+  await page.keyboard.press("Escape");
+  check("No script errors in the dictation session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  /* ================= 13e. Rounds on other videos ================= */
   section = "Rounds";
   s = await session("rounds", { access: "granted" });
   page = s.page;
@@ -1341,14 +1453,23 @@ try {
   check("Cancel keeps the half-typed note, and Claude's answer becomes that you kept this video open",
     (await page.inputValue("#cText")) === "half typed" && await until(() => /^declined/.test(readJSON(path.join(s.home, ".spotframe/status.json"))?.message || ""), 2000),
     `"${await page.inputValue("#cText")}" / ${JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json")))}`);
-  // Claude sends it again, and this time another dialog takes that one's place (File → Open Video… asks about the
-  // half-typed note itself). Claude was told you're being asked, so it still gets a final answer.
+  // Claude asks again, and then a second time while its first question is still up: the second takes the first's place,
+  // and Claude was told you're being asked, so the first still gets its final answer, before the second is announced.
   const statusNow = () => readJSON(path.join(s.home, ".spotframe/status.json"));
+  await page.evaluate(() => {
+    const bridge = window.__fsBridge; window.__statuses = [];
+    window.__fsBridge = (op, p, arg) => {
+      if (op === "writeFile" && /status\.json$/.test(p)) { const j = JSON.parse(arg.text); window.__statuses.push(j.state + (/^declined/.test(j.message || "") ? " (declined)" : "")); }
+      return bridge(op, p, arg);
+    };
+  });
   fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: t2, previous: reviewIdFor(t1) }));
   await until(() => statusNow()?.state === "asking", 4000);
-  await clickMenu(page, ["File", "Open Video…"]);
-  check("When another dialog takes the place of the one Claude's video raised, Claude is told you kept this video open",
-    await until(() => /^declined/.test(statusNow()?.message || ""), 2000) && (await text(page, "#cfTitle")) === "Open another video?", `${JSON.stringify(statusNow())} / ${await text(page, "#cfTitle")}`);
+  await sleep(50);
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: t2, previous: reviewIdFor(t1) }));
+  check("When Claude's next question takes the place of its first, the first is answered that you kept this video open, then the next is announced",
+    await until(async () => (await page.evaluate(() => window.__statuses.length)) >= 3, 3000) && JSON.stringify(await page.evaluate(() => window.__statuses)) === JSON.stringify(["asking", "error (declined)", "asking"])
+      && (await text(page, "#cfTitle")) === "Open Claude's new version?", `${JSON.stringify(await page.evaluate(() => window.__statuses))} / ${await text(page, "#cfTitle")}`);
   if (await visible(page, "#confirm")) await page.click("#cfCancel");
   await page.click("#cText");
   await page.keyboard.press("Escape");
@@ -1383,6 +1504,106 @@ try {
     !!round3 && /last render: 1 still wrong, 1 fixed, 0 not checked/.test(round3) && /Still wrong, redo these[^]*wrong twice/.test(round3)
       && JSON.stringify(roundFile(t3)?.carried.map((n) => [n.text, n.from])) === JSON.stringify([["wrong twice", reviewIdFor(t1)]]), round3 + " / " + JSON.stringify(roundFile(t3)?.carried));
   check("No script errors in the third-round session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  /* ================= 13d1. Dialogs and Claude's questions ================= */
+  section = "Dialogs";
+  s = await session("dialogs", { access: "granted" });
+  page = s.page;
+  const [q1, q2, q3] = ["ask.mp4", "ask-v2.mp4", "ask-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); return f; });
+  const asked = () => readJSON(path.join(s.home, ".spotframe/status.json"));
+  const claudeAsks = (file, of) => fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: file, previous: reviewIdFor(of) }));
+  // Esc on the setup sheet is the same as its Not now button: the sheet closes and the skipped setup is remembered.
+  await clickMenu(page, ["Help", "Set Up Claude Code…"]);
+  await until(() => visible(page, "#setup"), 2000);
+  await page.keyboard.press("Escape");
+  check("Esc on the setup sheet is Not now: it closes and the skipped setup is remembered",
+    await until(async () => !(await visible(page, "#setup")), 1000) && !!(await page.evaluate(() => localStorage.getItem("fn:setupSkip"))),
+    `sheet ${await visible(page, "#setup")}, skip ${await page.evaluate(() => localStorage.getItem("fn:setupSkip"))}`);
+  await openVideo(page, q1);
+  await page.evaluate(() => { document.getElementById("v").currentTime = 0.5; });
+  await sleep(300);
+  await typedNote(page, "first");
+  await until(async () => (await noteCount(page)) === 1, 3000);
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length === 1, 3000);
+  // Claude's new version arrives while a note is half written. Focus can reach the field behind the dialog (Tab,
+  // or a click that lands there as it opens): one Esc then answers the dialog, and does not also throw the note away.
+  await page.click("#cText");
+  await page.keyboard.type("half a thought");
+  claudeAsks(q2, q1);
+  await confirmDialog(page);
+  await page.focus("#cText");
+  await page.keyboard.press("Escape");
+  check("With a note half written, one Esc closes Claude's question and keeps the note",
+    await until(async () => !(await visible(page, "#confirm")), 2000) && (await page.inputValue("#cText")) === "half a thought" && await until(() => /^declined/.test(asked()?.message || ""), 2000),
+    `dialog ${await visible(page, "#confirm")}, note "${await page.inputValue("#cText")}", ${JSON.stringify(asked())}`);
+  // The person opens a dialog of their own (File → Open Video…, with the note still half written), and Claude's new
+  // version arrives under it: the dialog stays what it was, and the version waits in the bar.
+  await clickMenu(page, ["File", "Open Video…"]);
+  check("File → Open Video… with a half-written note asks first", (await confirmDialog(page))?.title === "Open another video?");
+  claudeAsks(q2, q1);
+  check("Claude's new version doesn't replace a dialog you opened: it waits in the bar",
+    await until(() => asked()?.state === "queued", 3000) && (await text(page, "#cfTitle")) === "Open another video?" && (await text(page, "#readyBar")).includes("ask-v2.mp4"),
+    `${await text(page, "#cfTitle")} / ${JSON.stringify(asked())} / ${await text(page, "#readyBar")}`);
+  await page.click("#cfCancel");
+  // Claude asks again with the note still half written; finishing the note under the dialog changes what it says:
+  // it is now a note you haven't sent, and the dialog offers to send it first.
+  claudeAsks(q2, q1);
+  const staleDlg = await confirmDialog(page);
+  await page.focus("#cText");
+  await page.keyboard.press("Enter");
+  await until(async () => (await noteCount(page)) === 2, 3000);
+  check("Saving the note under Claude's question updates it: one note isn't sent, and it can be sent first",
+    staleDlg?.body === "The note you're writing now will be lost." && await until(async () => (await text(page, "#cfBody")) === "You have 1 note you haven't sent. It stays saved with this version and comes back when you open it again.", 2000)
+      && (await page.locator("#confirm .sf button:visible").allTextContents()).includes("Send note first"),
+    `${await text(page, "#cfBody")} / ${await page.locator("#confirm .sf button:visible").allTextContents()}`);
+  await page.click("#cfCancel");
+  // The version that waited in the bar answers the video on screen, so Open there asks about the unsent note, as Claude's own question would.
+  await page.click("#readyBtn");
+  const barDlg = await confirmDialog(page);
+  check("Open on the bar asks about an unsent note when that version answers the video on screen, and offers to send it first",
+    barDlg?.title === "Open Claude's new version?" && /^You have 1 note you haven't sent/.test(barDlg.body) && barDlg.buttons.includes("Send note first"), JSON.stringify(barDlg));
+  if (barDlg) await page.click("#cfSend");
+  check("Send note first sends it, then opens the new version", await until(async () => (await comments(page)).length === 2 && (await page.evaluate(() => document.getElementById("fileLabel").title)) === q2, 4000)
+    && !(await visible(page, "#readyBar")), `${(await comments(page)).length} comments, on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}`);
+  // A dialog is modal: the Mac menu's items do nothing under it, Tab stays inside it, and Esc closes it and nothing else.
+  await page.click("#cText");
+  await page.keyboard.type("under a dialog");
+  await clickMenu(page, ["File", "Open Video…"]);
+  await confirmDialog(page);
+  await clickMenu(page, ["Go", "Switch Video…"]);
+  await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+  await clickMenu(page, ["Help", "Set Up Claude Code…"]);
+  await sleep(300);
+  const openOnes = async () => `dialog ${await visible(page, "#confirm")}, switcher ${await visible(page, "#swPop")}, shortcuts ${await visible(page, "#keys")}, setup ${await visible(page, "#setup")}`;
+  check("Under a dialog, Switch Video, Keyboard Shortcuts and Set Up from the menu do nothing", (await openOnes()) === "dialog true, switcher false, shortcuts false, setup false", await openOnes());
+  const inDialog = () => page.evaluate(() => !!document.activeElement.closest("#confirm"));
+  let outside = null;
+  for (const k of ["Tab", "Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+    await page.keyboard.press(k);
+    if (!outside && !(await inDialog())) outside = `${k} reached ${await page.evaluate(() => document.activeElement.id || document.activeElement.tagName)}`;
+  }
+  check("Tab and Shift+Tab stay inside a dialog", !outside, outside);
+  await page.keyboard.press("Escape");
+  check("Esc closes the dialog and nothing else, and keeps the half-written note",
+    (await openOnes()) === "dialog false, switcher false, shortcuts false, setup false" && (await page.inputValue("#cText")) === "under a dialog", `${await openOnes()} / "${await page.inputValue("#cText")}"`);
+  // Boxing a spot with the mouse still down when Claude's question appears: letting go finishes the box, but must not
+  // put the cursor in the note field behind the dialog.
+  await focusStage(page);
+  await page.keyboard.press("n");
+  const fb = await frameBox(page);
+  await page.mouse.move(fb.x + fb.width * 0.3, fb.y + fb.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 4 });
+  claudeAsks(q3, q2);
+  await confirmDialog(page);
+  await page.mouse.up();
+  await sleep(200);
+  check("Letting go of a box under Claude's question leaves the focus off the note field behind it",
+    (await visible(page, "#confirm")) && (await page.evaluate(() => document.activeElement.id)) !== "cText", await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
+  await page.click("#cfCancel");
+  check("No script errors in the dialogs session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
   /* ================= 13d3. Two opens at once ================= */
@@ -1471,6 +1692,15 @@ try {
   await sleep(300);
   await typedNote(page, "at the very end");
   check("A note at the very end of the video is stamped with its last frame", (await savedNote("at the very end"))?.tc === "00:00:03:29", JSON.stringify(await savedNote("at the very end")));
+  {
+    const fb = await frameBox(page);
+    await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 5 });
+    await page.mouse.up();
+    check("A box drawn at the very end stays on screen while you write its note", (await page.locator("#ov .box").count()) === 1, await page.locator("#ov .box").count());
+    await page.keyboard.press("Escape");
+  }
   // A drag that stays flat (a line under something) can't box an area: it marks the spot, as a click does.
   await page.evaluate(() => { document.getElementById("v").currentTime = 0.5; });
   await sleep(300);

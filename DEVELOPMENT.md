@@ -51,6 +51,29 @@ A round is one review's trip to Claude and back. `S.rounds` holds one record per
 
 "Sent", "waiting" and "unclaimed" (`#foot[data-state]`) are not stored: `renderFoot` works them out from `via` and the age of the Send.
 
+## Overlays
+
+At most one dialog, sheet or popover is open, and `S.overlay` says which: `null`, or `{ kind, close(result), focus() }` with `kind` one of `confirm`, `setup`, `keys` (the three modals), `switch`, `skill`, `route` (popovers). `overlay(next, result)` is the only thing that changes it: it shows that overlay, hides the others (and sets `aria-expanded` on a popover's button), and tells the one it replaces how it ended, `"replaced"` or the `result` passed to `overlay(null, result)` (`"cancel"` by default). Never read or write the `hidden` of these elements; read `S.overlay`.
+
+`ask({ title, body, ok, danger, send, focus })` opens the confirm dialog and returns a promise of the answer: `"ok"`, `"send"`, `"cancel"` (Cancel, Esc, or its video leaving the screen) or `"replaced"`. `confirmDelete`, `askOpen` and `clearOldReviews` just await it; the three buttons are wired once. `askOpen` also sets `claude` (Claude's video raised it, so Claude is owed an answer), `settled` (the promise of that answer, which `tick` awaits before announcing the next question) and `refill` (`render()` calls it, so the dialog says what is true after a note is saved under it).
+
+`overlayKey` is the first thing the document keydown handler asks. A modal swallows every key, closes on Esc and keeps Tab inside; the switcher takes its arrows; Esc closes a popover. One `pointerdown` listener closes a popover when the click is outside it and its button. Under a modal the Mac menu's items do nothing (the two Help sheets still swap), and Claude's new version never replaces a modal the person opened: it waits in the ready bar.
+
+## Note taking
+
+`S.note` is the one value for where a note being written stands, and `note(ev)` the one function that changes it: the pure `nextNote(was, ev)` picks the next state and `renderNote` derives the rest (the drawing cursor, the note field's highlight, the box, the timecode label, the hint, and focus only when the event names it). Every state but `none` holds the draft `{t, rect}` (`rect` null is the whole frame) and, while dictating into it, `dict: {base}`: the text before the phrase being heard, so a phrase that arrives after the note was saved or cancelled is dropped. The text lives only in the note field. Editing a saved note (`S.edit`) is separate. Code outside note taking reads it through `hasDraft()` and the read-only `S.mode` (`idle`, `draw`, `compose`).
+
+| Event | none | aiming | dragging | writing |
+|---|---|---|---|---|
+| `write` (field, Add, mic; release; Return while aiming) | writing | writing | writing | writing |
+| `aim` (N) | aiming | | | aiming |
+| `drag` (a press that moves, or a press while aiming) | dragging | dragging | | dragging |
+| `aside` (every seek and step, select a note, Esc while aiming or dragging, a cancelled drag) | | none, or writing if text | none, or writing if text | none, or writing if text |
+| `cancel` (Esc in the field, save, play, another video) | | none | none | none |
+| `dictate` (mic, typing while dictating) / `heard` (a finished phrase) | | sets / extends the draft's dictation base | same | same |
+
+`write` with a box or `null` re-pins the draft to the frame on screen; without one it keeps the draft. The draft's box shows only while its frame is on screen. A blank cell leaves the state as it is.
+
 ## Testing
 
 ```bash
@@ -62,11 +85,11 @@ Three layers. Each catches what the others can't.
 
 | Layer | Command | Catches | Blind to |
 |---|---|---|---|
-| End-to-end | `make e2e` (~30 s, headless) | Every feature, driven with real mouse and keys in Chromium: opening videos, notes (box, spot, whole frame), edit, delete, Clear all, frame stepping and shortcuts, both seek bars, Frames/Text, ⌘B, skills, Send and its states, Claude's progress steps, a new version from Claude, Last render checks and Compare, the switch confirmations, the start screens without file access (installed app and browser tab), the frame rate read from the video's header (24 and 29.97 fps fixtures), review copies, the Mac menus, notifications, Dock badge and menu bar item, the video switcher and picking up where you left off. Checks the screen, the files on disk and what would be sent to Claude | The real Claude desktop runtime |
+| End-to-end | `make e2e` (~30 s, headless) | Every feature, driven with real mouse and keys in Chromium: opening videos, notes (box, spot, whole frame, dictated), edit, delete, Clear all, frame stepping and shortcuts, both seek bars, Frames/Text, ⌘B, skills, Send and its states, Claude's progress steps, a new version from Claude, Last render checks and Compare, the switch confirmations, the start screens without file access (installed app and browser tab), the frame rate read from the video's header (24 and 29.97 fps fixtures), review copies, the Mac menus, notifications, Dock badge and menu bar item, the video switcher and picking up where you left off. Checks the screen, the files on disk and what would be sent to Claude | The real Claude desktop runtime |
 | Live round | `node tests/live/review.mjs plan.json out-dir`, then a real Claude Code session (below) | What Claude does with a real review: reading the guide, progress, rendering, opening its new version in the installed app, a second Send, the next round, one session per video | Clicks in the installed app, and the comment channel (Send is recorded, then passed to the session by hand) |
 | Manual | The list below, in the installed app | What only the desktop app and the platform do | Nothing, but it's slow |
 
-The end-to-end test swaps the Claude desktop runtime (`window.claude`) for a stand-in, `tests/e2e/fake-claude.js`: file access goes to a throwaway folder, Allow answers yes, and Send is recorded instead of posted. Everything else is the real page in a real browser. It writes `build/e2e/report.md`, screenshots and a video per session, and exits 0 only if every check passed. It never touches your screen.
+The end-to-end test swaps the Claude desktop runtime (`window.claude`) for a stand-in, `tests/e2e/fake-claude.js`: file access goes to a throwaway folder, Allow answers yes, Send is recorded instead of posted, and the test speaks for dictation. Everything else is the real page in a real browser. It writes `build/e2e/report.md`, screenshots and a video per session, and exits 0 only if every check passed. It never touches your screen.
 
 When you fix a bug, add the check that would have caught it to `tests/e2e/run.mjs` first, and see it fail.
 
