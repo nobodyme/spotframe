@@ -811,9 +811,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const { meta, blob, dims } = await loadVideo(req, say);
     const rate = await frameRate(blob), fps = rate || DEFAULT_FPS;
     const id = reviewId(meta.name, meta.size);
-    let data = null;
+    // A review.json that is there but can't be read is kept: the next save puts it aside first (save).
+    let data = null, unreadable = false;
     try { data = JSON.parse(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
-    catch (e) { if (!errText(e).startsWith("ENOENT")) console.warn(e); }
+    catch (e) { if (!errText(e).startsWith("ENOENT")) { console.warn(e); unreadable = true; } }
     const previousId = req.previous || null;
     let previous = (data && data.previous) || null, prev = null, prevError = null;
     let skill = data && "skill" in data ? data.skill : defaultSkill();
@@ -832,7 +833,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // A second render of the same round keeps the marks made on the render before it, for the notes it still lists.
     if (linked && prev) previous.checks = keepMarks(await earlierMarks(previousId, id), prev);
     return {
-      blob, id, fps, fpsKnown: !!rate, linked, prevError,
+      blob, id, fps, fpsKnown: !!rate, linked, prevError, unreadable,
+      // With the review it answers unreadable, the notes this one carries stay as its file has them.
+      carriedKeep: prevError && data && Array.isArray(data.carried) ? data.carried : null,
       video: { name: meta.name, size: meta.size, path: meta.path || null, duration: dims.duration, width: dims.width, height: dims.height, fps: +fps.toFixed(3) },
       notes: (data && data.notes) || [], previous, prev, skill, message: (data && data.message) || null,
       changedAt: (data && data.changedAt) || 0, sentAt: (data && data.sentAt) || 0, lastSent: (data && data.lastSent) || [],
@@ -871,7 +874,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     Object.assign(S, {
       fps: next.fps, fpsKnown: next.fpsKnown, video: next.video, id: next.id, notes: next.notes, previous: next.previous, prev: next.prev,
       skill: next.skill, message: next.message, changedAt: next.changedAt, sentAt: next.sentAt, lastSent: next.lastSent, sel: null,
+      unreadable: next.unreadable, carriedKeep: next.carriedKeep,
     });
+    banner(next.unreadable ? "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list." : null);
     setCompare(false);
     $("msgText").value = lsGet("fn:msg:" + S.id) || "";
     // What needs the player's own copy of the video waits for it: the marks, the filmstrip, and the place you left it at.
@@ -918,12 +923,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!S.id) return;
     if (!(opts && opts.sent)) S.changedAt = Date.now();
     // The folder is fixed now too: another video can be on screen by the time the writes run.
-    const carried = S.prev ? S.prev.notes.filter((n) => (S.previous.checks || {})[n.id] !== "fixed") : [];
+    const carried = S.prev ? S.prev.notes.filter((n) => (S.previous.checks || {})[n.id] !== "fixed") : S.carriedKeep || [];
+    const aside = S.unreadable, screen = S.screenN; S.unreadable = false;
     const dir = dirOf(S.id), data = { version: 1, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, changedAt: S.changedAt, sentAt: S.sentAt, lastSent: S.lastSent, updatedAt: new Date().toISOString() };
     try {
       await S.fs.mkdir(dir + "/frames", { recursive: true });
+      // The notes that couldn't be read go beside the new ones, not under them.
+      if (aside) await S.fs.copyFile(dir + "/review.json", `${dir}/review-unreadable-${Date.now()}.json`);
       await S.fs.writeFile(dir + "/review.json", JSON.stringify(data, null, 2), "utf8");
-    } catch (e) { toast("Couldn't save notes: " + errText(e), 6000); }
+    } catch (e) { if (aside && S.screenN === screen) S.unreadable = true; toast("Couldn't save notes: " + errText(e), 6000); }
     notePending();
   }
 
@@ -1318,6 +1326,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const keep = Object.entries(map).sort((a, b) => b[1].at - a[1].at).slice(0, 50);
     lsSet("fn:place", JSON.stringify(Object.fromEntries(keep)));
   }
+  // Quitting or reloading leaves the video on screen too.
+  window.addEventListener("pagehide", rememberPlace);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) rememberPlace(); });
   function restorePlace() {
     const p = loadMap("fn:place")[S.id];
     if (!p) return;

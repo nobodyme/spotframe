@@ -964,6 +964,38 @@ try {
   await typedNote(page, "at one second");
   const r24 = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(clip24), "review.json")), 3000);
   check("Claude gets the real frame rate and a timecode in it", r24?.video?.fps === 24 && r24?.notes?.[0]?.tc === "00:00:01:00", JSON.stringify({ fps: r24?.video?.fps, tc: r24?.notes?.[0]?.tc }));
+  // The app quits (here: reloads) with that video on screen: it comes back where it was left.
+  await page.reload();
+  await openVideo(page, clip24);
+  check("The place in the video on screen is remembered across a quit", await until(async () => (await text(page, "#tcNow")) === "00:00:01:00", 3000), await text(page, "#tcNow"));
+  // A video whose saved notes are damaged: they aren't written over by the next save, and the app says so.
+  const damaged = path.join(s.home, "damaged.mp4");
+  fs.copyFileSync(CLIP, damaged); fs.appendFileSync(damaged, Buffer.alloc(8));
+  const damagedDir = path.join(s.home, ".spotframe/reviews", reviewIdFor(damaged));
+  fs.mkdirSync(damagedDir, { recursive: true });
+  fs.writeFileSync(path.join(damagedDir, "review.json"), '{"notes": [{"id": "n1", "text": "lost?"');
+  await openVideo(page, damaged);
+  await until(async () => (await text(page, "#fileLabel")).includes("damaged"), 3000);
+  check("A video whose saved notes can't be read says so", await until(async () => (await visible(page, "#banner")) && (await text(page, "#bannerText")) === "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list.", 3000),
+    await text(page, "#bannerText"));
+  await typedNote(page, "after the damage");
+  const asides = () => fs.readdirSync(damagedDir).filter((f) => /^review-unreadable-.*\.json$/.test(f));
+  check("The next save keeps the notes that couldn't be read, beside the new ones",
+    await until(() => readJSON(path.join(damagedDir, "review.json"))?.notes?.[0]?.text === "after the damage" && asides().length === 1 && fs.readFileSync(path.join(damagedDir, asides()[0]), "utf8").includes('"lost?"'), 3000),
+    `${fs.readFileSync(path.join(damagedDir, "review.json"), "utf8").slice(0, 80)} / ${JSON.stringify(asides())}`);
+  // A new version whose earlier review can't be read: its own record of the notes it carries isn't emptied.
+  const [older, newer] = ["older.mp4", "newer.mp4"].map((n, i) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(20 + i)); return f; });
+  const olderDir = path.join(s.home, ".spotframe/reviews", reviewIdFor(older)), newerDir = path.join(s.home, ".spotframe/reviews", reviewIdFor(newer));
+  fs.mkdirSync(olderDir, { recursive: true }); fs.mkdirSync(newerDir, { recursive: true });
+  fs.writeFileSync(path.join(olderDir, "review.json"), "{ damaged");
+  const carriedNote = { id: "nold", t: 1, tc: "00:00:01:00", rect: null, text: "carried along", frame: "frames/nold.jpg", from: "earliest-1" };
+  fs.writeFileSync(path.join(newerDir, "review.json"), JSON.stringify({ version: 1, notes: [], previous: { review: reviewIdFor(older), checks: {} }, carried: [carriedNote], changedAt: 0, sentAt: 0, lastSent: [] }));
+  await openVideo(page, newer);
+  await until(async () => (await text(page, "#fileLabel")).includes("newer"), 3000);
+  await typedNote(page, "a note on the new version");
+  check("When the earlier review can't be read, saving keeps the notes the new version carries",
+    await until(() => readJSON(path.join(newerDir, "review.json"))?.notes?.length === 1, 3000) && JSON.stringify(readJSON(path.join(newerDir, "review.json"))?.carried?.map((n) => n.text)) === JSON.stringify(["carried along"]),
+    JSON.stringify(readJSON(path.join(newerDir, "review.json"))?.carried));
   check("No script errors in the frame-rate session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
