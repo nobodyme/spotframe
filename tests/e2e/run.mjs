@@ -1775,10 +1775,15 @@ try {
     await until(async () => /needs your OK to send comments/.test(await text(page, "#toast")), 3000) && !(await page.isDisabled("#sendBtn")) && (await page.locator("#noteList .sentmark").count()) === 0,
     `${await text(page, "#toast")} / ${await text(page, "#sendBtn")}`);
   check("It leaves your clipboard alone too: you're asked to press Send again, not to paste anything", (await copied(page)).length === 0, JSON.stringify(await copied(page)));
+  const routeNow = () => page.evaluate(() => { const b = document.getElementById("routeBtn"); return { text: [...b.querySelectorAll(".w")].filter((e) => !e.hidden).map((e) => e.textContent).join(" | "), dot: getComputedStyle(b.querySelector(".rdot")).backgroundColor }; });
+  const green = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ok").trim());
+  check("After a Send fails, the line over the message box says so in plain words, with no green dot",
+    await until(async () => { const r = await routeNow(); return r.text === "Not sent. Press Send again and choose Allow." && r.dot !== "rgb(52, 199, 123)"; }, 2000), JSON.stringify(await routeNow()) + " " + green);
   // Allowed the next time, the note goes. A later Send that is refused leaves the round that's going as it was.
   await page.evaluate(() => { window.__SF_CONFIG.sendError = null; });
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length === 1, 3000);
+  check("Once a Send goes, the line says where Send goes again", await until(async () => (await routeNow()).text === "Sends to Claude Code", 2000), JSON.stringify(await routeNow()));
   const going = path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "progress.json");
   fs.writeFileSync(going, JSON.stringify({ step: "working", detail: "Note 1 of 1" }));
   await until(async () => (await stepsNow()) === "Working on your notes | Note 1 of 1", 3000);

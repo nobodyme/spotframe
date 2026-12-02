@@ -122,6 +122,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .btn.route:hover .info, .btn.route[aria-expanded="true"] .info { color: var(--t1); }
 .btn.route .rdot { width: 7px; height: 7px; border-radius: 50%; background: var(--t3); }
 .btn.route.on .rdot { background: var(--ok); box-shadow: 0 0 0 3px rgba(52,199,123,.18); }
+/* A Send that failed says so here until the next one. */
+.btn.route.fail .rdot { background: var(--warn); box-shadow: none; }
+.btn.route .fail { color: var(--warn); }
 .pop .lbl { font-size: 11px; font-weight: 600; color: var(--t3); margin-bottom: -4px; }
 .pop .btn.pick { background: var(--raised); color: var(--t1); }
 .pop .btn.pick:hover { background: var(--hover); }
@@ -462,7 +465,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     </div>
     <div class="sendbar">
       <div class="sendrow">
-        <button class="btn route" id="routeBtn" aria-haspopup="dialog" aria-expanded="false" title="Where Send goes"><span class="rdot" aria-hidden="true"></span><span class="w" id="routeLabel">Sends to <b>Claude Code</b></span><span class="info" aria-hidden="true">i</span></button>
+        <button class="btn route" id="routeBtn" aria-haspopup="dialog" aria-expanded="false" title="Where Send goes"><span class="rdot" aria-hidden="true"></span><span class="w" id="routeLabel">Sends to <b>Claude Code</b></span><span class="w fail" id="routeFail" hidden></span><span class="info" aria-hidden="true">i</span></button>
       </div>
       <textarea class="msg" id="msgText" rows="2" placeholder="Message to Claude (optional): what these changes are about as a whole" aria-label="Message to Claude"></textarea>
       <button class="btn pri send" id="sendBtn" disabled>Send to Claude</button>
@@ -565,6 +568,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     get mode() { return { none: "idle", aiming: "draw", dragging: "draw", writing: "compose" }[this.note.kind]; },
     busy: false, strip: null, stripToken: 0,
     overlay: null,
+    sendFail: null,   // { id, text }: the last Send of that review failed, said over the message box
   };
   const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
 
@@ -1626,6 +1630,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     btn.disabled = !st.enabled; btn.textContent = st.label;
     $("msgText").placeholder = replying() ? "Reply to Claude…" : "Message to Claude (optional): what these changes are about as a whole";
     $("compareBtn").disabled = !(S.sel && S.sel.startsWith("p:"));
+    renderRouteFail();
+  }
+  // The last Send from the video on screen failed: the line over the message box says so until the next one.
+  function renderRouteFail() {
+    const f = S.sendFail && S.sendFail.id === S.id ? S.sendFail.text : "";
+    $("routeBtn").classList.toggle("fail", !!f);
+    $("routeLabel").hidden = !!f; $("routeFail").hidden = !f; $("routeFail").textContent = f;
   }
   // What Send would do now, from what is unsent: { enabled, label }.
   function sendState() {
@@ -1996,6 +2007,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const label = $("routeLabel"); label.textContent = "";
     if (k === "code") label.append("Sends to ", el("b", null, thread ? thread.name : "Claude Code"));
     else label.append("No Claude Code session attached");
+    renderRouteFail();
     $("routeText").textContent = k === "code"
       ? (thread ? `Send goes to the Claude Code session Spotframe is attached to, which passes this video's reviews to its own session, “${thread.name}”.` : "Send goes to the Claude Code session Spotframe is attached to, as a review comment.")
         + " Claude replies in the app's comments. To use a different session, attach Spotframe to it with /artifacts, or paste the app's link into that chat."
@@ -2144,6 +2156,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!S.video || sendingHere()) return;
     commitEdit();
     askAlerts();
+    S.sendFail = null;
     // What goes out is read now, and the result is recorded for this review: another video can be on screen
     // by the time the answer comes ("Send notes first", then Claude's new version).
     const rid = S.id, name = S.video.name, prevSent = S.sentAt || 0, prevMessage = S.message, prevList = S.lastSent, u = unsent();
@@ -2167,8 +2180,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       lsSet("fn:msg:" + rid, ""); if (S.id === rid) $("msgText").value = "";
       roundEvent(rid, { type: "sent", via, prompt }); render();
     };
-    const fail = async (msg) => {
+    const fail = async (msg, short) => {
       const here = S.id === rid;
+      S.sendFail = { id: rid, text: short };
       // A Send that didn't go leaves the round before it as it was: Claude may still be working on that one.
       if (here) { S.sentAt = prevSent; S.message = prevMessage; S.lastSent = prevList; save(); }
       else {
@@ -2194,8 +2208,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         .catch((e) => {
           // Declining the desktop app's "comment as you" prompt isn't a connection problem: say what to do instead.
           const why = `${(e && e.code) || ""} ${errText(e)}`;
-          if (/consent_required/.test(why)) fail("Not sent: Spotframe needs your OK to send comments to Claude. Press Send again and choose Allow.");
-          else { copy(prompt); fail("Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude."); }
+          if (/consent_required/.test(why)) fail("Not sent: Spotframe needs your OK to send comments to Claude. Press Send again and choose Allow.", "Not sent. Press Send again and choose Allow.");
+          else { copy(prompt); fail("Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude.", "Couldn't reach Claude Code. Not sent."); }
           checkRoutes();
         });
       return;
@@ -2206,7 +2220,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         await saved;
         if (reply === null) await S.fs.writeFile(DONE, done, "utf8");
         sent("copy", prompt);
-      } catch (e) { fail("Couldn't signal Claude: " + errText(e)); }
+      } catch (e) { fail("Couldn't signal Claude: " + errText(e), "Couldn't save the review. Try again."); }
     })();
   };
 
