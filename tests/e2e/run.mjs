@@ -1140,6 +1140,16 @@ try {
   check("A round Claude says is ready stays listed as with Claude until its new version arrives",
     await until(async () => (await swRows()).includes("kd.mp4 | New version sent"), 3000), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
+  // Its new version waits in the bar, and can't be opened here (it would need a review copy, and there's no ffmpeg).
+  const kD2 = path.join(s.home, "v2", "kd.mp4");
+  fs.writeFileSync(kD2, Buffer.alloc(5000, 7));
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: kD2, previous: reviewIdFor(kD) }));
+  await until(async () => (await text(page, "#readyText")) === "Claude's new version of kd.mp4 is ready.", 3000);
+  await page.click("#readyBtn");
+  await until(async () => (await text(page, "#toast")).startsWith("Couldn't open kd.mp4"), 4000);
+  await sleep(1200);
+  check("An Open from the bar that fails keeps offering that new version in the bar",
+    (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "Claude's new version of kd.mp4 is ready.", `${await text(page, "#toast")} / bar: ${await visible(page, "#readyBar")}`);
   check("No script errors in the kept-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

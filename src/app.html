@@ -1188,10 +1188,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("readyText").textContent = `Claude's new version of ${r.answer.name} is ready.` + (all.length > 1 ? ` (${all.length - 1} more)` : "");
     $("readyBtn").onclick = () => openReady(r);
   }
-  const openReady = (r) => askOpen(r.answer.name, () => {
-    roundEvent(r.id, { type: "drop" });
-    openPath(r.answer.path, r.id);
-  }, { fromClaude: true });
+  // The bar keeps offering it until it has opened: openBlob ends the round then.
+  const openReady = (r) => askOpen(r.answer.name, () => openPath(r.answer.path, r.id), { fromClaude: true });
 
   /* ---------- video switcher ---------- */
   // Every video you're working on, from the file name in the title bar: the ones that need you, the ones
