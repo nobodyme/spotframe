@@ -1189,7 +1189,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         return was || { id: ev.id, name: ev.name, path: ev.path, phase: "opened", via: "code", since: ev.at, report: null, stage: 0, answer: null, before: null };
       // Claude's new version, for a review that isn't on screen: it waits in the bar. A newer one replaces it.
       // "of" is the name of the video the review was on.
-      case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, of: ev.of, version: ev.version, at: ev.at } };
+      case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, of: ev.of, version: ev.version, check: ev.check, at: ev.at } };
       // Claude's new version of the review opened: the round is over, and nothing waits in the bar for it. A late Send (notes sent from the dialog that
       // asked first) went after Claude rendered it, so that round goes on, shown under the new version.
       case "answerOpened":
@@ -1226,7 +1226,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function offerReady(path, prev) {
     // The bar says which video this is a new version of: the one the review was on.
     const p = await S.fs.readFile(dirOf(prev) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
-    roundEvent(prev, { type: "answer", path, name: basename(path), of: p && p.video ? p.video.name : basename(path), version: p ? p.version + 1 : null, at: Date.now() });
+    roundEvent(prev, { type: "answer", path, name: basename(path), of: p && p.video ? p.video.name : basename(path), version: p ? p.version + 1 : null, check: p ? (p.notes || []).length + (p.carried || []).length : 0, at: Date.now() });
     await writeStatus({ state: "queued", path, review: prev, message: "the person is on another video; Spotframe offers this one to open when they're ready" });
   }
   // The latest new version waiting, and how many others wait: that count opens the switcher, which lists them.
@@ -1302,11 +1302,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // blue Claude working, a blue ring sent and not picked up yet, a violet ring notes not sent, grey the video on screen.
   async function switchRows() {
     const rows = [];
-    for (const r of waitingRounds()) {
-      const prev = await S.fs.readFile(dirOf(r.id) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
-      const k = prev ? (prev.notes || []).length + (prev.carried || []).length : 0;
-      rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.name, sub: "New version ready" + (k ? ` · ${plural(k, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
-    }
+    for (const r of waitingRounds())
+      rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.name, sub: "New version ready" + (r.answer.check ? ` · ${plural(r.answer.check, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
     for (const r of awayRounds().filter((x) => x.phase === "blocked"))
       rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: `Claude needs you: “${r.report.detail || "open it to see"}”`, act: "Answer", go: () => openRound(r) });
     for (const r of awayRounds().filter((x) => x.phase !== "blocked" && x.report))
@@ -1995,7 +1992,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   /* ---------- sending to Claude ---------- */
   // Everything the rounds show: the progress under Send, the bar, the menu bar item and the switcher.
-  function renderRounds() { renderFoot(); renderReady(); updateTray(); refreshSwitch(); }
+  function renderRounds() { renderFoot(); renderReady(); updateTray(); refreshSwitch(); updateBadge(); }
   // How the round on screen went out decides what its silence means: a comment reached Claude Code ("sent"); a
   // prompt to paste or done.json may reach nobody ("waiting", then "unclaimed" after 45 s with no report).
   function renderFoot() {
@@ -2420,11 +2417,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.askedAlerts = true;
     S.desk.permissions.request(["notifications", "menu-bar"]).catch(() => {});
   }
-  // The Dock badge counts the last render's notes still to check.
+  // The Dock badge counts the earlier notes still to check on every video that needs you: the version on screen, new
+  // versions waiting in the bar, and versions left with checks to make. Notes from one review count once.
   // null until the first update: the Dock keeps a badge across reloads, so the first update always sets it.
   let badgeText = null;
   function updateBadge() {
-    const n = S.prev ? checkCounts().unmarked : 0, t = n ? String(n) : "";
+    const by = {};
+    for (const [id, u] of Object.entries(loadMap("fn:pending"))) if (id !== S.id && u.check) by[u.answers || id] = u.check;
+    for (const r of waitingRounds()) by[r.id] = r.answer.check || 0;
+    if (S.prev) by[S.previous.review] = checkCounts().unmarked;
+    const n = Object.values(by).reduce((a, b) => a + b, 0), t = n ? String(n) : "";
     if (!(S.desk && S.desk.app) || t === badgeText) return;
     badgeText = t; S.desk.app.dock.setBadge(t).catch(() => {});
   }

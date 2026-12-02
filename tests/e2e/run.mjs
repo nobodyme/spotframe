@@ -1120,6 +1120,8 @@ try {
     await page.evaluate(() => { const bar = document.getElementById("readyBar").getBoundingClientRect(), f = document.getElementById("frame").getBoundingClientRect(); return bar.bottom <= f.top && f.top - bar.bottom <= 16; }),
     await page.evaluate(() => JSON.stringify([document.getElementById("readyBar").getBoundingClientRect(), document.getElementById("frame").getBoundingClientRect()])));
   check("Claude is told the new version is waiting for you", await until(() => readJSON(path.join(s.home, ".spotframe/status.json"))?.state === "queued", 2000), JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
+  check("The Dock badge counts the earlier note waiting on that new version, though another video is on screen",
+    await until(async () => (await sfState(page, "badge")) === "1", 3000), await sfState(page, "badge"));
   check("A notification says it's ready", (await sfState(page, "notifications")).includes("New version of a.mp4 is ready (v2)."), JSON.stringify(await sfState(page, "notifications")));
   await setFocus(page, true);
   // Going back to the old version first doesn't lose the new one waiting in the bar, and doesn't show that round as still going.
@@ -1152,6 +1154,7 @@ try {
   await page.click("#swBtn");
   check("A new version left before its earlier notes were checked stays in the switcher, with how many are left",
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Yours", "b.mp4 | On screen · 1 note not sent", "a.mp4 | 1 note to check"]), 2000), JSON.stringify(await swRows()));
+  check("Switching away from a version with a note still to check keeps it on the Dock badge", (await sfState(page, "badge")) === "1", await sfState(page, "badge"));
   await page.click('#swPop .vrow:has-text("a.mp4")');
   check("Picking it reopens that version with the note to check",
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));
