@@ -651,12 +651,16 @@ try {
   check("The second send marks only the new note [new]", lines.filter((l) => l.startsWith("- [new]")).length === 1 && lines.find((l) => l.startsWith("- [new]"))?.includes("Late new note"), sent[1]);
   check("The second send says one note is new and to add it to the round Claude is on", sent[1].includes("1 note is new since the last Send, marked [new]. You already have the rest: add the new one to the round you're on."), sent[1]);
   check("Once sent, the new note gets its sent mark too", await until(async () => (await page.locator("#noteList .sentmark").count()) === 3));
+  progress("received", "Read 3 notes");
+  await until(async () => (await prog()).detail === "Read 3 notes", 3000);
   await page.fill("#msgText", "Also keep the pacing calm");
   check("A message alone can be sent", await until(async () => (await text(page, "#sendBtn")) === "Send message" && !(await page.isDisabled("#sendBtn"))), await text(page, "#sendBtn"));
   await page.locator("#msgText").press("Meta+Enter");
   await until(async () => (await comments(page)).length >= 3, 3000);
   sent = await comments(page);
   check("⌘↩ in the message box sends a message-only review", sent[2] && sent[2].includes("Message from the reviewer:\nAlso keep the pacing calm") && !sent[2].includes("[new]"), sent[2]);
+  check("A message-only Send to a Claude that has the notes says nothing else changed, and doesn't list the notes again",
+    sent[2] && sent[2].includes("\nNothing else changed since the last Send. You already have the notes: this message is about the round you're on.\n") && !sent[2].split("\n").some((l) => l.startsWith("- ")), sent[2]);
 
   /* ================= 10. Switching videos ================= */
   section = "Switch videos";

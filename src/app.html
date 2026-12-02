@@ -2047,6 +2047,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // The progress line lets a session without the Spotframe guide still show the reviewer it has the review.
     const isNew = (x) => again && u.fresh.includes(x), isEdited = (x) => again && u.edited.includes(x);
     const fresh = S.notes.filter(isNew).length, edited = S.notes.filter(isEdited).length, gone = u.gone;
+    // A Send that carries only a message: Claude has the notes already if it reported on the Send before.
+    const quiet = again && !u.changed, known = quiet && acked;
     // A note's own line breaks are indented, so its later lines read as part of it and not as the next thing in the list.
     const said = (x) => clipBytes(cleanText(x.text), 500).replace(/\n/g, "\n  ");
     const since = [];
@@ -2057,6 +2059,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       + `\nReview folder: ${dirOf(S.id)}/ (review.json has every note in full; frames/ has the picture for each)`
       // On a second Send, say which notes Claude hasn't seen as they are now. It has the rest only if it reported on
       // the Send before: one that went nowhere (no session picked it up) left it with nothing.
+      + (quiet ? `\nNothing else changed since the last Send.${known ? " You already have the notes: this message is about the round you're on." : ""}` : "")
       + (since.length && fresh < n ? `\n${since.join(" and ")} since the last Send, marked ${[fresh && "[new]", edited && "[edited]"].filter(Boolean).join(" and ")}.`
         + (acked && fresh + edited < n ? ` You already have the rest: ${edited ? "make these changes in" : `add the new one${pl(fresh)} to`} the round you're on.` : "") : "")
       // A session started before the guide changed may not have read it; this makes it load the current one.
@@ -2068,6 +2071,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       for (const x of gone.slice(0, 8)) t += `- ${x.tc}: ${x.text}\n`;
       if (gone.length > 8) t += `…and ${gone.length - 8} more: every earlier note that is no longer in review.json.\n`;
     }
+    if (known) return clipBytes(cleanText(t), 4000);
     if (c.prevN) {
       const checks = S.previous.checks || {};
       const box = (x) => x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame";

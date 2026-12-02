@@ -70,6 +70,7 @@ The person can send again before your new version is out. The comment says what 
 - `[new]`: a note they just spotted. Add it.
 - `[edited]`: a note they reworded. The new text replaces the old.
 - "Withdrawn since the last Send": notes they deleted. Leave them out, and take the change back if you already made it.
+- "Nothing else changed since the last Send": only their message is new. Act on it in the round you're on.
 
 Then:
 
