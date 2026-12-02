@@ -682,6 +682,7 @@ try {
   check("The review comment tells the session to load the Spotframe guide, so one started before the guide changed reads the current one", sent[0] && sent[0].includes("Load the spotframe skill first"), sent[0]);
   check("The review comment gives the video's path and says what the review folder holds",
     sent[0] && sent[0].includes(`\nVideo: ${CLIP}\n`) && sent[0].includes(`Review folder: ~/.spotframe/reviews/${rid}/ (review.json has every note in full`), sent[0]);
+  check("A first Send lists the notes under a heading", sent[0] && /\nNotes:\n- /.test(sent[0]), sent[0]);
   check("A first Send doesn't talk about new notes", sent[0] && !/new since the last Send/.test(sent[0]), sent[0]);
   check("The review comment tells Claude where to report progress", sent[0] && sent[0].includes(`~/.spotframe/reviews/${rid}/progress.json`), sent[0]);
   await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 90000; });
@@ -2308,6 +2309,8 @@ try {
   again = await sendNow();
   check("The next Send lists the deleted note as withdrawn, with its timecode",
     !!again && /\nWithdrawn since the last Send[^\n]*:\n- 00:00:01:15: two\n/.test(again) && noteLine(again, "four").startsWith("- 00:"), again);
+  check("After the withdrawn notes, it says how many there are, and the notes still wanted follow under their own heading",
+    !!again && /\nWithdrawn since the last Send: 1 note \([^\n]*\):\n- 00:00:01:15: two\nNotes[^\n]*:\n- /.test(again), again);
   check("With Claude on the round, it says Claude has the rest and to make the changes in that round",
     !!again && again.includes("\n1 note is edited since the last Send, marked [edited]. You already have the rest: make these changes in the round you're on.\n"), again);
   // Clear all after a Send: no notes are left, and the withdrawal can still go out.
