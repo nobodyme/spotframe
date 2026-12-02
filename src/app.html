@@ -699,11 +699,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (commitEdit()) { await save(); latest(); }
     if (v.src) URL.revokeObjectURL(v.src);
     rememberPlace();
-    // Leaving a video whose round is still going keeps following it in the background. One the screen was only
-    // watching, or whose new version Claude says is ready, ends here. A new version of a review ends that review's
-    // round, whether or not its ready step was read yet: openPath says how, once it's open.
+    // Leaving a video whose round is still going keeps following it in the background, until its new version
+    // arrives: Claude saying it's ready doesn't end it. A new version that was on screen stops watching the review it
+    // answers. A new version of a review ends that review's round: openPath says how, once it's open.
     const leaving = shownRound();
-    if (leaving && leaving.id !== meta.previous && (!tracked(leaving) || (leaving.report && leaving.report.step === "ready"))) roundEvent(leaving.id, { type: "end" });
+    if (leaving && leaving.id !== meta.previous && leaving.phase === "opened") roundEvent(leaving.id, { type: "end" });
     if (meta.previous && !(leaving && leaving.id === meta.previous)) roundEvent(meta.previous, { type: "drop" });
     const rate = await frameRate(blob);
     latest();
@@ -784,12 +784,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     if (linked) await save();
     renderSkill();
-    // A round still in progress (for example after the app reloads) keeps showing its steps.
-    // With its new version already waiting in the bar, the round is over.
-    if (S.sentAt && !roundOf(S.id)) {
-      const pr = await readProgress(S.id);
-      if (pr && pr.step !== "ready" && Date.parse(pr.at) >= S.sentAt) roundEvent(S.id, { type: "resume", name: S.video.name, path: S.video.path, since: S.sentAt, pr });
-    }
   }
 
   async function save(opts) {
@@ -1141,8 +1135,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         const i = stageOf(pr);
         return { ...live, phase: phaseOf(pr), report: pr, stage: i >= 0 ? i : live.stage };
       }
-      // A round found from Claude's report on a review reopened, for example after the app reloads.
-      case "resume": return live ? was : { id: ev.id, name: ev.name, path: ev.path, phase: phaseOf(ev.pr), via: "code", since: ev.since, report: ev.pr, stage: Math.max(0, stageOf(ev.pr)), answer: null, before: null };
       // A version of the video whose review this is opened with nothing sent from it: it watches for Claude's reports.
       case "watch":
         if (live && tracked(live)) return was;

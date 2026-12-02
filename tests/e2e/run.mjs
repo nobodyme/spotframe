@@ -1103,6 +1103,43 @@ try {
   check("Reopening that video shows its review as sent", await until(async () => (await stepsNow())?.startsWith("Sent | "), 3000), String(await stepsNow()));
   reportC("working", "Note 1 of 1");
   check("Claude's first report on it then shows", await until(async () => (await stepsNow()) === "Working on your notes | Note 1 of 1", 3000), String(await stepsNow()));
+  // Claude skips its ready report: it says it's rendering, then opens its new version.
+  reportC("rendering", "Rendering");
+  await until(async () => (await stepsNow()) === "Rendering a new version | Rendering", 3000);
+  const kC2 = path.join(s.home, "v2", "kc.mp4");
+  fs.mkdirSync(path.dirname(kC2), { recursive: true }); fs.copyFileSync(CLIP, kC2); fs.appendFileSync(kC2, Buffer.alloc(24));
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: kC2, previous: reviewIdFor(kC) }));
+  await onScreen(kC2);
+  await openVideo(page, kC);
+  await onScreen(kC);
+  await sleep(1200);
+  check("Back on the old version after its new one opened, its round doesn't start again, though Claude never said ready", (await stepsNow()) === null, String(await stepsNow()));
+  // A review sent three weeks ago that Claude never finished.
+  const kD = path.join(s.home, "kd.mp4");
+  fs.copyFileSync(CLIP, kD); fs.appendFileSync(kD, Buffer.alloc(40));
+  const dirD = path.join(s.home, ".spotframe/reviews", reviewIdFor(kD)), weeksAgo = Date.now() - 21 * 864e5;
+  fs.mkdirSync(dirD, { recursive: true });
+  fs.writeFileSync(path.join(dirD, "review.json"), JSON.stringify({ version: 1, notes: [], sentAt: weeksAgo, changedAt: weeksAgo, lastSent: [] }));
+  fs.writeFileSync(path.join(dirD, "progress.json"), JSON.stringify({ step: "working", detail: "Note 1 of 1" }));
+  fs.utimesSync(path.join(dirD, "progress.json"), new Date(weeksAgo + 60000), new Date(weeksAgo + 60000));
+  await openVideo(page, kD);
+  await onScreen(kD);
+  await sleep(1200);
+  check("Opening a video whose review Claude left unfinished weeks ago doesn't start that round again", (await stepsNow()) === null, String(await stepsNow()));
+  // Claude says its new version is ready, and you open another video before the file arrives: the round isn't over yet.
+  await typedNote(page, "sent today");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  const sentBefore = (await comments(page)).length;
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length > sentBefore, 3000);
+  fs.writeFileSync(path.join(dirD, "progress.json"), JSON.stringify({ step: "ready", detail: "New version sent" }));
+  await until(async () => (await stepsNow()) === "New version ready | New version sent", 3000);
+  await openVideo(page, kB);
+  await onScreen(kB);
+  await page.click("#swBtn");
+  check("A round Claude says is ready stays listed as with Claude until its new version arrives",
+    await until(async () => (await swRows()).includes("kd.mp4 | New version sent"), 3000), JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
   check("No script errors in the kept-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
