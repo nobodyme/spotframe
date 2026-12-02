@@ -1243,6 +1243,18 @@ try {
     await until(() => asked()?.state === "queued", 3000) && (await text(page, "#cfTitle")) === "Open another video?" && (await text(page, "#readyBar")).includes("ask-v2.mp4"),
     `${await text(page, "#cfTitle")} / ${JSON.stringify(asked())} / ${await text(page, "#readyBar")}`);
   await page.click("#cfCancel");
+  // Claude asks again with the note still half written; finishing the note under the dialog changes what it says:
+  // it is now a note you haven't sent, and the dialog offers to send it first.
+  claudeAsks(q2, q1);
+  const staleDlg = await confirmDialog(page);
+  await page.focus("#cText");
+  await page.keyboard.press("Enter");
+  await until(async () => (await noteCount(page)) === 2, 3000);
+  check("Saving the note under Claude's question updates it: one note isn't sent, and it can be sent first",
+    staleDlg?.body === "The note you're writing now will be lost." && await until(async () => (await text(page, "#cfBody")) === "You have 1 note you haven't sent. It stays saved with this version and comes back when you open it again.", 2000)
+      && (await page.locator("#confirm .sf button:visible").allTextContents()).includes("Send note first"),
+    `${await text(page, "#cfBody")} / ${await page.locator("#confirm .sf button:visible").allTextContents()}`);
+  await page.click("#cfCancel");
   check("No script errors in the dialogs session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

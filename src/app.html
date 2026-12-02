@@ -829,11 +829,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // A question for the confirm dialog: { title, body, ok, danger, send, focus }. The answer is "ok", "send",
   // "cancel" (Cancel or Esc, or the video it was about leaving the screen) or "replaced" (another dialog took its place).
+  function fillAsk(q) {
+    $("cfTitle").textContent = q.title; $("cfBody").textContent = q.body;
+    $("cfSend").hidden = !q.send; if (q.send) $("cfSend").textContent = q.send;
+    $("cfOk").textContent = q.ok; $("cfOk").className = "btn " + (q.danger ? "danger" : "pri");
+  }
   function ask(q) {
     return new Promise((res) => {
-      $("cfTitle").textContent = q.title; $("cfBody").textContent = q.body;
-      $("cfSend").hidden = !q.send; if (q.send) $("cfSend").textContent = q.send;
-      $("cfOk").textContent = q.ok; $("cfOk").className = "btn " + (q.danger ? "danger" : "pri");
+      fillAsk(q);
       overlay({ kind: "confirm", close: (r) => { stage.focus({ preventScroll: true }); res(r); }, focus: () => q.focus.focus() });
     });
   }
@@ -914,22 +917,27 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const needsConfirm = (opts = {}) => !!S.video && (hasDraft() || (!!opts.reply && hasUnsent()));
   function askOpen(name, proceed, opts = {}) {
     if (!needsConfirm(opts)) return proceed();
-    const parts = [], unsent = !!opts.reply && hasUnsent();
-    const fresh = S.notes.filter((x) => Date.parse(x.createdAt) > (S.sentAt || 0)).length, one = fresh === 1;
-    if (unsent && fresh) parts.push(`You have ${fresh} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
-    // No new note: what's unsent is an edit, a deletion or a changed check.
-    else if (unsent) parts.push("Your changes to the notes haven't been sent. They stay saved with this version.");
-    if (hasDraft()) parts.push("The note you're writing now will be lost.");
-    const answered = ask({
-      title: opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?",
-      body: parts.join(" "),
-      // Sending first is offered only while Send itself is on.
-      send: unsent && !$("sendBtn").disabled ? (fresh ? `Send note${one ? "" : "s"} first` : "Send changes first") : null,
-      ok: opts.reply ? "Open new version" : name ? "Open video" : "Choose video…",
-      // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
-      // then no button takes the focus, so a key meant for the note presses nothing.
-      focus: opts.onCancel && hasDraft() ? $("confirm").firstElementChild : $("cfOk"),
-    });
+    const question = () => {
+      const parts = [], unsent = !!opts.reply && hasUnsent();
+      const fresh = S.notes.filter((x) => Date.parse(x.createdAt) > (S.sentAt || 0)).length, one = fresh === 1;
+      if (unsent && fresh) parts.push(`You have ${fresh} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
+      // No new note: what's unsent is an edit, a deletion or a changed check.
+      else if (unsent) parts.push("Your changes to the notes haven't been sent. They stay saved with this version.");
+      if (hasDraft()) parts.push("The note you're writing now will be lost.");
+      return {
+        title: opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?",
+        body: parts.join(" "),
+        // Sending first is offered only while Send itself is on.
+        send: unsent && !$("sendBtn").disabled ? (fresh ? `Send note${one ? "" : "s"} first` : "Send changes first") : null,
+        ok: opts.reply ? "Open new version" : name ? "Open video" : "Choose video…",
+        // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
+        // then no button takes the focus, so a key meant for the note presses nothing.
+        focus: opts.onCancel && hasDraft() ? $("confirm").firstElementChild : $("cfOk"),
+    };
+    };
+    const answered = ask(question());
+    // The state under the dialog keeps changing (a note saved, Send pressed): the dialog says what is true now.
+    S.overlay.refill = () => fillAsk(question());
     // Claude was told the person is being asked, so it is owed a final answer: cancelled or replaced, it gets one.
     S.overlay.claude = !!opts.onCancel;
     S.overlay.settled = answered.then(async (a) => {
@@ -1524,6 +1532,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     renderMarks();
     renderSend();
     updateBadge();
+    if (S.overlay && S.overlay.refill) S.overlay.refill();
   }
 
   // Send's label and state. Typing a message calls only this, so the note lists stay put.
