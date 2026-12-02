@@ -978,7 +978,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (next.prevError) console.warn(next.prevError);
     if (said) alertMsg(said); else banner(null);
     setCompare(false);
-    $("msgText").value = lsGet("fn:msg:" + S.id) || "";
+    S.boxKey = null; $("msgText").value = "";
     // What needs the player's own copy of the video waits for it: the marks, the filmstrip, and the place you left it at.
     v.onloadedmetadata = () => { if (n !== S.screenN) return; S.playerN = n; fit(); showTime(); renderMarks(); buildStrip(); restorePlace(); };
     v.src = URL.createObjectURL(next.blob);
@@ -1829,6 +1829,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   // Send's label and state. Typing a message calls only this, so the note lists stay put.
   function renderSend() {
+    // The box holds the message being written, or, while Claude needs you, the reply: two drafts, each kept per video,
+    // so a message written before Claude asked isn't sent as the answer, and comes back once the question is answered.
+    const key = (replying() ? "fn:reply:" : "fn:msg:") + S.id;
+    if (S.boxKey !== key) { S.boxKey = key; $("msgText").value = lsGet(key) || ""; }
     const st = sendState(), btn = $("sendBtn");
     btn.disabled = !st.enabled; btn.textContent = st.label;
     $("msgText").placeholder = replying() ? "Reply to Claude…" : "Message to Claude (optional): what these changes are about as a whole";
@@ -2430,8 +2434,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // Claude's reports on the Send before this one go only now that this one is out.
       S.fs.rm(dirOf(rid) + "/progress.json", { force: true }).catch(() => {});
       // The box is cleared only if it still holds what went: a message typed meanwhile is a new draft.
-      if ((lsGet("fn:msg:" + rid) || "").trim() === message) lsSet("fn:msg:" + rid, "");
-      if (S.id === rid && $("msgText").value.trim() === message) $("msgText").value = "";
+      const key = (reply !== null ? "fn:reply:" : "fn:msg:") + rid;
+      if ((lsGet(key) || "").trim() === message) lsSet(key, "");
+      if (S.boxKey === key && $("msgText").value.trim() === message) $("msgText").value = "";
       roundEvent(rid, { type: "sent", via, prompt }); render();
     };
     // On screen, the line over the message box says it, once: no toast. Off screen, a toast says which video's review didn't go.
@@ -2486,7 +2491,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The message box: kept as a draft per video, ⌘↩ sends, and the Send label follows it.
   $("msgText").addEventListener("input", () => {
     const ta = $("msgText"); ta.style.height = "auto"; ta.style.height = Math.min(140, Math.max(54, ta.scrollHeight)) + "px";
-    if (S.id) lsSet("fn:msg:" + S.id, ta.value);
+    if (S.id && S.boxKey) lsSet(S.boxKey, ta.value);
     renderSend();
   });
   $("msgText").addEventListener("keydown", (e) => {
