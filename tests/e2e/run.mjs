@@ -1150,6 +1150,31 @@ try {
   await sleep(1200);
   check("An Open from the bar that fails keeps offering that new version in the bar",
     (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "Claude's new version of kd.mp4 is ready.", `${await text(page, "#toast")} / bar: ${await visible(page, "#readyBar")}`);
+  // Another session opens a first render, which answers no review, while a round you sent is on screen.
+  await typedNote(page, "b goes too");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  const sentB = (await comments(page)).length;
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length > sentB && (await stepsNow())?.startsWith("Sent | "), 3000);
+  const kE = path.join(s.home, "ke.mp4");
+  fs.copyFileSync(CLIP, kE); fs.appendFileSync(kE, Buffer.alloc(56));
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: kE, previous: null }));
+  await onScreen(kE);
+  await sleep(1200);
+  check("A first render Claude opens isn't labelled New version ready because a round was on screen before it", (await stepsNow()) === null, String(await stepsNow()));
+  // Claude renders kd.mp4 again, playable this time, and it's opened from the bar with no round on screen.
+  const kF = path.join(s.home, "kf.mp4");
+  fs.copyFileSync(CLIP, kF); fs.appendFileSync(kF, Buffer.alloc(64));
+  await openVideo(page, kF);
+  await onScreen(kF);
+  const kD3 = path.join(s.home, "v3", "kd.mp4");
+  fs.mkdirSync(path.dirname(kD3), { recursive: true }); fs.copyFileSync(CLIP, kD3); fs.appendFileSync(kD3, Buffer.alloc(48));
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: kD3, previous: reviewIdFor(kD) }));
+  await until(() => { const st = readJSON(path.join(s.home, ".spotframe/status.json")); return st && st.state === "queued" && st.path === kD3; }, 3000);
+  await page.click("#readyBtn");
+  await onScreen(kD3);
+  check("A new version opened from the bar shows as New version ready, though no round was on screen",
+    await until(async () => (await stepsNow()) === "New version ready | Opened kd.mp4", 3000), String(await stepsNow()));
   check("No script errors in the kept-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

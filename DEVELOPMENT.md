@@ -46,9 +46,8 @@ A round is one review's trip to Claude and back. `S.rounds` holds one record per
 | `report(pr)` | `out` … `opened` | ignored if older than `since` or already seen; otherwise the phase its step names |
 | `watch` | none | `opened` with no report: a version with nothing sent watches the review it answers |
 | `answer` | any | `waiting` |
-| `answerOpened(late)` | any | `opened`; after a late Send (Send notes first), the round goes on as it was |
+| `answerOpened(late)` | any | its new version opened: `opened`, bar entry gone; after a late Send (Send notes first), the round goes on as it was |
 | `end` | any | over; a version waiting in the bar stays |
-| `drop` | any | over, bar entry included |
 
 "Sent", "waiting" and "unclaimed" (`#foot[data-state]`) are not stored: `renderFoot` works them out from `via` and the age of the Send.
 

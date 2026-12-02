@@ -704,7 +704,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // answers. A new version of a review ends that review's round: openPath says how, once it's open.
     const leaving = shownRound();
     if (leaving && leaving.id !== meta.previous && leaving.phase === "opened") roundEvent(leaving.id, { type: "end" });
-    if (meta.previous && !(leaving && leaving.id === meta.previous)) roundEvent(meta.previous, { type: "drop" });
     const rate = await frameRate(blob);
     latest();
     S.fps = rate || DEFAULT_FPS; S.fpsKnown = !!rate;
@@ -1029,7 +1028,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     return out;
   }
   async function openPath(path, previous, sent) {
-    const wasTracking = tracked(shownRound());
     // Notes sent from the dialog ("Send notes first") went to the review this version answers after Claude rendered it,
     // so that round isn't over: the new version goes on following it from that Send.
     const late = !!sent && previous === S.id;
@@ -1044,8 +1042,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       }
       await writeStatus({ state: "loaded", path, review: S.id });
       toast("Claude opened " + basename(path));
-      if (wasTracking) {
-        roundEvent(S.previous && !S.sentAt ? S.previous.review : S.id, { type: "answerOpened", late, name: basename(path), path, at: Date.now() });
+      // A video that answers a review is that review's new version, whatever was on screen before it.
+      if (previous) {
+        roundEvent(previous, { type: "answerOpened", late, name: basename(path), path, at: Date.now() });
         const u = checkCounts().unmarked;
         notify(`New version of ${basename(path)} is ready` + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
       }
@@ -1142,15 +1141,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         return was ? was : { id: ev.id, name: ev.name, path: ev.path, phase: "opened", via: "code", since: ev.at, report: null, stage: 0, answer: null, before: null };
       // Claude's new version, for a review that isn't on screen: it waits in the bar. A newer one replaces it.
       case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, at: ev.at } };
-      // Claude's new version of the review the screen followed opened. A late Send (notes sent from the dialog that
+      // Claude's new version of the review opened: the round is over, and nothing waits in the bar for it. A late Send (notes sent from the dialog that
       // asked first) went after Claude rendered it, so that round goes on, shown under the new version.
       case "answerOpened":
         if (ev.late && live) return { ...live, name: ev.name, path: ev.path, answer: null };
         return { id: ev.id, name: ev.name, path: ev.path, phase: "opened", via: "code", since: ev.at, report: { step: "ready", detail: "Opened " + ev.name, at: new Date(ev.at).toISOString() }, stage: 4, answer: null, before: null };
       // The screen stopped following it, or a day passed without a word from Claude: a new version waiting in the bar stays.
       case "end": return was && was.answer ? { ...was, phase: "waiting" } : null;
-      // A new version of the review opened: the round is over, and nothing waits in the bar for it.
-      case "drop": return null;
       default: return was;
     }
   }
