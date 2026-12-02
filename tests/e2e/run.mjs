@@ -133,8 +133,10 @@ try {
     await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up…", "now | Open a video | Open video…"]), 3000),
     JSON.stringify(await startSteps()));
   check("There's no setup banner over the start screen any more", !(await visible(page, "#banner")), await text(page, "#banner"));
-  const hint = await text(page, ".hint");
-  check("Hint bar lists the shortcuts", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Hide notes"].every((k) => hint.includes(k)), hint);
+  // The shortcut bar shows only the shortcuts that apply; the Keyboard Shortcuts sheet keeps them all.
+  const hintShown = () => page.$$eval(".hint .hkeys > span", (ss) => ss.filter((x) => !x.hidden).map((x) => x.textContent.trim()).join(" | "));
+  const keysList = await text(page, "#keysList");
+  check("The Keyboard Shortcuts sheet lists every shortcut", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Next that needs you", "Hide notes"].every((k) => keysList.includes(k)), keysList);
   // With no video, the start screen is the title bar and the card: nothing that only works on a video.
   const startBits = () => page.evaluate(() => ["#empty", ".deck", ".hint", "#side", "#skillBtn", "#openBtn"].map((q) => {
     const e = document.querySelector(q), r = e.getBoundingClientRect(); return q + ":" + (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"); }).join(" "));
@@ -253,6 +255,8 @@ try {
   check("The file name shows in the title bar", (await text(page, "#fileLabel")).includes("clip"), await text(page, "#fileLabel"));
   check("Duration reads 00:04:00: a video under an hour shows minutes, seconds and frames", (await text(page, "#tcDur")) === "00:04:00", await text(page, "#tcDur"));
   check("The note field shows under the picture", await visible(page, "#composer"));
+  check("On a first version with nothing else waiting, the shortcut bar leaves out Compare last render and Next that needs you",
+    await until(async () => { const h = await hintShown(); return !/Compare last render|Next that needs you/.test(h) && /Hide notes/.test(h); }, 2000), await hintShown());
   check("With a video open, the transport, shortcut bar, notes panel, Attach skill and Open video… are back",
     (await startBits()) === "#empty:false .deck:true .hint:true #side:true #skillBtn:true #openBtn:true", await startBits());
   check("Send's destination reads Sends to Claude Code, with an info icon that says it opens more", (await until(async () => (await text(page, "#routeLabel")) === "Sends to Claude Code", 3000)) && (await visible(page, "#routeBtn .info")), await text(page, "#routeLabel"));
@@ -475,6 +479,7 @@ try {
   await focusStage(page);
   await page.keyboard.press("Meta+b");
   check("⌘B hides the notes panel", await until(async () => !(await visible(page, "#side"))));
+  check("With the notes hidden, the shortcut bar says ⌘B shows them", /Show notes/.test(await hintShown()) && !/Hide notes/.test(await hintShown()), await hintShown());
   await page.keyboard.press("Meta+b");
   check("⌘B shows it again", await until(() => visible(page, "#side")));
   await page.click('[data-seek="film"]');
@@ -693,6 +698,7 @@ try {
   check("Back in the window, the menu bar item goes", await until(async () => (await sfState(page, "tray")) === null, 3000), JSON.stringify(await sfState(page, "tray")));
 
   section = "Compare";
+  check("On a new version with a Last render list, the shortcut bar offers Compare last render", /Compare last render/.test(await hintShown()), await hintShown());
   const p0 = page.locator("#prevList > li").first();
   await p0.locator("p").click();
   check("Clicking an earlier note shows its box", await until(async () => (await page.locator("#ov .box.prev").count()) === 1));
@@ -993,6 +999,7 @@ try {
   check("A round on another video still notifies when Claude needs you",
     await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on a.mp4: Which intro cut?"), 3000), JSON.stringify(await sfState(page, "notifications")));
   check("The file name's badge counts the videos that need you", await until(async () => (await visible(page, "#needBadge")) && (await text(page, "#needBadge")) === "1", 3000), await text(page, "#needBadge"));
+  check("With another video needing you, the shortcut bar offers Next that needs you", /Next that needs you/.test(await hintShown()), await hintShown());
   await page.click("#swBtn");
   check("The switcher lists the blocked video under Needs you, and the one on screen under Yours",
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Needs you", "a.mp4 | Claude needs you: “Which intro cut?”", "# Yours", "b.mp4 | On screen · 1 note not sent"]), 2000), JSON.stringify(await swRows()));
@@ -1096,14 +1103,14 @@ try {
   const hintBar = () => page.evaluate(() => {
     const bar = document.querySelector(".hint").getBoundingClientRect();
     const seen = (e) => { const r = e.getBoundingClientRect(); return !r.width || r.left >= bar.right || r.top >= bar.bottom - 1 ? "out" : r.right <= bar.right + 0.5 && r.bottom <= bar.bottom + 0.5 ? "in" : "cut"; };
-    return { keys: [...document.querySelectorAll(".hint span:not(.meta)")].map(seen), size: seen(document.getElementById("hintMeta")) + " " + document.getElementById("hintMeta").textContent };
+    return { keys: [...document.querySelectorAll(".hint .hkeys > span:not([hidden])")].map(seen), size: seen(document.getElementById("hintMeta")) + " " + document.getElementById("hintMeta").textContent };
   });
   const small = await hintBar();
   check("In a 960 px wide window, the hint bar leaves out whole shortcuts that don't fit, last ones first, and keeps the frame size",
     !small.keys.includes("cut") && small.keys.slice(0, 4).every((k) => k === "in") && small.keys.join().replace(/^(in,?)+/, "").split(",").every((k) => k === "out" || k === "") && /^in \d+×\d+ · /.test(small.size), JSON.stringify(small));
   await page.setViewportSize({ width: 1360, height: 860 });
-  const wide = await until(async () => { const h = await hintBar(); return h.keys.length === 8 && h.keys.every((k) => k === "in") && h.size.startsWith("in ") ? h : null; }, 2000);
-  check("At the usual width, every shortcut shows", !!wide, JSON.stringify(await hintBar()));
+  const wide = await until(async () => { const h = await hintBar(); return h.keys.length === 7 && h.keys.every((k) => k === "in") && h.size.startsWith("in ") ? h : null; }, 2000);
+  check("At the usual width, every shortcut that applies shows (all but Compare, with no Last render here)", !!wide, JSON.stringify(await hintBar()));
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

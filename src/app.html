@@ -490,9 +490,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     <span><kbd>,</kbd><kbd>.</kbd>Step one frame</span>
     <span><kbd>←</kbd><kbd>→</kbd>Jump 1s</span>
     <span><kbd>⇧</kbd><kbd>←</kbd><kbd>→</kbd>Jump 5s</span>
-    <span><kbd>C</kbd>Compare last render</span>
-    <span><kbd>⌘</kbd><kbd>]</kbd>Next that needs you</span>
-    <span><kbd>⌘</kbd><kbd>B</kbd>Hide notes</span>
+    <span id="hkCompare" hidden><kbd>C</kbd>Compare last render</span>
+    <span id="hkNext" hidden><kbd>⌘</kbd><kbd>]</kbd>Next that needs you</span>
+    <span id="hkNotes"><kbd>⌘</kbd><kbd>B</kbd>Hide notes</span>
     </div>
     <span class="meta" id="hintMeta"></span>
   </footer>
@@ -1224,6 +1224,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function refreshSwitch() {
     const n = needsYou().length;
     $("needBadge").hidden = !n; $("needBadge").textContent = n ? String(n) : "";
+    $("hkNext").hidden = !n;
     if (!$("swPop").hidden) renderSwitch();
   }
   async function switchRows() {
@@ -1504,6 +1505,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (ta) { ta.focus(); ta.setSelectionRange(caret[0], caret[1]); }
     const prevList = $("prevList"); prevList.textContent = "";
     $("prevSec").hidden = !(S.prev && S.prev.notes.length);
+    // The shortcut bar offers Compare only where there's a last render to compare with.
+    $("hkCompare").hidden = $("prevSec").hidden;
     if (S.prev) {
       const checks = (S.previous && S.previous.checks) || {};
       const c = checkCounts();
@@ -1692,6 +1695,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (other && now - lastToggle[other] < 250) return;
     if (from in lastToggle) lastToggle[from] = now;
     const on = $("app").classList.toggle("focus"); $("focusBtn").setAttribute("aria-pressed", String(on)); requestAnimationFrame(fit); buildMenu();
+    const word = on ? "Show notes" : "Hide notes";
+    $("hkNotes").lastChild.textContent = word; $("focusBtn").title = word + " (⌘B)";
   }
   $("focusBtn").onclick = () => toggleNotes("button");
 
