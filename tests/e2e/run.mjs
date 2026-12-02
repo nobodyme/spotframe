@@ -559,6 +559,11 @@ try {
   check("A very long report takes at most three lines, so the notes keep their room",
     await until(async () => (await prog()).detail.startsWith("A report far longer"), 3000) && (await page.evaluate(() => document.querySelector("#steps .pdetail").getBoundingClientRect().height)) <= 56,
     String(await page.evaluate(() => document.querySelector("#steps .pdetail").getBoundingClientRect().height)));
+  // Five minutes without a word from Claude: the warning leads the line, where a long report can't push it out of sight.
+  await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 6 * 60000; });
+  const stale = await until(async () => { const g = await prog(); return g.warn ? g.detail : null; }, 3000);
+  await page.evaluate(() => { Date.now = window.__realNow; });
+  check("After five minutes without an update, the warning comes first, ahead of a long report", /^No update for 6 min · A report far longer/.test(stale || ""), String(stale));
   progress("working", "Note 1 of 2: the box");
   check("Working shows what Claude is doing", await until(async () => (await prog()).detail === "Note 1 of 2: the box", 3000), JSON.stringify(await prog()));
   check("While Claude works, a menu bar item says so", await until(async () => (await sfState(page, "tray"))?.title === "Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));
