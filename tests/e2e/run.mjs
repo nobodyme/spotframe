@@ -1988,6 +1988,28 @@ try {
   check("Opening by hand the file that waits in the bar opens it as that new version, and the bar stops offering it",
     await until(async () => (await page.locator("#prevList > li").count()) === 1 && !(await text(page, "#readyText")).includes("after.mp4"), 3000),
     `${await page.locator("#prevList > li").count()} earlier notes / bar: ${await text(page, "#readyText")}`);
+  // A note written while Claude's next version loads, then Add note first: that note is unsent on the version Claude is
+  // replacing, so you're asked again, as when the dialog comes before the load; and the new version lists it under Last render.
+  const o4v3 = path.join(s.home, "v3", "after.mp4");
+  fs.mkdirSync(path.dirname(o4v3), { recursive: true }); fs.copyFileSync(CLIP, o4v3); fs.appendFileSync(o4v3, Buffer.alloc(24));
+  await holdRead(o4v3);
+  await inbox({ path: o4v3, previous: reviewIdFor(o4v2) });
+  await held(o4v3);
+  await page.click("#cText");
+  await page.keyboard.type("added at the last moment");
+  await releaseRead(o4v3);
+  await confirmDialog(page);
+  await page.click("#cfAdd");
+  await until(async () => (await noteCount(page)) === 1, 3000);
+  const addedDlg = await until(async () => { const d = await confirmDialog(page); return d && d.body.startsWith("You have") ? d : null; }, 3000);
+  const addedFirst = (await text(page, "#sendBtn")) + " first";
+  check("Add note first, at the question asked when Claude's new version arrives, saves the note, then asks again with what is now unsent",
+    addedDlg?.title === "Open Claude's new version?" && addedDlg.body === "You have 1 note you haven't sent. It stays saved with this version and comes back when you open it again."
+      && JSON.stringify(addedDlg.buttons) === JSON.stringify(["Cancel", addedFirst, "Open new version"]), `${addedFirst} / ${JSON.stringify(addedDlg)}`);
+  if (addedDlg) await page.click("#cfOk");
+  check("Opened anyway, the new version lists the note just added under Last render, and Claude hears it loaded",
+    await onScreen(o4v3) && await until(async () => (await page.$$eval("#prevList > li p", (ps) => ps.map((p) => p.textContent))).includes("added at the last moment") && answer()?.state === "loaded" && answer().path === o4v3, 3000),
+    `${JSON.stringify(await page.$$eval("#prevList > li p", (ps) => ps.map((p) => p.textContent)))} / ${JSON.stringify(answer())}`);
   // Two Claude sessions run the helper at the same moment: each request is opened or queued, and each helper prints its own answer.
   const [h1, h2] = ["first.mp4", "second.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length)); return f; });
   const runHelper = (...args) => new Promise((resolve) => {

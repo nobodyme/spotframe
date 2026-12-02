@@ -770,9 +770,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         else if (hasDraft() && $("cText").value !== req.draftSeen) {
           tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
           const a = await ask(leaveQuestion(req));
-          // Add note first: the note is saved on the video it was written on, then the new one opens.
-          if (a === "add" && mine()) { note({ type: "write" }); saveNote(); await saveQueue; }
-          out = !mine() ? "overtaken" : a === "ok" || a === "add" ? "loaded" : "kept";
+          // Add note first: the note is saved on the video it was written on. Then the open starts again as one asked
+          // before it loads (askOpen): a note now unsent on a version Claude is replacing is asked about, and the new
+          // version is read again, so it lists that note under Last render.
+          if (a === "add" && mine()) {
+            note({ type: "write" }); saveNote(); await saveQueue;
+            if (mine()) { S.opening = null; showOpening(null); return reopen(req); }
+          }
+          out = !mine() ? "overtaken" : a === "ok" ? "loaded" : "kept";
           // Kept: back to the note, where you were typing.
           if (out === "kept" && hasDraft()) $("cText").focus();
         }
@@ -782,6 +787,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     })();
     return told;
   }
+  // An open asked about again, the way the bar, the switcher and Claude's requests ask before they open.
+  const reopen = (req) => askOpen(req.name, (sent) => openVideo({ ...req, sent }), {
+    fromClaude: req.by === "claude" || !!req.previous, reply: answersScreen(req.previous),
+    onCancel: req.by === "claude" ? () => (req.previous ? offerReady(req, KEPT) : tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" })) : null,
+  });
   // Asked when the video arrives, about a note written while it loaded. Keys typed into the note press none of its buttons.
   const leaveQuestion = (req) => ({
     title: req.previous ? "Open Claude's new version?" : req.by === "claude" ? `Claude sent ${req.name}. Open it?` : `Open ${req.name}?`,
