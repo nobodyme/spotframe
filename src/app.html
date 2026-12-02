@@ -860,9 +860,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // S.lastSent is what the last Send contained (each note's id, timecode and first words). A note in it that is
   // gone from the list was deleted since: the next Send tells Claude it's withdrawn.
   const withdrawn = () => S.lastSent.filter((x) => !S.notes.some((n) => n.id === x.id));
+  // Text typed in an open edit box counts as a change before it's saved: Send saves it and sends it.
   function isDirty() {
     const checks = S.previous ? Object.keys(S.previous.checks || {}).length : 0;
-    return (S.notes.length > 0 || checks > 0 || withdrawn().length > 0) && (S.changedAt || 0) > (S.sentAt || 0);
+    return !!pendingEdit() || ((S.notes.length > 0 || checks > 0 || withdrawn().length > 0) && (S.changedAt || 0) > (S.sentAt || 0));
   }
   // Every earlier note marked Fixed, with nothing new or changed: there is nothing to send, and Send says so.
   const allFixed = () => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !withdrawn().length; };
@@ -1485,12 +1486,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   // S.edit is the note whose edit box is open and the text typed in it so far, so redrawing the list keeps it.
-  // Send and leaving the video save it as Save would. True when that changed the note.
+  // pendingEdit is that note and its new text, when the text typed differs from what's saved.
+  function pendingEdit() {
+    const e = S.edit, n = e && S.notes.find((x) => x.id === e.id), val = e ? e.text.trim() : "";
+    return n && val && val !== n.text ? { n, val } : null;
+  }
+  // Send and leaving the video save an open edit as Save would. True when that changed the note.
   function commitEdit() {
-    const e = S.edit; S.edit = null;
-    const n = e && S.notes.find((x) => x.id === e.id), val = e ? e.text.trim() : "";
-    if (!n || !val || val === n.text) return false;
-    n.text = val; n.editedAt = new Date().toISOString();
+    const p = pendingEdit(); S.edit = null;
+    if (!p) return false;
+    p.n.text = p.val; p.n.editedAt = new Date().toISOString();
     return true;
   }
 
@@ -1553,7 +1558,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const ok = el("button", "btn pri", "Save"), no = el("button", "btn", "Cancel");
       const row = el("div", "editrow"); row.append(no, ok);
       p.replaceWith(ta); nt.appendChild(row);
-      ta.addEventListener("input", () => { S.edit.text = ta.value; });
+      ta.addEventListener("input", () => { S.edit.text = ta.value; renderSend(); });
       ok.onclick = async () => { if (!ta.value.trim()) return; if (commitEdit()) await save(); render(); };
       no.onclick = () => { S.edit = null; render(); };
       ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ok.click(); } if (e.key === "Escape") { e.stopPropagation(); no.click(); } });

@@ -1254,6 +1254,13 @@ try {
   await onScreen(fx);
   await noteAt(0.5, "b one"); await noteAt(1.5, "b two");
   await sendNow();
+  // Everything is sent, so Send is off. Typing in a note's edit box is a change: Send comes back on, and sends what was typed.
+  await (await noteLi(0)).locator('button[aria-label="Edit note"]').click();
+  await page.keyboard.type(", louder");
+  check("With everything sent, typing in a note's edit box turns Send back on", await until(async () => (await sendLabel()) === "Send changes", 2000), await sendLabel());
+  again = await sendNow();
+  check("That Send sends the text typed in the edit box, marked [edited]", noteLine(again, "b one, louder").startsWith("- [edited] "), String(again));
+  if (await page.locator("#noteList textarea").count()) await page.locator("#noteList textarea").press("Escape");
   claudeSends(fx2, reviewIdFor(fx));
   await onScreen(fx2);
   await until(async () => (await page.locator("#prevList > li").count()) === 2, 3000);
