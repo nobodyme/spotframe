@@ -356,6 +356,17 @@ try {
       await until(async () => (await text(page, "#cTarget")) === "box · " + drawnAt, 2000) && (await page.inputValue("#cText")) === "keep me", `${await text(page, "#cTarget")} vs ${drawnAt}`);
     await page.keyboard.press("Escape");
     check("Esc in the note field still cancels it", await until(async () => { const d = await draft(); return d.text === "" && !d.active && d.boxes === 0; }, 2000) && (await noteCount(page)) === 3, JSON.stringify(await draft()));
+    // Leaving the empty note field for another box: what you type lands there, not in the player's shortcuts.
+    await page.click("#cText");
+    await page.click("#msgText");
+    await sleep(300);
+    await page.keyboard.type("note");
+    check("Leaving an empty note field for Message to Claude keeps the typing there",
+      (await page.inputValue("#msgText")) === "note" && (await page.evaluate(() => document.activeElement.id)) === "msgText" && !(await page.evaluate(() => document.getElementById("frame").classList.contains("drawing"))),
+      `"${await page.inputValue("#msgText")}", focus on ${await page.evaluate(() => document.activeElement.id)}`);
+    await page.fill("#msgText", "");
+    await focusStage(page);
+    if (await page.evaluate(() => document.getElementById("frame").classList.contains("drawing"))) await page.keyboard.press("Escape");
   }
   await shot(page, "02-notes");
 
