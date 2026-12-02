@@ -340,7 +340,7 @@ if (wanted("E")) slow.push((async () => {
     await E8(page, "copy-route-sent", "Copy for Claude pressed: one line, “Copied. Paste it into a Claude Code chat.”, with Copy again; no ✓ on the notes.", "pressing Copy for Claude in that state.");
     await small(page, async () => { await settle(page); await E8(page, "small-copy-route-sent", "The same in the smallest window.", "resizing to 960×600."); });
     writeProgress(s.sf, reviewIdFor(CV), "received", "Read 3 notes"); await progressShown(page, "Claude has it"); await sleep(300); await settle(page);
-    await E8(page, "copy-route-picked-up", "A session waiting on Spotframe reports: the line turns into Claude's progress, and the notes get their ✓.", "Claude writing step “received”.");
+    await E8(page, "copy-route-picked-up", "A session waiting on Spotframe reports: the copied line turns into Claude's progress, the notes get their ✓, and the line over the message box reads “Picked up by Claude Code” with a blue dot.", "Claude writing step “received”.");
     await done(s, "copy route");
   } catch (e) { failures.push("E copy route: " + e.message.split("\n")[0]); }
 })());

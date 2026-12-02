@@ -2261,11 +2261,23 @@ try {
   check("Claude's first report turns the line into its progress, and marks the note sent",
     await until(async () => { const f = await copiedFoot(); return f.line === null && (await stepsNow()) === "Claude has it | Read 1 note" && (await page.locator("#noteList .sentmark").count()) === 1; }, 3000),
     JSON.stringify(await copiedFoot()) + " / " + await stepsNow());
+  // A copied review Claude has reported on was picked up: the line over the message box says so, with a calm dot, and the
+  // next Send, which copies again, says it copies.
+  const pickedLine = () => page.evaluate(() => { const b = document.getElementById("routeBtn"), cs = getComputedStyle(document.documentElement);
+    return { text: document.getElementById("routeLabel").textContent, dot: getComputedStyle(b.querySelector(".rdot")).backgroundColor, grey: cs.getPropertyValue("--t3").trim(), orange: cs.getPropertyValue("--warn").trim() }; });
+  const hexRgb = (h) => `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`;
+  check("Once Claude reports on a copied review, the line over the message box reads Picked up by Claude Code, with a dot neither grey nor orange",
+    await until(async () => { const l = await pickedLine(); return l.text === "Picked up by Claude Code" && l.dot !== hexRgb(l.grey) && l.dot !== hexRgb(l.orange); }, 2000), JSON.stringify(await pickedLine()));
+  check("Then Send, with nothing new, reads Sent ✓ · add a note or message to send again",
+    (await text(page, "#sendBtn")) === "Sent ✓ · add a note or message to send again" && (await page.isDisabled("#sendBtn")), await text(page, "#sendBtn"));
+  await typedNote(page, "after pick up");
+  check("A note added then reads Copy for Claude (1 new note): the next Send copies again",
+    await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (1 new note)", 2000) && (await pickedLine()).text === "Picked up by Claude Code", await text(page, "#sendBtn"));
   // With no session attached, a reply is copied to paste, as a review is.
   fs.writeFileSync(path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "progress.json"), JSON.stringify({ step: "error", detail: "Need your call" }));
   await until(async () => (await stepsNow()) === "Claude needs you | Need your call", 3000);
   await page.fill("#msgText", "Go with the first");
-  check("With no session attached, a reply reads Copy for Claude (reply)", await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (reply)", 2000), await text(page, "#sendBtn"));
+  check("With no session attached, a reply reads Copy for Claude (reply + …)", await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (reply + 1 new note)", 2000), await text(page, "#sendBtn"));
   await page.click("#sendBtn");
   check("It copies the reply itself, and says to paste it",
     await until(async () => ((await copied(page)).at(-1) || "").startsWith("Spotframe reply on the review of clip.mp4") && (await copiedFoot()).line === "Copied. Paste it into a Claude Code chat.", 3000),

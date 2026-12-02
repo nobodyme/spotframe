@@ -130,6 +130,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .btn.route:hover .info, .btn.route[aria-expanded="true"] .info { color: var(--t1); }
 .btn.route .rdot { width: 7px; height: 7px; border-radius: 50%; background: var(--t3); }
 .btn.route.on .rdot { background: var(--ok); box-shadow: 0 0 0 3px rgba(52,199,123,.18); }
+/* A copied review Claude has reported on: picked up, calmly. */
+.btn.route.picked .rdot { background: var(--ice); box-shadow: 0 0 0 3px rgba(110,168,255,.18); }
 /* A Send that failed says so here until the next one. */
 .btn.route.fail .rdot { background: var(--warn); box-shadow: none; }
 .btn.route .fail { color: var(--warn); }
@@ -597,7 +599,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   const NO_NOTE = { kind: "none" };
   const S = {
-    desk: null, fs: null, dict: null, comments: null, claudeHere: "off",
+    desk: null, fs: null, dict: null, comments: null, claudeHere: null,
     video: null, id: null, notes: [], lastSent: null, previous: null, prev: null, skill: null,
     note: NO_NOTE, edit: null, sel: null, compare: false, urls: {}, fps: DEFAULT_FPS, fpsKnown: false,
     // Read-only, for code outside note taking: "idle", "draw" (aiming or dragging) or "compose" (writing).
@@ -1836,6 +1838,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("routeBtn").classList.toggle("fail", !!f);
     $("routeLabel").hidden = !!f; $("routeFail").hidden = !f; $("routeFail").textContent = f;
     $("routeCopy").hidden = !(fail && fail.copy && routeKind() === "code" && !sendingHere());
+    // With nothing sent straight from here (claudeHere null: not asked yet), a copied review Claude has reported on was
+    // picked up: the line says so until its round ends.
+    const r = shownRound(), picked = routeKind() === "copy" && !!r && r.via === "copy" && !!r.report && r.phase !== "opened" && r.phase !== "sending";
+    $("routeBtn").classList.toggle("picked", picked);
+    if (routeKind() === "copy" && S.claudeHere !== null) $("routeLabel").textContent = picked ? "Picked up by Claude Code" : "No Claude Code session attached";
   }
   // What is unsent, counted the way Send's label and the dialogs that offer to send first name it.
   function unsentCounts(u = unsent()) {
@@ -2223,7 +2230,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("routeBtn").classList.toggle("on", k !== "copy");
     const label = $("routeLabel"); label.textContent = "";
     if (k === "code") label.append("Sends to ", el("b", null, thread ? thread.name : "Claude Code"));
-    else label.append("No Claude Code session attached");
     renderRouteFail();
     $("routeText").textContent = k === "code"
       ? (thread ? `Your notes go to the Claude Code session Spotframe is attached to, which hands this video to its own session, “${thread.name}”.` : "Your notes go to the Claude Code session Spotframe is attached to, and Claude's progress shows here.")
