@@ -499,7 +499,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 <div class="scrim" id="confirm" hidden>
   <div class="sheet small" role="alertdialog" aria-labelledby="cfTitle" aria-describedby="cfBody" tabindex="-1">
     <div><h2 id="cfTitle"></h2><p id="cfBody"></p></div>
-    <div class="sf"><button class="btn" id="cfCancel">Cancel</button><button class="btn" id="cfSend">Send notes first</button><button class="btn pri" id="cfOk">Open anyway</button></div>
+    <div class="sf"><button class="btn" id="cfCancel">Cancel</button><button class="btn" id="cfAdd" hidden>Add note first</button><button class="btn" id="cfSend">Send notes first</button><button class="btn pri" id="cfOk">Open anyway</button></div>
   </div>
 </div>
 
@@ -821,10 +821,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (cur && cur.close) cur.close(next ? "replaced" : result);
     if (next && next.focus) next.focus();
   }
-  // A question for the confirm dialog: { title, body, ok, danger, send, focus }. The answer is "ok", "send",
+  // A question for the confirm dialog: { title, body, ok, danger, add, send, focus }. The answer is "ok", "add", "send",
   // "cancel" (Cancel or Esc, or the video it was about leaving the screen) or "replaced" (another dialog took its place).
   function fillAsk(q) {
     $("cfTitle").textContent = q.title; $("cfBody").textContent = q.body;
+    $("cfAdd").hidden = !q.add;
     $("cfSend").hidden = !q.send; if (q.send) $("cfSend").textContent = q.send;
     $("cfOk").textContent = q.ok; $("cfOk").className = "btn " + (q.danger ? "danger" : "pri");
   }
@@ -836,6 +837,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   const answer = (r) => { if (S.overlay && S.overlay.kind === "confirm") overlay(null, r); };
   $("cfOk").addEventListener("click", () => answer("ok"));
+  $("cfAdd").addEventListener("click", () => answer("add"));
   $("cfSend").addEventListener("click", () => answer("send"));
   $("cfCancel").addEventListener("click", () => answer("cancel"));
   document.addEventListener("pointerdown", (e) => {
@@ -929,7 +931,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function askOpen(name, proceed, opts = {}) {
     if (!needsConfirm(opts)) return proceed();
     const question = () => {
-      const parts = [], left = !!opts.reply && hasUnsent();
+      const parts = [], left = !!opts.reply && hasUnsent(), st = sendState();
       const fresh = unsent().fresh.length, one = fresh === 1;
       if (left && fresh) parts.push(`You have ${fresh} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
       // No new note: what's unsent is an edit, a deletion or a changed check.
@@ -938,8 +940,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       return {
         title: opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?",
         body: parts.join(" "),
-        // Sending first is offered only while Send itself is on.
-        send: left && sendState().enabled ? (fresh ? `Send note${one ? "" : "s"} first` : "Send changes first") : null,
+        // A half-written note can be kept: it's saved, and the question asked again.
+        add: hasDraft() ? "Add note first" : null,
+        // Sending first is offered only while Send itself is on, in Send's own words.
+        send: left && st.enabled ? st.label + " first" : null,
         ok: opts.reply ? "Open new version" : name ? "Open video" : "Choose video…",
         // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
         // then no button takes the focus, so a key meant for the note presses nothing.
@@ -954,6 +958,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.overlay.settled = answered.then(async (a) => {
       if (a === "ok") proceed();
       else if (a === "send") { const was = S.sentAt; $("sendBtn").click(); proceed(S.sentAt !== was); }
+      else if (a === "add") {
+        note({ type: "write" }); saveNote(); await saveQueue;
+        askOpen(name, proceed, opts);
+        if (S.overlay && S.overlay.kind === "confirm") await S.overlay.settled;
+      }
       else if (opts.onCancel) await opts.onCancel();
     });
   }

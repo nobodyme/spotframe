@@ -678,7 +678,7 @@ try {
   await page.click("#openBtn");
   const sw = await confirmDialog(page);
   check("With a note half written, Open video… asks first and says it would be lost",
-    sw && sw.title === "Open another video?" && sw.body === "The note you're writing now will be lost." && JSON.stringify(sw.buttons) === JSON.stringify(["Cancel", "Choose video…"]), JSON.stringify(sw));
+    sw && sw.title === "Open another video?" && sw.body === "The note you're writing now will be lost." && JSON.stringify(sw.buttons) === JSON.stringify(["Cancel", "Add note first", "Choose video…"]), JSON.stringify(sw));
   await page.click("#cfCancel");
   check("Cancel keeps the video, its notes and the half-written note", !(await visible(page, "#confirm")) && (await noteCount(page)) === 3 && (await page.inputValue("#cText")) === "half a thought");
   await page.click("#cText");
@@ -777,7 +777,7 @@ try {
   const nv3 = await confirmDialog(page);
   check("A new version from Claude while you have unsent notes asks first, and says what stays",
     nv3 && nv3.title === "Open Claude's new version?" && nv3.body === "You have 2 notes you haven't sent. They stay saved with this version and come back when you open it again."
-      && JSON.stringify(nv3.buttons) === JSON.stringify(["Cancel", "Send notes first", "Open new version"]), JSON.stringify(nv3));
+      && JSON.stringify(nv3.buttons) === JSON.stringify(["Cancel", "Send 2 new notes first", "Open new version"]), JSON.stringify(nv3));
   await page.click("#cfCancel");
   check("Cancel keeps your notes and tells Claude you kept this version open",
     (await noteCount(page)) === 2 && await until(() => /^declined/.test(readJSON(path.join(s.home, ".spotframe/status.json"))?.message || ""), 2000), JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
@@ -1375,8 +1375,8 @@ try {
   await page.click("#cfSend");
   await onScreen(L2);
   const lateSent = await until(async () => (await comments(page))[1], 3000);
-  check("Send note first on Claude's new version sends the note with the earlier version's review",
-    !!lateDlg && lateDlg.buttons.includes("Send note first") && !!lateSent && lateSent.startsWith("Spotframe review of late.mp4: 2 notes") && /- \[new\] .*spotted late/.test(lateSent), JSON.stringify(lateDlg) + " / " + lateSent);
+  check("Send 1 new note first on Claude's new version sends the note with the earlier version's review",
+    !!lateDlg && lateDlg.buttons.includes("Send 1 new note first") && !!lateSent && lateSent.startsWith("Spotframe review of late.mp4: 2 notes") && /- \[new\] .*spotted late/.test(lateSent), JSON.stringify(lateDlg) + " / " + lateSent);
   check("The new version then shows that note as sent, not the round as finished", await until(async () => (await stepsNow())?.startsWith("Sent | "), 3000), String(await stepsNow()));
   claudeReports("working", "Added 1 new note to this round");
   check("Claude's work on the late note shows under the new version", await until(async () => (await stepsNow()) === "Working on your notes | Added 1 new note to this round", 3000), String(await stepsNow()));
@@ -1574,14 +1574,14 @@ try {
   await until(async () => (await noteCount(page)) === 2, 3000);
   check("Saving the note under Claude's question updates it: one note isn't sent, and it can be sent first",
     staleDlg?.body === "The note you're writing now will be lost." && await until(async () => (await text(page, "#cfBody")) === "You have 1 note you haven't sent. It stays saved with this version and comes back when you open it again.", 2000)
-      && (await page.locator("#confirm .sf button:visible").allTextContents()).includes("Send note first"),
+      && (await page.locator("#confirm .sf button:visible").allTextContents()).includes("Send 1 new note first"),
     `${await text(page, "#cfBody")} / ${await page.locator("#confirm .sf button:visible").allTextContents()}`);
   await page.click("#cfCancel");
   // The version that waited in the bar answers the video on screen, so Open there asks about the unsent note, as Claude's own question would.
   await page.click("#readyBtn");
   const barDlg = await confirmDialog(page);
   check("Open on the bar asks about an unsent note when that version answers the video on screen, and offers to send it first",
-    barDlg?.title === "Open Claude's new version?" && /^You have 1 note you haven't sent/.test(barDlg.body) && barDlg.buttons.includes("Send note first"), JSON.stringify(barDlg));
+    barDlg?.title === "Open Claude's new version?" && /^You have 1 note you haven't sent/.test(barDlg.body) && barDlg.buttons.includes("Send 1 new note first"), JSON.stringify(barDlg));
   if (barDlg) await page.click("#cfSend");
   check("Send note first sends it, then opens the new version", await until(async () => (await comments(page)).length === 2 && (await page.evaluate(() => document.getElementById("fileLabel").title)) === q2, 4000)
     && !(await visible(page, "#readyBar")), `${(await comments(page)).length} comments, on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}`);
@@ -1937,6 +1937,33 @@ try {
   check("A re-render saved over the same file doesn't leave the version it replaced in the switcher",
     await until(async () => JSON.stringify(await sameRows()) === JSON.stringify(["same.mp4 | On screen · 2 notes to check"]), 2500), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
+  // Claude's new version while a note is half written: the dialog offers to keep it, and its Send says what Send says.
+  const [lv, lv2, lv3] = ["lv.mp4", "lv-v2.mp4", "lv-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 8)); return f; });
+  await openVideo(page, lv);
+  await onScreen(lv);
+  await noteAt(0.5, "lv one");
+  await sendNow();
+  claudeSends(lv2, reviewIdFor(lv));
+  await onScreen(lv2);
+  await until(async () => (await page.locator("#prevList > li").count()) === 1, 3000);
+  await page.locator("#prevList > li").nth(0).locator("button.wrong").click();
+  await noteAt(1.5, "lv new");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 2000);
+  const lvLabel = await text(page, "#sendBtn");
+  await page.click("#cText");
+  await page.keyboard.type("half kept");
+  claudeSends(lv3, reviewIdFor(lv2));
+  const keepDlg = await confirmDialog(page);
+  check("With a note half written, Claude's new version offers to add it first, and its Send says what Send says",
+    !!keepDlg && JSON.stringify(keepDlg.buttons) === JSON.stringify(["Cancel", "Add note first", lvLabel + " first", "Open new version"]), `${lvLabel} / ${JSON.stringify(keepDlg)}`);
+  await page.click("#cfAdd").catch(() => {});
+  await until(async () => (await noteCount(page)) === 2, 3000);
+  await sleep(300);
+  const keptDlg = await confirmDialog(page);
+  check("Add note first saves the note, then asks again with what is now unsent",
+    (await noteCount(page)) === 2 && !!keptDlg && /^You have 2 notes you haven't sent/.test(keptDlg.body) && JSON.stringify(keptDlg.buttons) === JSON.stringify(["Cancel", (await text(page, "#sendBtn")) + " first", "Open new version"]),
+    `${await noteCount(page)} notes / ${JSON.stringify(keptDlg)}`);
+  if (await visible(page, "#confirm")) await page.click("#cfCancel");
   check("No script errors in the send-changes session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
