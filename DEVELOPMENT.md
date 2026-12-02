@@ -84,8 +84,11 @@ Every open goes through `openVideo(req)`: `req` is `{ path | file, name, previou
 | `aside` (every seek and step, select a note, Esc while aiming or dragging, a cancelled drag) | | none, or writing if text | none, or writing if text | none, or writing if text |
 | `cancel` (Esc in the field, save, play, another video) | | none | none | none |
 | `dictate` (mic, typing while dictating) / `heard` (a finished phrase) | | sets / extends the draft's dictation base | same | same |
+| `restore` (the video opens with a note kept from before a quit) | writing | | | |
 
 `write` with a box or `null` re-pins the draft to the frame on screen; without one it keeps the draft. The draft's box shows only while its frame is on screen, and while dragging the field already says "box". A blank cell leaves the state as it is.
+
+What is being written survives a reload or quit per video, as the message draft (`fn:msg:<id>`) does: `keepWriting()` saves the note being written (text, frame, box) and the open edit (`S.edit`) to `fn:writing:<id>` after every note event and edit change; `commitScreen` reads it back (`writingKept()`), puts the edit back at once and the note through `restore` once the player has the video. Saved, cancelled or left (the open asked first), it's gone.
 
 ## Testing
 

@@ -963,7 +963,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     note({ type: "cancel", focus: "stage" });
     if (S.video) {
       if (commitEdit()) save();
-      notePending(); rememberPlace();
+      keepWriting(); notePending(); rememberPlace();
     }
     // Leaving a video leaves its round as it is: it goes on being followed in the background until its new version
     // arrives (Claude saying it's ready doesn't end it), and a new version goes on watching the review it answers.
@@ -984,8 +984,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (said) alertMsg(said); else banner(null);
     setCompare(false);
     $("msgText").value = lsGet("fn:msg:" + S.id) || "";
+    // What was being written on this video when the app last quit comes back: an open edit now, the note once its frame can show.
+    const w = writingKept();
+    S.edit = w.edit;
     // What needs the player's own copy of the video waits for it: the marks, the filmstrip, and the place you left it at.
-    v.onloadedmetadata = () => { if (n !== S.screenN) return; S.playerN = n; fit(); showTime(); renderMarks(); buildStrip(); restorePlace(); };
+    v.onloadedmetadata = () => {
+      if (n !== S.screenN) return; S.playerN = n; fit(); showTime(); renderMarks(); buildStrip(); restorePlace();
+      if (w.note) { $("cText").value = w.note.text; autosize(); note({ type: "restore", draft: { t: w.note.t, rect: w.note.rect } }); }
+    };
     v.src = URL.createObjectURL(next.blob);
     $("empty").hidden = true; frame.hidden = false; $("composer").hidden = false; $("app").classList.remove("nofile");
     const name = S.video.name.replace(/\.[^.]+$/, ""), ext = S.video.name.slice(name.length);
@@ -1622,6 +1628,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // Selecting a note, seeking or stepping drops a draft with nothing typed. One with text stays in the note field, pinned to its frame.
       case "aside": return was.kind === "none" ? was : ev.typed ? { kind: "writing", draft, dict } : NO_NOTE;
       case "cancel": return was.kind === "none" ? was : NO_NOTE;
+      // A note kept from before a quit, its text already back in the field.
+      case "restore": return { kind: "writing", draft: ev.draft, dict: null };
       // What dictation hears belongs to the note it started in: once that note is saved or cancelled, it's dropped.
       case "dictate": return was.kind === "none" ? was : { ...was, dict: { base: ev.base } };
       case "heard": return dict ? { ...was, dict: { base: dict.base + ev.text + " " } } : was;
@@ -1634,6 +1642,21 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (now === was) return;
     S.note = now;
     renderNote(was, ev);
+    keepWriting();
+  }
+  // What is being written survives a reload or quit, per video, as the message draft does: the note being written (its
+  // text, frame and box) and an open edit of a saved note. Kept as they change; cancelled or saved, they're gone.
+  function keepWriting() {
+    if (!S.id) return;
+    const d = S.note.kind !== "none" && $("cText").value.trim() ? { text: $("cText").value, t: S.note.draft.t, rect: S.note.draft.rect } : null;
+    lsSet("fn:writing:" + S.id, d || S.edit ? JSON.stringify({ note: d, edit: S.edit }) : "");
+  }
+  // Read back with the shape it was written in, or as nothing.
+  function writingKept() {
+    let w = null; try { w = JSON.parse(lsGet("fn:writing:" + S.id) || "null"); } catch {}
+    const n = isObj(w) && isObj(w.note) && typeof w.note.text === "string" && Number.isFinite(w.note.t) ? w.note : null;
+    const e = isObj(w) && isObj(w.edit) && typeof w.edit.text === "string" && S.notes.some((x) => x.id === w.edit.id) ? w.edit : null;
+    return { note: n && { text: n.text, t: n.t, rect: isObj(n.rect) ? n.rect : null }, edit: e && { id: e.id, text: e.text } };
   }
   // The note field says what to do next: how to aim after N, what to write once a box or spot is drawn.
   const NOTE_HINT = $("cText").placeholder;
@@ -1704,7 +1727,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   $("composer").addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) $("cText").focus(); });
   // Typing while dictating moves the base, so the next phrase is added after what you typed.
-  $("cText").addEventListener("input", () => { autosize(); if (S.note.dict) note({ type: "dictate", base: spaced($("cText").value) }); });
+  $("cText").addEventListener("input", () => { autosize(); if (S.note.dict) note({ type: "dictate", base: spaced($("cText").value) }); keepWriting(); });
   $("cText").addEventListener("focus", () => { if (S.video && S.note.kind === "none") note({ type: "write", focus: "field" }); });
   // Leaving an empty, unboxed note drops it, and leaves the focus wherever you went.
   $("cText").addEventListener("blur", () => {
@@ -1835,6 +1858,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     rc.title = ver === 1 ? "Version 1: the first version you reviewed" : `Version ${ver}: Claude's ${nth} revision of your notes`;
     renderMarks();
     renderSend();
+    keepWriting();
     updateBadge();
     if (S.overlay && S.overlay.refill) S.overlay.refill();
   }
@@ -1952,7 +1976,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const ok = el("button", "btn pri", "Save"), no = el("button", "btn", "Cancel");
       const row = el("div", "editrow"); row.append(no, ok);
       p.replaceWith(ta); nt.appendChild(row);
-      ta.addEventListener("input", () => { S.edit.text = ta.value; renderSend(); });
+      ta.addEventListener("input", () => { S.edit.text = ta.value; renderSend(); keepWriting(); });
       ok.onclick = async () => { if (!ta.value.trim()) return; if (commitEdit()) await save(); render(); };
       no.onclick = () => { S.edit = null; render(); };
       ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ok.click(); } if (e.key === "Escape") { e.stopPropagation(); no.click(); } });

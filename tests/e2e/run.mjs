@@ -1153,6 +1153,36 @@ try {
   await page.reload();
   await openVideo(page, clip24);
   check("The place in the video on screen is remembered across a quit", await until(async () => (await text(page, "#tcNow")) === "00:01:00", 3000), await text(page, "#tcNow"));
+  // What is being written survives a quit as the message does: the note being written (text, frame and box), and an open edit.
+  {
+    const fb = await frameBox(page);
+    await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.type("half written");
+    const saved = page.locator("#noteList > li").first();
+    await saved.hover();
+    await saved.locator('button[aria-label="Edit note"]').click();
+    await saved.locator("textarea").fill("edited, not saved");
+    const writingNow = () => page.evaluate(() => ({ field: document.getElementById("cText").value, target: document.getElementById("cTarget").textContent,
+      box: document.querySelectorAll("#ov .box:not(.whole)").length, edit: (document.querySelector("#noteList textarea") || {}).value || null, send: document.getElementById("sendBtn").textContent }));
+    const before = await writingNow();
+    await page.reload();
+    await openVideo(page, clip24);
+    const want = JSON.stringify({ field: "half written", target: "box · 00:01:00", edit: "edited, not saved" });
+    const restored = await until(async () => { const w = await writingNow(); return JSON.stringify({ ...w, box: undefined, send: undefined }) === want ? w : null; }, 3000);
+    check("After a quit, the note being written comes back with its frame and box, and the open edit with its text",
+      !!restored && restored.send === before.send, `before ${JSON.stringify(before)}, after ${JSON.stringify(await writingNow())}`);
+    if (await page.locator("#noteList textarea").count()) await page.locator("#noteList textarea").press("Escape");
+    await page.click("#cText");
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await openVideo(page, clip24);
+    await sleep(500);
+    const gone = await writingNow();
+    check("A note cancelled and an edit closed before a quit don't come back", gone.field === "" && gone.edit === null && gone.box === 0, JSON.stringify(gone));
+  }
   // A video whose saved notes are damaged: they aren't written over by the next save, and the app says so.
   const damaged = path.join(s.home, "damaged.mp4");
   fs.copyFileSync(CLIP, damaged); fs.appendFileSync(damaged, Buffer.alloc(8));
