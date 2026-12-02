@@ -1908,21 +1908,24 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // What goes out is read now, and the result is recorded for this review: another video can be on screen
     // by the time the answer comes ("Send notes first", then Claude's new version).
     const rid = S.id, name = S.video.name, prevSent = S.sentAt || 0, prevMessage = S.message;
+    const was = { since: S.trackSince, progress: S.progress, claude: S.claude };
     const message = $("msgText").value.trim();
     S.sending = true; S.sentAt = Date.now(); S.trackSince = S.sentAt; S.progress = null; S.lastStep = 0;
     S.message = message ? { text: message, at: new Date(S.sentAt).toISOString() } : null;
     const saved = save({ sent: true }); render();
     const text = commentText(prevSent, message);
     const done = JSON.stringify({ review: rid, dir: dirOf(rid), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() });
-    const finish = (state, followed = roundId() === rid) => {
-      S.sending = false;
-      if (state !== "idle") { lsSet("fn:msg:" + rid, ""); if (S.id === rid) $("msgText").value = ""; }
-      if (followed) setClaude(state);
-      render();
+    const settle = (state, followed = roundId() === rid) => { S.sending = false; if (followed) setClaude(state); render(); };
+    const sent = (state) => {
+      // Claude's reports on the Send before this one go only now that this one is out.
+      S.fs.rm(dirOf(rid) + "/progress.json", { force: true }).catch(() => {});
+      lsSet("fn:msg:" + rid, ""); if (S.id === rid) $("msgText").value = "";
+      settle(state);
     };
     const fail = async (msg) => {
-      const followed = roundId() === rid;
-      if (S.id === rid) { S.sentAt = prevSent; S.message = prevMessage; save({ sent: true }); }
+      const followed = roundId() === rid, here = S.id === rid;
+      // A Send that didn't go leaves the round before it as it was: Claude may still be working on that one.
+      if (here) { S.sentAt = prevSent; S.message = prevMessage; S.trackSince = was.since; S.progress = was.progress; save({ sent: true }); }
       else {
         // That video is off screen: its file goes back to not sent, and it waits under Yours in the switcher.
         msg = `Your review of ${name} wasn't sent. Open it again to send it.`;
@@ -1935,14 +1938,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         } catch (e) { console.warn(e); }
         dropRound(rid);
       }
-      finish("idle", followed); toast(msg, 7000);
+      settle(here && was.since ? was.claude : "idle", followed); toast(msg, 7000);
     };
-    S.fs.rm(dirOf(rid) + "/progress.json", { force: true }).catch(() => {});
     copy(`Apply the Spotframe review in ${dirOf(rid)}/${skillPhrase()}`);
     if (routeKind() === "code") {
       S.comments.anchorFor($("side"))
         .then((anchor) => S.comments.sendToClaude({ anchor, text }))
-        .then(() => finish("sent"))
+        .then(() => sent("sent"))
         .catch((e) => {
           // Declining the desktop app's "comment as you" prompt isn't a connection problem: say what to do instead.
           const why = `${(e && e.code) || ""} ${errText(e)}`;
@@ -1956,7 +1958,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       try {
         await saved;
         await S.fs.writeFile(DONE, done, "utf8");
-        finish("waiting");
+        sent("waiting");
       } catch (e) { fail("Couldn't signal Claude: " + errText(e)); }
     })();
   };

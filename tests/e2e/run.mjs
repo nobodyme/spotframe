@@ -1130,6 +1130,23 @@ try {
   check("Declining the comment prompt says so and how to fix it, and the note stays unsent",
     await until(async () => /needs your OK to send comments/.test(await text(page, "#toast")), 3000) && !(await page.isDisabled("#sendBtn")) && (await page.locator("#noteList .sentmark").count()) === 0,
     `${await text(page, "#toast")} / ${await text(page, "#sendBtn")}`);
+  // Allowed the next time, the note goes. A later Send that is refused leaves the round that's going as it was.
+  await page.evaluate(() => { window.__SF_CONFIG.sendError = null; });
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length === 1, 3000);
+  const going = path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "progress.json");
+  fs.writeFileSync(going, JSON.stringify({ step: "working", detail: "Note 1 of 1" }));
+  await until(async () => (await stepsNow()) === "Working on your notes | Note 1 of 1", 3000);
+  await typedNote(page, "one more");
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note", 3000);
+  await page.evaluate(() => { window.__SF_CONFIG.sendError = "consent_required"; });
+  await page.click("#sendBtn");
+  await until(async () => /needs your OK to send comments/.test(await text(page, "#toast")), 3000);
+  await sleep(1200);
+  check("A refused second Send leaves Claude's progress on the first as it was", fs.existsSync(going) && (await stepsNow()) === "Working on your notes | Note 1 of 1", `file ${fs.existsSync(going)} / ${await stepsNow()}`);
+  fs.writeFileSync(going, JSON.stringify({ step: "rendering", detail: "Rendering 0:04" }));
+  check("Claude's next report on that round still shows", await until(async () => (await stepsNow()) === "Rendering a new version | Rendering 0:04", 3000), String(await stepsNow()));
+  check("No script errors in the consent session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
   /* ================= 13e. Clearing old reviews ================= */
