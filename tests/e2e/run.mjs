@@ -1033,10 +1033,14 @@ try {
   fs.copyFileSync(CLIP, orphan); fs.appendFileSync(orphan, Buffer.alloc(4));
   await claudeRequest(s.home, { path: orphan, previous: "no-such-review-1" });
   const orphanStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.path === orphan && j.state !== "loading" ? j : null; }, 4000);
-  check("A new version whose earlier review can't be found opens, and a line says its earlier notes couldn't be found",
+  check("A new version whose earlier review can't be found opens, and a line says there's nothing to check on it",
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === orphan && (await visible(page, "#banner"))
-      && (await text(page, "#bannerText")) === "The notes on the version before this one couldn't be found, so they aren't listed under Last render.", 3000),
+      && (await text(page, "#bannerText")) === "The notes from the version before this one couldn't be found, so there's nothing to check here. New notes work as usual.", 3000),
     `${await page.evaluate(() => document.getElementById("fileLabel").title)} / ${await text(page, "#bannerText")}`);
+  // Claude sent it as a new version, so it isn't v1; its number isn't known, so no number shows.
+  check("Its version number isn't known, so no version chip shows (it isn't called v1)",
+    !(await visible(page, "#roundChip")) && readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(orphan), "review.json"))?.version == null,
+    `${await visible(page, "#roundChip")} ${await text(page, "#roundChip")} / ${readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(orphan), "review.json"))?.version}`);
   check("Claude hears it loaded, and that the review it named wasn't found", orphanStatus?.state === "loaded" && /no-such-review-1 wasn't found/.test(orphanStatus.message || ""), JSON.stringify(orphanStatus));
   // A video left with an unsent note, then deleted: picking it in the switcher says so and drops it from the list.
   const doomed = path.join(s.home, "doomed.mp4");

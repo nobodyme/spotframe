@@ -817,7 +817,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         roundEvent(req.previous, { type: "answerOpened", late: req.late, name: req.name, path: req.path, at: Date.now() });
         // In the ready bar's words: the video the review was on, and this version's number.
         const u = checkCounts().unmarked, of = S.prev && S.prev.video ? S.prev.video.name : req.name;
-        notify(`New version of ${of} is ready` + (S.prev ? ` (v${versionNow()})` : "") + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
+        notify(`New version of ${of} is ready` + (S.prev && versionNow() ? ` (v${versionNow()})` : "") + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
       }
       return;
     }
@@ -957,11 +957,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     Object.assign(S, {
       fps: next.fps, fpsKnown: next.fpsKnown, video: next.video, id: next.id, notes: next.notes, previous: next.previous, prev: next.prev,
       skill: next.skill, message: next.message, sentAt: next.sentAt, lastSent: next.lastSent, sel: null,
-      unreadable: next.unreadable, carriedKeep: next.carriedKeep, versionKeep: next.versionKeep,
+      unreadable: next.unreadable, carriedKeep: next.carriedKeep, versionKeep: next.versionKeep, versionLost: !!(next.lost || next.prevError),
     });
     // The bar says what the person should know about this video, and an error left from the one before goes.
     const said = next.unreadable ? "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list."
-      : next.lost ? "The notes on the version before this one couldn't be found, so they aren't listed under Last render."
+      : next.lost ? "The notes from the version before this one couldn't be found, so there's nothing to check here. New notes work as usual."
         : next.prevError ? "Couldn't read your notes on the last render. Open this version again to try once more." : null;
     if (next.prevError) console.warn(next.prevError);
     if (said) alertMsg(said); else banner(null);
@@ -1007,8 +1007,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     } catch { return null; }
   }
   // The version on screen: 1 for a first video, one more than the review it answers for each new version. With the review
-  // it answers unreadable, the number its file has.
-  const versionNow = () => (S.prev ? S.prev.version + 1 : S.versionKeep || 1);
+  // it answers unreadable or not found, the number its file has, or null: not known (Claude sent it as a new version).
+  const versionNow = () => (S.prev ? (S.prev.version ? S.prev.version + 1 : null) : S.versionKeep || (S.versionLost ? null : 1));
   async function save() {
     if (!S.id) return;
     // The folder is fixed now too: another video can be on screen by the time the writes run.
@@ -1414,7 +1414,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function offerReady(req, message) {
     // The bar says which video this is a new version of: the one the review was on.
     const p = await S.fs.readFile(dirOf(req.previous) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
-    roundEvent(req.previous, { type: "answer", path: req.path, name: basename(req.path), of: p && p.video ? p.video.name : basename(req.path), version: p ? p.version + 1 : null, check: p ? (p.notes || []).length + (p.carried || []).length : 0, at: Date.now() });
+    roundEvent(req.previous, { type: "answer", path: req.path, name: basename(req.path), of: p && p.video ? p.video.name : basename(req.path), version: p && p.version ? p.version + 1 : null, check: p ? (p.notes || []).length + (p.carried || []).length : 0, at: Date.now() });
     await tellClaude(req, { state: "queued", path: req.path, review: req.previous, message: message || "the person is on another video; Spotframe offers this one to open when they're ready" });
   }
   // The latest new version waiting, and how many others wait: that count opens the switcher, which lists them.
@@ -1803,7 +1803,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     const rc = $("roundChip");
     const ver = versionNow(), nth = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"][ver - 2] || `${ver - 1}th`;
-    rc.hidden = !S.video; rc.textContent = "v" + ver;
+    // A version whose number isn't known shows none.
+    rc.hidden = !S.video || !ver; rc.textContent = "v" + ver;
     rc.title = ver === 1 ? "Version 1: the first version you reviewed" : `Version ${ver}: Claude's ${nth} revision of your notes`;
     renderMarks();
     renderSend();
@@ -1887,7 +1888,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const p = el("p", null, n.text);
     nt.append(meta, p);
     // A note carried from an earlier version says where it stood on the version before this one.
-    if (isPrev && n.seen) nt.appendChild(el("span", "ctag", `${n.seen.check === "still-wrong" ? "Still wrong" : "Not checked"} in v${n.seen.version}`));
+    if (isPrev && n.seen) nt.appendChild(el("span", "ctag", `${n.seen.check === "still-wrong" ? "Still wrong" : "Not checked"} ${n.seen.version ? "in v" + n.seen.version : "last time"}`));
     li.append(th, nt);
     li.addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) selectNote(n, isPrev); });
 

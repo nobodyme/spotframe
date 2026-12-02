@@ -617,7 +617,7 @@ await run("I", "errors", async () => {
   writeOpen(sf, V2, "harbor-launch-zzzz"); await waitStatus(sf, ["queued"]);
   await page.click("#readyBtn"); await until(async () => (await text(page, "#fileLabel")).includes("v2"), 8000); await sleep(400);
   await waitAlert(page, /couldn't be found/);
-  await I(page, "wrong-review-id", `Claude's new version names a review that doesn't exist: the video opens with no Last render list, and a bar says “${await text(page, "#bannerText")}”.`, "Claude running the helper with a wrong review id, then pressing Open in the bar.");
+  await I(page, "wrong-review-id", `Claude's new version names a review that doesn't exist: the video opens with no Last render list and no version chip (its number isn't known), and a bar says “${await text(page, "#bannerText")}”.`, "Claude running the helper with a wrong review id, then pressing Open in the bar.");
   // A video whose saved notes are damaged: it opens with no notes, and a bar says they were kept.
   const damaged = filmAs(home, "damaged-notes.mp4", film("tide-v2"));
   const damagedDir = path.join(sf, "reviews", reviewIdFor(damaged));
