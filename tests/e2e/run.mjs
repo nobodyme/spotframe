@@ -139,11 +139,15 @@ try {
   check("Before Claude Code is set up, the start screen offers the setup or Not now, then Open video; file access, already on, isn't listed",
     await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up…", "now | Open a video | Open video…"]), 3000),
     JSON.stringify(await startSteps()));
+  // Each row's mark (a number only for a step you must take) and its filled button: one per screen.
+  const startMarks = () => page.$$eval("#startList li", (lis) => lis.map((li) => li.querySelector(".m").textContent + ":" + [...li.querySelectorAll(".btn.pri")].map((b) => b.textContent).join("+")));
+  check("The optional setup isn't numbered like a step you must take, and Open video… is the one filled button",
+    JSON.stringify(await startMarks()) === JSON.stringify([":", "1:Open video…"]), JSON.stringify(await startMarks()));
   check("There's no setup banner over the start screen any more", !(await visible(page, "#banner")), await text(page, "#banner"));
   // The shortcut bar shows only the shortcuts that apply; the Keyboard Shortcuts sheet keeps them all.
   const hintShown = () => page.$$eval(".hint .hkeys > span", (ss) => ss.filter((x) => !x.hidden).map((x) => x.textContent.trim()).join(" | "));
   const keysList = await text(page, "#keysList");
-  check("The Keyboard Shortcuts sheet lists every shortcut", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Next that needs you", "Hide notes"].every((k) => keysList.includes(k)), keysList);
+  check("The Keyboard Shortcuts sheet lists every shortcut", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Next that needs you", "Show / hide notes"].every((k) => keysList.includes(k)), keysList);
   // With no video, the start screen is the title bar and the card: nothing that only works on a video.
   const startBits = () => page.evaluate(() => ["#empty", ".deck", ".hint", "#side", "#skillBtn", "#openBtn"].map((q) => {
     const e = document.querySelector(q), r = e.getBoundingClientRect(); return q + ":" + (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"); }).join(" "));
@@ -214,6 +218,9 @@ try {
     await until(async () => /^Claude Code's settings file is damaged.*Claude Code will ask you each time instead/.test(await text(page, "#startList li:first-child .w")), 2000)
       && (await startSteps())[0].endsWith("| OK")
       && !/json|~\//i.test(await text(page, "#startList")), await text(page, "#startList"));
+  check("The damaged settings file is a notice, not a numbered step, and says what to do about it",
+    (await text(page, "#startList li:first-child .w")).includes("To fix it, ask Claude Code to repair its settings file.") && JSON.stringify(await startMarks()) === JSON.stringify(["!:", "1:Open video…"]),
+    `${await text(page, "#startList li:first-child .w")} / ${JSON.stringify(await startMarks())}`);
   await page.click('#startList li:first-child button:has-text("OK")', { timeout: 2000 }).catch(() => {});
   check("OK puts that row away, and the start screen is the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
   await clickMenu(page, ["Help", "Set Up Claude Code…"]);
@@ -221,7 +228,7 @@ try {
     text: document.querySelector("#setup .sbody").innerText, buttons: [...document.querySelectorAll("#setup .sf button")].filter((b) => b.offsetParent).map((b) => b.textContent) }));
   const bad = await badSheet();
   check("With that file, the setup sheet offers no Allow: it says the file is damaged and Claude Code will ask each time, with one button to close and the path on a line of its own",
-    !!bad && JSON.stringify(bad.buttons) === '["OK"]' && /^Claude Code's settings file is damaged\n/.test(bad.text) && /will ask you each time instead/.test(bad.text)
+    !!bad && JSON.stringify(bad.buttons) === '["OK"]' && /^Claude Code's settings file is damaged\n/.test(bad.text) && /will ask you each time instead/.test(bad.text) && /To fix it, ask Claude Code to repair its settings file\./.test(bad.text)
       && /\n.*~\/\.claude\/settings\.json/.test(bad.text) && !/Allow|valid JSON|two permissions/.test(bad.text), JSON.stringify(bad));
   await page.click("#setupWrite");
   check("OK closes it and leaves the file as it is", await until(async () => !(await visible(page, "#setup")), 2000) && fs.readFileSync(settingsFile, "utf8") === "{ not json");
@@ -239,7 +246,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   check("A rule the earlier setup lacked brings the step back, naming only what's new",
     await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Allow one more thing for Claude Code | Not now+Review…", "now | Open a video | Open video…"]), 3000)
-      && (await text(page, "#startList li:first-child")).includes("show you each new version") && !(await text(page, "#startList li:first-child")).includes("read your notes"),
+      && (await text(page, "#startList li:first-child")).includes("New in this update: show you each new version.") && !(await text(page, "#startList li:first-child")).includes("read your notes"),
     JSON.stringify(await startSteps()));
   await page.click('#startList li:first-child button:has-text("Not now")');
   check("Not now skips it, and the start screen goes back to the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
@@ -250,6 +257,8 @@ try {
   const oneNew = await page.evaluate(() => ({ intro: document.getElementById("setupIntro").textContent, on: ["permNotes", "permOpen"].map((id) => !!document.querySelector(`#${id} .ontag`)?.offsetParent).join() }));
   check("With one permission new, the sheet says one more, not two, and marks the other On",
     /^Claude Code gets one more permission,/.test(oneNew.intro) && oneNew.on === "true,false", JSON.stringify(oneNew));
+  check("With one permission new, the sheet says what happens without it, not without them",
+    (await text(page, "#setupState")) === "Without it, Claude Code asks you each time.", await text(page, "#setupState"));
   await page.click("#scriptMore");
   check("What the script does opens a plain summary", await visible(page, "#scriptExplain") && (await text(page, "#scriptExplain")).includes("Wait for you"), await text(page, "#scriptExplain"));
   await page.click("#setupWrite");
@@ -266,8 +275,11 @@ try {
   const chip = () => page.evaluate(() => { const c = document.getElementById("roundChip"); return { text: c.textContent, tip: c.title, mono: /Mono/.test(getComputedStyle(c).fontFamily) }; });
   check("The chip beside the file name reads v1, in the app's own font, and says what it means on hover",
     await until(async () => { const c = await chip(); return c.text === "v1" && c.tip === "Version 1: the first version you reviewed" && !c.mono; }, 2000), JSON.stringify(await chip()));
-  check("Duration reads 00:04:00: a video under an hour shows minutes, seconds and frames", (await text(page, "#tcDur")) === "00:04:00", await text(page, "#tcDur"));
+  check("Duration reads 00:00:04:00: hours, minutes, seconds and frames, as saved and sent to Claude", (await text(page, "#tcDur")) === "00:00:04:00", await text(page, "#tcDur"));
   check("The note field shows under the picture", await visible(page, "#composer"));
+  check("On a first version there's nothing to compare with: the Compare button is hidden, not greyed", !(await visible(page, "#compareBtn")) && (await visible(page, "#focusBtn")));
+  const panelBtn = () => page.evaluate(() => { const b = document.getElementById("focusBtn"); return `${b.getAttribute("aria-pressed")} ${b.getAttribute("aria-label")} ${b.title}`; });
+  check("The notes panel button looks on while the panel shows, and its tooltip names it and its key", (await panelBtn()) === "true Notes panel Hide notes (⌘B)", await panelBtn());
   check("On a first version with nothing else waiting, the shortcut bar leaves out Compare last render and Next that needs you",
     await until(async () => { const h = await hintShown(); return !/Compare last render|Next that needs you/.test(h) && /Hide notes/.test(h); }, 2000), await hintShown());
   check("With a video open, the transport, shortcut bar, notes panel, Attach skill and Open video… are back",
@@ -277,7 +289,7 @@ try {
   const JARGON = /\/artifacts|app's link|app's comments|review comment/i;
   await page.click("#routeBtn");
   check("Where Send goes, with a session attached, says in plain words where the notes go and how to use another session",
-    await until(async () => /^Your notes go to the Claude Code session/.test(await text(page, "#routeText")) && /another session/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+    await until(async () => /^Your notes go to the Claude Code session/.test(await text(page, "#routeText")) && /To use another session, paste your Spotframe link into it\./.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
   await page.click("#routeBtn");
   const tops = await until(async () => {
     const t = await page.evaluate(() => ["#frame", "#side", ".top", "#openBtn"].map((q) => document.querySelector(q).getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), h: Math.round(r.height) })));
@@ -291,16 +303,27 @@ try {
   section = "Playback";
   await focusStage(page);
   for (let i = 0; i < 15; i++) await page.keyboard.press(".");
-  check("Fifteen presses of . step to 00:00:15", await until(async () => (await text(page, "#tcNow")) === "00:00:15", 3000), await text(page, "#tcNow"));
+  check("Fifteen presses of . step to 00:00:00:15", await until(async () => (await text(page, "#tcNow")) === "00:00:00:15", 3000), await text(page, "#tcNow"));
   await page.keyboard.press(",");
-  check(", steps back one frame", await until(async () => (await text(page, "#tcNow")) === "00:00:14", 3000), await text(page, "#tcNow"));
+  check(", steps back one frame", await until(async () => (await text(page, "#tcNow")) === "00:00:00:14", 3000), await text(page, "#tcNow"));
   await page.keyboard.press("ArrowRight");
-  check("→ jumps one second", await until(async () => (await text(page, "#tcNow")).startsWith("00:01:1"), 3000), await text(page, "#tcNow"));
+  check("→ jumps one second", await until(async () => (await text(page, "#tcNow")).startsWith("00:00:01:1"), 3000), await text(page, "#tcNow"));
   await page.keyboard.press("Space");
   const playing = await until(() => page.evaluate(() => !document.getElementById("v").paused), 2000);
   await page.keyboard.press("Space");
   const paused = await until(() => page.evaluate(() => document.getElementById("v").paused), 2000);
   check("Space plays and pauses", playing && paused);
+  // The end of the video is its last frame: 00:00:03:29 on this 4 s clip at 30 fps, never a frame past it.
+  await page.keyboard.press("Shift+ArrowRight");
+  const atEnd = () => page.evaluate(() => `${document.getElementById("tcNow").textContent} / ${document.getElementById("cTarget").textContent}`);
+  check("Jumping to the end shows the last frame, in the transport and in the note field",
+    await until(async () => (await atEnd()) === "00:00:03:29 / 00:00:03:29", 2000), await atEnd());
+  await page.keyboard.press(".");
+  await sleep(200);
+  const stayed = await atEnd();
+  await page.keyboard.press(",");
+  check("At the last frame . stays there, and one , steps back one picture",
+    stayed === "00:00:03:29 / 00:00:03:29" && await until(async () => (await atEnd()) === "00:00:03:28 / 00:00:03:28", 2000), `${stayed}, then ${await atEnd()}`);
 
   /* ================= 4. Notes ================= */
   section = "Notes";
@@ -312,12 +335,11 @@ try {
   const n1 = review && review.notes[0];
   check("The boxed note is saved to disk with its box and timecode", n1 && n1.rect && n1.rect.w > 0.2 && n1.tc === "00:00:00:15", JSON.stringify(n1));
   check("Its frame picture is saved to disk", n1 && fs.existsSync(path.join(rdir, n1.frame)));
-  // One timecode format on screen: a video under an hour drops the hours everywhere, the transport included.
-  // What is saved and sent to Claude keeps the full HH:MM:SS:FF.
+  // One timecode format on screen, HH:MM:SS:FF, the same as what is saved and sent to Claude: "00:06:00" would read as six minutes.
   await page.hover("#seek");
-  const shownTimes = { transport: await text(page, "#tcNow"), list: await text(page, "#noteList > li:first-child .meta > span:nth-child(2)"), hover: await text(page, "#hoverTc") };
-  check("The transport, the notes list and the seek-bar hover all read MM:SS:FF on a video under an hour",
-    shownTimes.transport === "00:00:15" && shownTimes.list === "00:00:15" && /^\d\d:\d\d:\d\d$/.test(shownTimes.hover), JSON.stringify(shownTimes));
+  const shownTimes = { transport: await text(page, "#tcNow"), list: await text(page, "#noteList > li:first-child .meta > span:nth-child(2)"), hover: await text(page, "#hoverTc"), field: await text(page, "#cTarget"), mark: await page.getAttribute("#marks .mark", "aria-label") };
+  check("The transport, the note field, the notes list, the seek-bar hover and the marks all read HH:MM:SS:FF, as saved",
+    shownTimes.transport === "00:00:00:15" && shownTimes.list === "00:00:00:15" && shownTimes.field === "00:00:00:15" && /^\d\d:\d\d:\d\d:\d\d$/.test(shownTimes.hover) && shownTimes.mark === "Note 1 at 00:00:00:15", JSON.stringify(shownTimes));
   await page.mouse.move(5, 300);
   check("The review records where the video is on disk, for Claude", review?.video?.path === CLIP, JSON.stringify(review?.video));
   await page.evaluate(() => { document.getElementById("v").currentTime = 1.5; });
@@ -367,7 +389,10 @@ try {
     await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
     await page.mouse.down();
     await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 6 });
+    const held = await noteField();
     await page.mouse.up();
+    check("While a box is being dragged, the note field already says box and no longer invites a drag",
+      held.target.startsWith("box · ") && !/drag/i.test(held.placeholder), JSON.stringify(held));
     check("Dragging on the playing picture pauses it and boxes the area, without N",
       await until(() => page.evaluate(() => document.getElementById("v").paused && document.getElementById("cTarget").textContent.startsWith("box")), 2000),
       await text(page, "#cTarget"));
@@ -480,7 +505,7 @@ try {
   await first.locator('button[aria-label="Edit note"]').click();
   check("Edit opens one text box", (await first.locator("textarea").count()) === 1, await first.locator("textarea").count());
   check("Starting an edit selects that note, and only it: its frame and box show",
-    await until(async () => (await page.locator("#noteList > li.sel").count()) === 1 && (await first.evaluate((li) => li.classList.contains("sel"))) && (await text(page, "#tcNow")) === "00:00:15" && (await page.locator("#ov .box").count()) === 1, 2000),
+    await until(async () => (await page.locator("#noteList > li.sel").count()) === 1 && (await first.evaluate((li) => li.classList.contains("sel"))) && (await text(page, "#tcNow")) === "00:00:00:15" && (await page.locator("#ov .box").count()) === 1, 2000),
     `${await page.locator("#noteList > li.sel").count()} selected, at ${await text(page, "#tcNow")}`);
   check("Edit shows one Save / Cancel row", (await first.locator(".editrow").count()) === 1, await first.locator(".editrow").count());
   const editBtn = first.locator('button[aria-label="Edit note"]');
@@ -504,7 +529,7 @@ try {
   await page.keyboard.type(" EDITED");
   await second.locator(".th").click();
   check("Selecting a note keeps its open edit box and what was typed in it",
-    await until(async () => (await text(page, "#tcNow")) === "00:01:15", 2000) && (await second.locator("textarea").inputValue().catch(() => null)) === "Whole frame note two EDITED",
+    await until(async () => (await text(page, "#tcNow")) === "00:00:01:15", 2000) && (await second.locator("textarea").inputValue().catch(() => null)) === "Whole frame note two EDITED",
     await text(page, "#noteList > li:nth-child(2)"));
   {
     const sb = await page.locator("#seek").boundingBox();
@@ -524,7 +549,7 @@ try {
   await third.locator('button[aria-label="Delete note"]').click();
   const delDialog = await confirmDialog(page);
   check("Delete asks to confirm", delDialog && /Delete/i.test(delDialog.title), JSON.stringify(delDialog));
-  check("The delete dialog names the note's time as the transport shows it", delDialog && / at \d\d:\d\d:\d\d and /.test(delDialog.body), JSON.stringify(delDialog));
+  check("The delete dialog names the note's time as the transport shows it", delDialog && / at \d\d:\d\d:\d\d:\d\d and /.test(delDialog.body), JSON.stringify(delDialog));
   if (delDialog) await page.click("#cfOk");
   check("Confirming deletes the note", await until(async () => (await noteCount(page)) === 2), await noteCount(page));
   // Starting and cancelling a note hides only note taking's own tips, not another message.
@@ -537,7 +562,7 @@ try {
   /* ================= 7. Selecting notes, views, panel ================= */
   section = "Views";
   await page.locator("#noteList > li").first().locator("p").click();
-  check("Clicking a note jumps to its frame", await until(async () => (await text(page, "#tcNow")) === "00:00:15", 3000), await text(page, "#tcNow"));
+  check("Clicking a note jumps to its frame", await until(async () => (await text(page, "#tcNow")) === "00:00:00:15", 3000), await text(page, "#tcNow"));
   check("Clicking a note shows its box", (await page.locator("#ov .box").count()) === 1);
   await focusStage(page);
   await page.keyboard.press("ArrowRight");
@@ -546,7 +571,7 @@ try {
   await page.keyboard.type("half a note");
   await page.locator("#noteList > li").nth(1).locator("p").click();
   check("Selecting a note keeps a half-written note in the note field",
-    await until(async () => (await text(page, "#tcNow")) === "00:01:15", 2000) && (await page.inputValue("#cText")) === "half a note", `${await text(page, "#tcNow")} "${await page.inputValue("#cText")}"`);
+    await until(async () => (await text(page, "#tcNow")) === "00:00:01:15", 2000) && (await page.inputValue("#cText")) === "half a note", `${await text(page, "#tcNow")} "${await page.inputValue("#cText")}"`);
   await page.click("#cText");
   await page.keyboard.press("Escape");
   await page.click('.seg [data-view="text"]');
@@ -555,6 +580,7 @@ try {
   await focusStage(page);
   await page.keyboard.press("Meta+b");
   check("⌘B hides the notes panel", await until(async () => !(await visible(page, "#side"))));
+  check("With the panel hidden, its button looks off and offers to show it", /^false Notes panel Show notes/.test(await panelBtn()), await panelBtn());
   check("With the notes hidden, the shortcut bar says ⌘B shows them", /Show notes/.test(await hintShown()) && !/Hide notes/.test(await hintShown()), await hintShown());
   await page.keyboard.press("Meta+b");
   check("⌘B shows it again", await until(() => visible(page, "#side")));
@@ -607,6 +633,14 @@ try {
   check("The Keyboard Shortcuts and Setup sheets don't stack: opening one closes the other", setupOver && await until(async () => (await sheets()) === "shortcuts true, setup false", 2000), await sheets());
   if (await visible(page, "#setup")) await page.keyboard.press("Escape");
   await page.click("#keysClose");
+  // A sheet opened while typing gives the keyboard back to where you were typing when it closes.
+  await page.click("#msgText");
+  await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+  await until(() => visible(page, "#keys"), 2000);
+  await page.keyboard.press("Enter");
+  const focusId = () => page.evaluate(() => document.activeElement && document.activeElement.id);
+  check("Closing the Keyboard Shortcuts sheet puts the keyboard back in the message box it was opened from",
+    await until(async () => !(await visible(page, "#keys")) && (await focusId()) === "msgText", 2000), `sheet ${await visible(page, "#keys")}, focus on "${await focusId()}"`);
   await page.locator("#noteList > li").first().dispatchEvent("contextmenu");
   check("Right-clicking a note offers Edit, Copy Timecode, Show Frame in Finder and Delete",
     await until(async () => JSON.stringify((await sfState(page, "popup") || []).map((x) => x.label || x.type)) === JSON.stringify(["Edit Note", "Copy Timecode", "Show Frame in Finder", "separator", "Delete Note…"]), 2000),
@@ -626,6 +660,7 @@ try {
   await sleep(300);
   check("Esc in the skill box cancels, without attaching what was half typed",
     !(await visible(page, "#skillPop")) && (await text(page, "#skillLabel")) === "Attach skill" && !readJSON(path.join(rdir, "review.json"))?.skill, `${await text(page, "#skillLabel")} / ${JSON.stringify(readJSON(path.join(rdir, "review.json"))?.skill)}`);
+  check("Esc on the skill menu gives the keyboard back to the player", (await focusId()) === "stage", `focus on "${await focusId()}"`);
   await page.click("#skillBtn");
   await page.fill("#skillName", "video-review");
   await page.press("#skillName", "Enter");
@@ -683,6 +718,7 @@ try {
   check("The review comment tells the session to load the Spotframe guide, so one started before the guide changed reads the current one", sent[0] && sent[0].includes("Load the spotframe skill first"), sent[0]);
   check("The review comment gives the video's path and says what the review folder holds",
     sent[0] && sent[0].includes(`\nVideo: ${CLIP}\n`) && sent[0].includes(`Review folder: ~/.spotframe/reviews/${rid}/ (review.json has every note in full`), sent[0]);
+  check("A first Send lists the notes under a heading", sent[0] && /\nNotes:\n- /.test(sent[0]), sent[0]);
   check("A first Send doesn't talk about new notes", sent[0] && !/new since the last Send/.test(sent[0]), sent[0]);
   check("The review comment tells Claude where to report progress", sent[0] && sent[0].includes(`~/.spotframe/reviews/${rid}/progress.json`), sent[0]);
   await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 90000; });
@@ -717,11 +753,17 @@ try {
   progress("encoding", "Encoding the audio");
   check("A step the app doesn't know keeps the bar on the last stage it knew, and shows what Claude says",
     await until(async () => { const g = await prog(); return g.name === "Rendering a new version" && g.detail === "Encoding the audio" && g.bars[3] === "cur"; }, 3000), JSON.stringify(await prog()));
+  // The notes hidden (⌘B) when Claude starts needing you: the panel opens, so the question is in sight.
+  await page.keyboard.press("Meta+b");
+  await until(async () => !(await visible(page, "#side")), 2000);
   await setFocus(page, false);
   progress("error", "Need your call on note 2");
   check("When Claude is stuck and you're in another app, a notification says what it needs",
     await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on clip.mp4: Need your call on note 2"), 3000), JSON.stringify(await sfState(page, "notifications")));
   await setFocus(page, true);
+  check("When Claude starts needing you while the notes are hidden, the notes panel opens", await until(() => visible(page, "#side"), 3000));
+  const notesShown = async (want) => { if ((await visible(page, "#side")) !== want) await page.keyboard.press("Meta+b"); await until(async () => (await visible(page, "#side")) === want, 2000); };
+  await notesShown(true);
   check("When Claude needs you, the part turns red, the line says so and where to answer", await until(async () => { const g = await prog(); return g.state === "err" && g.name === "Claude needs you" && g.detail === "Need your call on note 2" && g.bars.includes("err") && /Answer here or in Claude Code\./.test(await text(page, "#steps")); }, 3000), JSON.stringify(await prog()));
   // You read Claude's question before the box you answer it in: question, then the reply box, then its button.
   const replyLayout = () => page.evaluate(() => { const r = (id) => document.querySelector(id).getBoundingClientRect(), cs = (sel) => getComputedStyle(document.querySelector(sel));
@@ -730,6 +772,11 @@ try {
     await until(async () => { const l = await replyLayout(); return l.question < l.box.top && l.ask <= l.box.top && l.btn >= l.box.bottom && l.btn - l.box.bottom < 20; }, 2000), JSON.stringify(await replyLayout()));
   check("The part of the bar that needs you and the Claude needs you label are the same colour", (await replyLayout()).bar === (await replyLayout()).name, JSON.stringify(await replyLayout()));
   check("Before a reply is typed, Send reads Send reply, off", (await text(page, "#sendBtn")) === "Send reply" && (await page.isDisabled("#sendBtn")), await text(page, "#sendBtn"));
+  const panelDot = () => page.evaluate(() => { const d = document.getElementById("panelDot"); return d && d.getClientRects().length ? d.className : "none"; });
+  await notesShown(false);
+  check("Hidden again while Claude needs you, the notes panel button carries an orange dot", await until(async () => (await panelDot()) === "pdot need", 2000), await panelDot());
+  await notesShown(true);
+  check("With the notes shown, the button has no dot", await until(async () => (await visible(page, "#side")) && (await panelDot()) === "none", 2000), await panelDot());
   progress("working", "Back on it");
   await shot(page, "04-sent");
 
@@ -738,8 +785,15 @@ try {
   await sleep(300);
   const noteChurn = await listChurnWhileTyping(page, "#cText", "Late new note");
   check("Typing a note never redraws the note list (no thumbnail blink)", noteChurn === 0, `${noteChurn} changes`);
+  await page.evaluate(() => document.querySelectorAll("#noteList .th img").forEach((i, k) => { i.__pic = k + 1; }));
   await page.keyboard.press("Enter");
   check("Adding a note re-enables Send and says one new note", await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note"), await text(page, "#sendBtn"));
+  check("Adding a note keeps the pictures of the notes already listed (no blink)",
+    await page.evaluate(() => { const imgs = [...document.querySelectorAll("#noteList .th img")]; return imgs.length === 3 && imgs[0].__pic === 1 && imgs[1].__pic === 2 && !imgs[2].__pic; }),
+    await page.evaluate(() => [...document.querySelectorAll("#noteList .th img")].map((i) => i.__pic).join(",")));
+  await notesShown(false);
+  check("With the notes hidden and a note not sent, the notes panel button carries a violet dot", await until(async () => (await panelDot()) === "pdot unsent", 2000), await panelDot());
+  await notesShown(true);
   check("The new note has no sent mark until it is sent", (await page.locator("#noteList .sentmark").count()) === 2 && (await noteCount(page)) === 3);
   check("Among sent notes, the new one says Not sent where the others have their ✓",
     (await page.locator("#noteList .notsent").count()) === 1 && (await page.locator("#noteList > li", { hasText: "Late new note" }).locator(".notsent").textContent()) === "Not sent",
@@ -800,7 +854,7 @@ try {
   check("Last render lists the earlier notes", await until(async () => (await page.locator("#prevList > li").count()) === 3), await page.locator("#prevList > li").count());
   const prevMeta = () => page.$$eval("#prevList > li .meta", (ms) => ms.map((m) => m.textContent.trim()));
   check("An earlier note's line starts with its timecode, with no stray dot before it",
-    (await prevMeta()).every((t) => /^\d\d:\d\d:\d\d/.test(t)), JSON.stringify(await prevMeta()));
+    (await prevMeta()).every((t) => /^\d\d:\d\d:\d\d:\d\d/.test(t)), JSON.stringify(await prevMeta()));
   check("Claude's new version reads v2, Claude's first revision, and its review records that",
     await until(async () => { const c = await chip(); return c.text === "v2" && c.tip === "Version 2: Claude's first revision of your notes"; }, 2000)
       && readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(v2), "review.json"))?.version === 2, JSON.stringify(await chip()) + " / " + readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(v2), "review.json"))?.version);
@@ -811,6 +865,18 @@ try {
   });
   check("On a new version, Last render comes first, with no empty-notes hint above it",
     await until(async () => { const g = await lastRenderFirst(); return g.prevFirst && !g.hint; }, 2000), JSON.stringify(await lastRenderFirst()));
+  // "Notes 0" over a list of earlier notes reads wrong: the top heading counts new notes only, and they get a heading of their own.
+  const heads = () => page.evaluate(() => { const on = (id) => !!document.getElementById(id) && !!document.getElementById(id).getClientRects().length; return { top: on("noteCount") ? document.getElementById("noteCount").textContent : null, newCap: on("newCap") ? document.getElementById("newCap").textContent.replace(/\s+/g, " ").trim() : null }; });
+  check("With earlier notes and no new ones, the Notes heading shows no count and there's no New notes heading",
+    await until(async () => JSON.stringify(await heads()) === JSON.stringify({ top: null, newCap: null }), 2000), JSON.stringify(await heads()));
+  await typedNote(page, "a new one on v2");
+  check("A new note on this version goes under a New notes heading with its count, below Last render, and the top heading counts it",
+    await until(async () => JSON.stringify(await heads()) === JSON.stringify({ top: "1", newCap: "New notes 1" }) && (await page.evaluate(() => document.getElementById("prevSec").getBoundingClientRect().bottom <= document.getElementById("newCap").getBoundingClientRect().top)), 3000),
+    JSON.stringify(await heads()));
+  await page.locator("#noteList > li").first().hover();
+  await page.locator("#noteList > li").first().locator('button[title="Delete"]').click();
+  await page.click("#cfOk");
+  await until(async () => (await noteCount(page)) === 0, 3000);
   await page.setViewportSize({ width: 960, height: 600 });
   const checksInView = () => page.evaluate(() => {
     const sc = document.getElementById("scroll"), b = document.querySelector("#prevList > li .checks").getBoundingClientRect();
@@ -829,6 +895,7 @@ try {
 
   section = "Compare";
   check("On a new version with a Last render list, the shortcut bar offers Compare last render", /Compare last render/.test(await hintShown()), await hintShown());
+  check("…and the Compare button shows, with a tooltip that names it and its key", (await visible(page, "#compareBtn")) && (await page.getAttribute("#compareBtn", "title")) === "Compare with the last render (C)");
   const p0 = page.locator("#prevList > li").first();
   await p0.locator("p").click();
   check("Clicking an earlier note shows its box", await until(async () => (await page.locator("#ov .box.prev").count()) === 1));
@@ -858,9 +925,17 @@ try {
   if (await visible(page, "#abImg")) await page.keyboard.press("c");
 
   section = "Checks";
+  // A mark changes only the mark: the cards keep their pictures (a new picture paints a frame late, and the list blinks black).
+  await page.locator("#prevList > li").nth(1).locator("p").click();
+  const tagPics = (list) => page.evaluate((l) => document.querySelectorAll(`${l} .th img`).forEach((i, k) => { i.__pic = k + 1; }), list);
+  const samePics = (list, n) => page.evaluate(([l, n]) => { const imgs = [...document.querySelectorAll(`${l} .th img`)]; return imgs.length === n && imgs.every((i, k) => i.__pic === k + 1); }, [list, n]);
+  await tagPics("#prevList");
   await page.locator("#prevList > li").nth(0).locator("button.wrong").click();
   await page.locator("#prevList > li").nth(1).locator("button.fix").click();
   check("Last render counts the marks", await until(async () => (await text(page, "#prevCount")) === "1 fixed · 1 still wrong · 1 to check"), await text(page, "#prevCount"));
+  check("Marking earlier notes keeps every Last render picture in place, and the selected card stays selected",
+    await samePics("#prevList", 3) && await page.evaluate(() => document.querySelectorAll("#prevList > li")[1].classList.contains("sel")),
+    await page.evaluate(() => [...document.querySelectorAll("#prevList > li")].map((l) => `${l.className} ${l.querySelector("img").__pic}`).join(" | ")));
   check("Send offers the still-wrong note back", (await text(page, "#sendBtn")) === "Send 1 note back", await text(page, "#sendBtn"));
   await page.locator("#prevList > li").nth(2).locator("button.wrong").click();
   check("Two Still wrong marks: Send 2 notes back", await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes back", 2000), await text(page, "#sendBtn"));
@@ -884,7 +959,8 @@ try {
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length >= 5, 3000);
   sent = await comments(page);
-  check("That Send tells Claude the note it sent back is fixed after all", !!sent[4] && /\n00:\S+: “Box note one, edited” is fixed after all: no need to redo it\.\n/.test(sent[4]), sent[4]);
+  check("That Send tells Claude the note it sent back is fixed now, so it doesn't redo it",
+    !!sent[4] && /\nMarked Fixed since the last Send, no need to redo these[^\n]*:\n(- [^\n]*\n)*- [^\n]*Box note one, edited/.test(sent[4]), sent[4]);
   check("When everything is fixed and Claude has been told, Send says All fixed", await until(async () => (await text(page, "#sendBtn")) === "All fixed ✓" && (await page.isDisabled("#sendBtn")), 3000), await text(page, "#sendBtn"));
   check("Once every earlier note is checked, the Dock badge clears", await until(async () => (await sfState(page, "badge")) === "", 2000), await sfState(page, "badge"));
 
@@ -915,11 +991,20 @@ try {
   check("Dragging on the paused picture, without N, saves a boxed note",
     await until(() => readJSON(path.join(v2dir, "review.json"))?.notes.find((n) => n.text === "temp c")?.rect?.w > 0.2, 3000),
     JSON.stringify(readJSON(path.join(v2dir, "review.json"))?.notes.find((n) => n.text === "temp c")));
+  // The note being written isn't one of the notes Clear all deletes: Cancel leaves it as it was, and so does OK.
+  await page.click("#cText");
+  await page.keyboard.type("half-written");
+  await page.click("#clearBtn");
+  await confirmDialog(page);
+  await page.click("#cfCancel");
+  check("Cancel on Clear all leaves the note being written as it was",
+    await until(async () => (await page.inputValue("#cText")) === "half-written" && !(await visible(page, "#confirm")), 2000) && (await noteCount(page)) === 3, await page.inputValue("#cText"));
   await page.click("#clearBtn");
   const cl = await confirmDialog(page);
   check("Clear all asks to confirm, naming the notes and their frame pictures", cl && cl.title === "Clear all 3 notes?" && cl.body === "This deletes all 3 notes on clip-v2.mp4 and their frame pictures. It can't be undone.", JSON.stringify(cl));
   await page.click("#cfOk");
   check("Clear all removes every note", await until(async () => (await noteCount(page)) === 0));
+  check("Clear all leaves the note being written in the note field", (await page.inputValue("#cText")) === "half-written", await page.inputValue("#cText"));
   check("Clear all removes the notes and frames from disk", await until(() => readJSON(path.join(v2dir, "review.json"))?.notes.length === 0 && fs.readdirSync(path.join(v2dir, "frames")).length === 0, 2000));
   await shot(page, "06-done");
   check("No script errors in the main session", s.errors.length === 0, s.errors.join(" | "));
@@ -927,12 +1012,28 @@ try {
 
   /* ================= 13. File access off at start ================= */
   section = "File access";
+  // At launch, until the Claude Code setup has been read, the card says only Starting…: no steps that might not apply.
+  const SKILL_FILE = "~/.claude/skills/spotframe/SKILL.md";
+  s = await session("launch-read", { access: "granted", hold: [SKILL_FILE] });
+  page = s.page;
+  const startingQuiet = async () => (await text(page, "#emptyTitle")) === "Starting…" && !(await visible(page, "#startList")) && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#emptyAccess"));
+  check("While the Claude Code setup is being read at launch, the start screen says only Starting…, with no steps or buttons",
+    await until(() => page.evaluate((p) => window.__sf.waiting(p) > 0, SKILL_FILE), 3000) && await startingQuiet() && (await sleep(300), await startingQuiet()),
+    `${await text(page, "#emptyTitle")} / steps ${JSON.stringify(await startSteps())} / open ${await visible(page, "#emptyOpen")}`);
+  await page.evaluate((p) => window.__sf.release(p), SKILL_FILE);
+  check("Once it's read, the start screen goes straight to the steps that need you",
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up…", "now | Open a video | Open video…"]), 3000),
+    JSON.stringify(await startSteps()));
+  check("No script errors in that session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
   s = await session("access", { access: "prompt" });
   page = s.page;
   const steps2 = () => page.$$eval("#startList li", (lis) => lis.map((li) => li.className + " | " + li.querySelector("b").textContent));
   check("With access off on a first run, the start screen lists file access, the Claude Code setup to come, and Open video, which waits",
     await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["now | Turn on file access", "later | Let Claude Code pick up your reviews", "later | Open a video"]) && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
     await text(page, "#empty"));
+  check("With access off, the two steps you must take are numbered, the setup to come isn't, and Turn on is the one filled button",
+    JSON.stringify(await startMarks()) === JSON.stringify(["1:Turn on", ":", "2:"]), JSON.stringify(await startMarks()));
   check("With access off, there's no separate file-access banner", !(await visible(page, "#banner")), await text(page, "#banner"));
   await page.evaluate(() => {
     const dt = new DataTransfer();
@@ -966,11 +1067,55 @@ try {
   page = s.page;
   check("No script errors in the access session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
+  // File access turned off while a video is open: a save that fails says why, and turning it back on saves the note.
+  s = await session("access-lost", { access: "granted" });
+  page = s.page;
+  await openVideo(page, CLIP);
+  await page.evaluate(() => window.__sf.setAccess("denied"));
+  await typedNote(page, "saved after access is back");
+  check("With file access turned off while the app runs, saving a note says so, with Turn on",
+    await until(async () => (await text(page, "#bannerText")) === "Spotframe's file access is off, so your notes can't be saved." && (await text(page, "#bannerBtn")) === "Turn on", 3000),
+    `${await text(page, "#bannerText")} / ${await text(page, "#bannerBtn")}`);
+  await page.evaluate(() => window.__sf.setAccess("granted"));
+  await page.click("#bannerBtn");
+  const lostDir = () => { const r = path.join(s.home, ".spotframe/reviews"); return fs.existsSync(r) ? fs.readdirSync(r).map((d) => path.join(r, d))[0] : null; };
+  check("Turned back on, the bar goes and the note and its frame picture are saved",
+    await until(async () => !(await visible(page, "#banner")) && readJSON(path.join(lostDir() || "/none", "review.json"))?.notes.length === 1
+      && fs.readdirSync(path.join(lostDir(), "frames")).length === 1, 3000),
+    `${await text(page, "#banner")} / ${lostDir() && fs.existsSync(path.join(lostDir(), "review.json")) ? fs.readFileSync(path.join(lostDir(), "review.json"), "utf8").slice(0, 200) : "no review"}`);
+  check("No script errors in the access-lost session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
 
   /* ================= 13b. Review copies ================= */
   section = "Review copy";
   s = await session("copy", { access: "granted", ffmpeg: "/opt/homebrew/bin/ffmpeg", copySource: CLIP });
   page = s.page;
+  // A copy can take minutes: the card says how far it's got, with a Cancel that stops it and leaves nothing behind.
+  const stopMov = path.join(s.home, "stop.mov");
+  fs.writeFileSync(stopMov, Buffer.alloc(4096, 5));
+  const stopCopy = path.join(s.home, ".spotframe/copies", reviewIdFor(stopMov) + ".mp4");
+  await page.evaluate((f) => window.__sf.hold(f), stopCopy);
+  await page.evaluate((f) => { window.__sf.nextPick = f; }, stopMov);
+  await page.click('#empty button:visible:has-text("Open video…")');
+  await until(() => page.evaluate((f) => window.__sf.waiting(f) > 0, stopCopy), 4000);
+  check("While a playable copy is made, the card offers Cancel", await visible(page, "#openStop") && (await text(page, "#openStop")) === "Cancel", await text(page, "#empty"));
+  await page.click("#openStop", { timeout: 3000 }).catch(() => {});
+  check("Cancel stops it: the start card is back, with no error",
+    await until(async () => (await visible(page, '#empty button:visible:has-text("Open video…")')) && (await text(page, "#emptyTitle")) === "Drop a video to review it" && !(await visible(page, "#banner")), 2000), `${await text(page, "#empty")} / ${await text(page, "#banner")}`);
+  await page.evaluate((f) => window.__sf.release(f), stopCopy);
+  await sleep(600);
+  check("…and the video doesn't open after all once the copy is read", !(await visible(page, "#frame")) && (await visible(page, '#empty button:visible:has-text("Open video…")')));
+  // One Claude sent, stopped while ffmpeg is still working: ffmpeg is stopped, and Claude hears the person stopped it.
+  const stopMov2 = path.join(s.home, "stop2.mov");
+  fs.writeFileSync(stopMov2, Buffer.alloc(4096, 6));
+  await page.evaluate(() => { window.__SF_CONFIG.copyDelay = 4000; });
+  await claudeRequest(s.home, { path: stopMov2, previous: null });
+  await until(() => visible(page, "#openStop"), 4000);
+  await page.click("#openStop", { timeout: 3000 }).catch(() => {});
+  await page.evaluate(() => { window.__SF_CONFIG.copyDelay = 0; });
+  const stopStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.path === stopMov2 && j.state === "error" ? j : null; }, 3000);
+  check("Cancel on a copy Claude asked for stops ffmpeg, and tells Claude the person stopped it",
+    stopStatus?.message === "declined: the person stopped making the playable copy" && (await sfState(page, "kills")) === 1 && await visible(page, '#empty button:visible:has-text("Open video…")'), JSON.stringify(stopStatus) + " / kills " + await sfState(page, "kills"));
   const odd = path.join(s.home, "talk.mov");
   fs.writeFileSync(odd, Buffer.alloc(4096, 7));
   // With nothing else on screen, the start card says what's happening while the copy is made (its reading is held here).
@@ -986,7 +1131,7 @@ try {
   check("A video Spotframe can't play opens as a review copy", await until(() => page.evaluate(() => { const v = document.getElementById("v"); return v.readyState >= 2 && !document.getElementById("frame").hidden; }), 8000), await text(page, "#toast"));
   const spawns = await sfState(page, "spawns");
   check("The copy is made by ffmpeg from the original, into ~/.spotframe/copies/",
-    spawns.length === 1 && spawns[0][0] === "/opt/homebrew/bin/ffmpeg" && spawns[0].includes(odd) && spawns[0].at(-1).startsWith(path.join(s.home, ".spotframe/copies/")), JSON.stringify(spawns));
+    spawns.length === 3 && spawns[2][0] === "/opt/homebrew/bin/ffmpeg" && spawns[2].includes(odd) && spawns[2].at(-1).startsWith(path.join(s.home, ".spotframe/copies/")), JSON.stringify(spawns));
   await typedNote(page, "copy note");
   const copyReview = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(odd), "review.json")), 3000);
   check("The review keeps the original's name and path, so Claude edits the source", copyReview?.video?.name === "talk.mov" && copyReview?.video?.path === odd, JSON.stringify(copyReview?.video));
@@ -1045,17 +1190,21 @@ try {
   await claudeRequest(s.home, { path: gone, previous: null });
   const goneStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.state === "error" ? j : null; }, 4000);
   check("A file that isn't there gets a plain answer, without error codes",
-    goneStatus?.message === "it isn't at that path any more. It may have been moved or deleted." && (await text(page, "#bannerText")) === "Couldn't open gone.mp4: it isn't at that path any more. It may have been moved or deleted.",
+    goneStatus?.message === "it isn't where it was. It may have been moved or deleted." && (await text(page, "#bannerText")) === "Couldn't open gone.mp4: it isn't where it was. It may have been moved or deleted. Ask Claude to render it again.",
     JSON.stringify(goneStatus) + " / " + await text(page, "#bannerText"));
   // Claude's new version names an earlier review that can't be found: it opens, and the person and Claude are told.
   const orphan = path.join(s.home, "orphan-v2.mp4");
   fs.copyFileSync(CLIP, orphan); fs.appendFileSync(orphan, Buffer.alloc(4));
   await claudeRequest(s.home, { path: orphan, previous: "no-such-review-1" });
   const orphanStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.path === orphan && j.state !== "loading" ? j : null; }, 4000);
-  check("A new version whose earlier review can't be found opens, and a line says its earlier notes couldn't be found",
+  check("A new version whose earlier review can't be found opens, and a line says there's nothing to check on it",
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === orphan && (await visible(page, "#banner"))
-      && (await text(page, "#bannerText")) === "The notes on the version before this one couldn't be found, so they aren't listed under Last render.", 3000),
+      && (await text(page, "#bannerText")) === "The notes from the version before this one couldn't be found, so there's nothing to check here. New notes work as usual.", 3000),
     `${await page.evaluate(() => document.getElementById("fileLabel").title)} / ${await text(page, "#bannerText")}`);
+  // Claude sent it as a new version, so it isn't v1; its number isn't known, so no number shows.
+  check("Its version number isn't known, so no version chip shows (it isn't called v1)",
+    !(await visible(page, "#roundChip")) && readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(orphan), "review.json"))?.version == null,
+    `${await visible(page, "#roundChip")} ${await text(page, "#roundChip")} / ${readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(orphan), "review.json"))?.version}`);
   check("Claude hears it loaded, and that the review it named wasn't found", orphanStatus?.state === "loaded" && /no-such-review-1 wasn't found/.test(orphanStatus.message || ""), JSON.stringify(orphanStatus));
   // A video left with an unsent note, then deleted: picking it in the switcher says so and drops it from the list.
   const doomed = path.join(s.home, "doomed.mp4");
@@ -1067,7 +1216,7 @@ try {
   await page.click("#swBtn");
   await page.click('#swPop .vrow:has-text("doomed.mp4")');
   check("A video under Yours whose file is gone says so, and leaves the switcher",
-    await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open doomed.mp4: it isn't at that path any more"), 3000)
+    await until(async () => (await text(page, "#bannerText")) === "Couldn't open doomed.mp4: it isn't where it was. It may have been moved or deleted.", 3000)
       && await until(async () => { await page.click("#swBtn"); const t = await text(page, "#swPop"); await page.keyboard.press("Escape"); return !t.includes("doomed.mp4"); }, 3000),
     await text(page, "#bannerText"));
   // The same from File → Open Recent: an entry whose file is gone says so, and leaves the list.
@@ -1082,7 +1231,7 @@ try {
   const recents = async () => (await menuItem(page, ["File", "Open Recent"]))?.sub || [];
   await clickMenu(page, ["File", "Open Recent", "lost.mp4"]);
   check("An Open Recent entry whose file is gone says so, and leaves the list",
-    await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open lost.mp4: it isn't at that path any more"), 3000) && await until(async () => !(await recents()).includes("lost.mp4"), 2000),
+    await until(async () => (await text(page, "#bannerText")) === "Couldn't open lost.mp4: it isn't where it was. It may have been moved or deleted.", 3000) && await until(async () => !(await recents()).includes("lost.mp4"), 2000),
     `${await text(page, "#bannerText")} / ${JSON.stringify(await recents())}`);
   // Claude sends a file that can't be played (and can't be copied without ffmpeg). The video on screen stays the
   // current one: Claude's new version of it then opens as a reply, not as "another video".
@@ -1106,7 +1255,7 @@ try {
   // Requests Claude could get wrong: a folder, and a request with no path. Both get a plain answer at once.
   const folderStatus = await statusOf({ path: path.join(s.home, "v2"), previous: null });
   check("A folder instead of a video gets a plain answer, and the app says Claude asked for it",
-    folderStatus?.state === "error" && folderStatus.message === "it's a folder, not a video file." && await until(async () => (await text(page, "#bannerText")) === "Claude tried to open the folder v2, not a video.", 2000),
+    folderStatus?.state === "error" && folderStatus.message === "it's a folder, not a video file." && await until(async () => (await text(page, "#bannerText")) === "Claude tried to open the folder v2, not a video. Ask Claude for the video file.", 2000),
     JSON.stringify(folderStatus) + " / " + await text(page, "#bannerText"));
   const noPath = await statusOf({ previous: null });
   check("A request with no video path is answered, so Claude isn't left waiting", noPath?.state === "error" && /needs "path"/.test(noPath.message || ""), JSON.stringify(noPath));
@@ -1140,14 +1289,44 @@ try {
   check("The playback speed you chose carries over to the next video you open", (await speed()) === "0.5× / plays at 0.5", await speed());
   await focusStage(page);
   for (let i = 0; i < 24; i++) await page.keyboard.press(".");
-  check("Twenty-four presses of . step one second of a 24 fps video", await until(async () => (await text(page, "#tcNow")) === "00:01:00", 3000), await text(page, "#tcNow"));
+  check("Twenty-four presses of . step one second of a 24 fps video", await until(async () => (await text(page, "#tcNow")) === "00:00:01:00", 3000), await text(page, "#tcNow"));
   await typedNote(page, "at one second");
   const r24 = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(clip24), "review.json")), 3000);
   check("Claude gets the real frame rate and a timecode in it", r24?.video?.fps === 24 && r24?.notes?.[0]?.tc === "00:00:01:00", JSON.stringify({ fps: r24?.video?.fps, tc: r24?.notes?.[0]?.tc }));
   // The app quits (here: reloads) with that video on screen: it comes back where it was left.
   await page.reload();
   await openVideo(page, clip24);
-  check("The place in the video on screen is remembered across a quit", await until(async () => (await text(page, "#tcNow")) === "00:01:00", 3000), await text(page, "#tcNow"));
+  check("The place in the video on screen is remembered across a quit", await until(async () => (await text(page, "#tcNow")) === "00:00:01:00", 3000), await text(page, "#tcNow"));
+  // What is being written survives a quit as the message does: the note being written (text, frame and box), and an open edit.
+  {
+    const fb = await frameBox(page);
+    await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.type("half written");
+    const saved = page.locator("#noteList > li").first();
+    await saved.hover();
+    await saved.locator('button[aria-label="Edit note"]').click();
+    await saved.locator("textarea").fill("edited, not saved");
+    const writingNow = () => page.evaluate(() => ({ field: document.getElementById("cText").value, target: document.getElementById("cTarget").textContent,
+      box: document.querySelectorAll("#ov .box:not(.whole)").length, edit: (document.querySelector("#noteList textarea") || {}).value || null, send: document.getElementById("sendBtn").textContent }));
+    const before = await writingNow();
+    await page.reload();
+    await openVideo(page, clip24);
+    const want = JSON.stringify({ field: "half written", target: "box · 00:00:01:00", edit: "edited, not saved" });
+    const restored = await until(async () => { const w = await writingNow(); return JSON.stringify({ ...w, box: undefined, send: undefined }) === want ? w : null; }, 3000);
+    check("After a quit, the note being written comes back with its frame and box, and the open edit with its text",
+      !!restored && restored.send === before.send, `before ${JSON.stringify(before)}, after ${JSON.stringify(await writingNow())}`);
+    if (await page.locator("#noteList textarea").count()) await page.locator("#noteList textarea").press("Escape");
+    await page.click("#cText");
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await openVideo(page, clip24);
+    await sleep(500);
+    const gone = await writingNow();
+    check("A note cancelled and an edit closed before a quit don't come back", gone.field === "" && gone.edit === null && gone.box === 0, JSON.stringify(gone));
+  }
   // A video whose saved notes are damaged: they aren't written over by the next save, and the app says so.
   const damaged = path.join(s.home, "damaged.mp4");
   fs.copyFileSync(CLIP, damaged); fs.appendFileSync(damaged, Buffer.alloc(8));
@@ -1169,7 +1348,7 @@ try {
   fs.mkdirSync(olderDir, { recursive: true }); fs.mkdirSync(newerDir, { recursive: true });
   fs.writeFileSync(path.join(olderDir, "review.json"), "{ damaged");
   const carriedNote = { id: "nold", t: 1, tc: "00:00:01:00", rect: null, text: "carried along", frame: "frames/nold.jpg", from: "earliest-1" };
-  fs.writeFileSync(path.join(newerDir, "review.json"), JSON.stringify({ version: 3, notes: [], previous: { review: reviewIdFor(older), checks: {} }, carried: [carriedNote], changedAt: 0, sentAt: 0, lastSent: [] }));
+  fs.writeFileSync(path.join(newerDir, "review.json"), JSON.stringify({ version: 3, notes: [], previous: { review: reviewIdFor(older), checks: {} }, carried: [carriedNote], changedAt: 0, sentAt: 0, lastSent: null }));
   await openVideo(page, newer);
   await until(async () => (await text(page, "#fileLabel")).includes("newer"), 3000);
   await typedNote(page, "a note on the new version");
@@ -1178,7 +1357,113 @@ try {
     JSON.stringify(readJSON(path.join(newerDir, "review.json"))?.carried));
   check("When the earlier review can't be read, the version keeps its number: the chip says v3, and saving keeps version 3",
     (await text(page, "#roundChip")) === "v3" && readJSON(path.join(newerDir, "review.json"))?.version === 3, `${await text(page, "#roundChip")} / ${readJSON(path.join(newerDir, "review.json"))?.version}`);
+  // A review.json that reads as JSON but has the wrong shape (edited by hand, say) is treated as one that can't be read:
+  // the video opens, the bar says so, the file is kept aside, and a new note can be sent.
+  const badNote = { id: "n1", t: 1, tc: "00:00:01:00", rect: null, frame: "frames/n1.jpg" };
+  const shapes = [["no-text", { notes: [badNote] }], ["text-number", { notes: [{ ...badNote, text: 42 }] }], ["notes-object", { notes: { a: 1 } }], ["lastsent-junk", { notes: [], lastSent: { notes: "x" } }]];
+  for (const [i, [name, bad]] of shapes.entries()) {
+    const f = path.join(s.home, `shape-${name}.mp4`);
+    fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(40 + i));
+    const dir = path.join(s.home, ".spotframe/reviews", reviewIdFor(f));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "review.json"), JSON.stringify({ version: 1, video: null, skill: null, message: null, previous: null, carried: [], sentAt: 0, lastSent: null, ...bad }));
+    const sentBefore = (await comments(page)).length;
+    await openVideo(page, f);
+    const opened = await until(async () => (await text(page, "#fileLabel")) === `shape-${name}.mp4`, 3000);
+    const said = await until(async () => (await text(page, "#bannerText")) === "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list.", 2000);
+    if (opened) await typedNote(page, "fresh note");
+    await until(async () => (await noteCount(page)) === 1, 2000);
+    await page.click("#sendBtn", { timeout: 2000 }).catch(() => {});
+    const went = await until(async () => (await comments(page)).length === sentBefore + 1 && (await text(page, "#sendBtn")) !== "Sending…", 3000);
+    check(`A review.json with ${name.replace("-", " ")} opens as unreadable, is kept aside, and a new note sends`,
+      opened && said && went && fs.readdirSync(dir).some((x) => /^review-unreadable-/.test(x)),
+      `opened ${opened}, bar "${await text(page, "#bannerText")}", button "${await text(page, "#sendBtn")}", files ${fs.readdirSync(dir).join(",")}`);
+  }
+  // Saved lists and maps of the wrong shape read as empty: the app starts, opens a video, saves and sends.
+  const junkVideo = path.join(s.home, "junk-ls.mp4");
+  fs.copyFileSync(CLIP, junkVideo); fs.appendFileSync(junkVideo, Buffer.alloc(60));
+  await s.context.addInitScript(([id]) => {
+    localStorage.setItem("fn:rounds", '{"a":1}'); localStorage.setItem("fn:pending", "null");
+    localStorage.setItem("fn:place", JSON.stringify({ [id]: { t: "abc", sel: 5 } })); localStorage.setItem("fn:recent", '"junk"');
+  }, [reviewIdFor(junkVideo)]);
+  await page.reload();
+  const sentJunk = (await comments(page)).length;
+  const junkOpened = await openVideo(page, junkVideo);
+  if (junkOpened) { await typedNote(page, "after junk"); await page.click("#sendBtn", { timeout: 2000 }).catch(() => {}); }
+  check("Saved rounds, videos, places and recents of the wrong shape read as empty: a video opens, a note saves and sends",
+    junkOpened && await until(async () => (await comments(page)).length === sentJunk + 1, 3000), `opened ${junkOpened}, ${(await comments(page)).length - sentJunk} sent, errors ${s.errors.join(" | ")}`);
   check("No script errors in the frame-rate session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  /* ================= 13c2. The window: a long file name, a long note, the last frame, drops ================= */
+  section = "Window";
+  s = await session("window", { access: "granted" });
+  page = s.page;
+  {
+    // The end of a long name is what tells versions apart: at 960 wide its start shortens and its end shows.
+    const LONG = path.join(s.home, "Quarterly-launch-film_FINAL_final_v7_colour-graded_for-the-keynote-stage-export-v2.mp4");
+    fs.copyFileSync(CLIP, LONG);
+    await page.setViewportSize({ width: 960, height: 600 });
+    await openVideo(page, LONG);
+    const title = () => page.evaluate(() => {
+      const l = document.getElementById("fileLabel"), b = l.querySelector("b"), sp = l.querySelector("span"), lr = l.getBoundingClientRect(), br = b.getBoundingClientRect();
+      return { end: b.textContent, shown: br.left >= lr.left - 0.5 && br.right <= lr.right + 0.5, cut: sp.scrollWidth > sp.clientWidth + 1 };
+    });
+    check("At 960 wide a long file name keeps its end in sight and shortens its start", await until(async () => { const t = await title(); return t.shown && t.cut && t.end === "-export-v2.mp4"; }, 2000), JSON.stringify(await title()));
+    await page.setViewportSize({ width: 1360, height: 860 });
+    // A note written at the end of the video is on the last frame, as the transport and the note field say.
+    await focusStage(page);
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Shift+ArrowRight");
+    await typedNote(page, "last frame note");
+    const endNote = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(LONG), "review.json"))?.notes?.[0], 3000);
+    check("A note written at the end is saved on the last frame, and listed there", endNote?.tc === "00:00:03:29" && (await text(page, "#noteList > li:first-child .meta > span:nth-child(2)")) === "00:00:03:29" && (await text(page, "#tcNow")) === "00:00:03:29",
+      `${endNote?.tc}, listed ${await text(page, "#noteList > li:first-child .meta > span:nth-child(2)")}, transport ${await text(page, "#tcNow")}`);
+    // A very long note doesn't take over the notes column: a few lines in the list, and when selected a box that scrolls.
+    await page.evaluate(() => { document.getElementById("v").currentTime = 1; });
+    await sleep(200);
+    await page.click("#cText");
+    await page.keyboard.insertText("L".repeat(3000));
+    await page.keyboard.press("Enter");
+    await until(async () => (await noteCount(page)) === 2, 3000);
+    const longNote = () => page.evaluate(() => {
+      const li = [...document.querySelectorAll("#noteList > li")].find((x) => x.textContent.includes("LLLL")), p = li.querySelector("p");
+      return { sel: li.classList.contains("sel"), li: Math.round(li.getBoundingClientRect().height), lines: Math.round(p.clientHeight / parseFloat(getComputedStyle(p).lineHeight)), scrolls: p.scrollHeight > p.clientHeight + 1, column: document.getElementById("scroll").clientHeight };
+    });
+    const selLong = await longNote();
+    check("A very long note, selected, shows in a box that scrolls and takes at most half the notes column", selLong.sel && selLong.scrolls && selLong.li <= selLong.column / 2, JSON.stringify(selLong));
+    await focusStage(page);
+    await page.keyboard.press("Escape");
+    const restLong = await until(async () => { const l = await longNote(); return !l.sel ? l : null; }, 2000);
+    check("Not selected, it shows at most six lines", !!restLong && restLong.lines <= 6, JSON.stringify(restLong));
+    // A video dropped anywhere on the window opens; one dropped on a sheet does nothing, and no drop leaves the page.
+    const b64 = fs.readFileSync(CLIP).toString("base64");
+    const drop = (sel, name) => page.evaluate(([sel, name, b64]) => {
+      const t = document.querySelector(sel), r = t.getBoundingClientRect(), dt = new DataTransfer();
+      dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name, { type: "video/mp4" }));
+      const opts = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      const over = new DragEvent("dragover", opts), d = new DragEvent("drop", opts);
+      t.dispatchEvent(over); t.dispatchEvent(d);
+      return over.defaultPrevented && d.defaultPrevented;
+    }, [sel, name, b64]);
+    const onScreen = () => page.evaluate(() => document.getElementById("fileLabel").title);
+    const sidePrevented = await drop("#side", "dropped-side.mp4");
+    check("A video dropped on the notes panel opens", sidePrevented && await until(async () => (await onScreen()) === "dropped-side.mp4", 5000), `${sidePrevented} ${await onScreen()}`);
+    await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+    await until(() => visible(page, "#keys"), 2000);
+    const sheetPrevented = await drop("#keys .sheet", "dropped-sheet.mp4");
+    await sleep(1000);
+    check("A video dropped on a sheet does nothing, and doesn't leave the page", sheetPrevented && (await onScreen()) === "dropped-side.mp4" && (await visible(page, "#keys")), `${sheetPrevented} ${await onScreen()}`);
+    await page.keyboard.press("Escape");
+    await page.click("#cText");
+    await page.keyboard.type("half a note");
+    const topPrevented = await drop(".top", "dropped-top.mp4");
+    const asked = await confirmDialog(page);
+    check("A video dropped on the title bar with a note half written asks first, as a drop on the picture does",
+      topPrevented && asked?.title === "Open dropped-top.mp4?" && asked?.buttons.includes("Add note first"), `${topPrevented} ${JSON.stringify(asked)}`);
+    if (asked) await page.click("#cfCancel");
+  }
+  check("No script errors in the window session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
   /* ================= 13d. Dictation ================= */
@@ -1229,6 +1514,18 @@ try {
   await say("partial", "please");
   check("Words typed while dictating stay when the next phrase comes in", (await field()) === "the logo big please", await field());
   await page.keyboard.press("Escape");
+  // Dictation writes new notes: while a saved note's edit box is open the mic is off, and its tooltip says why.
+  const editFirst = page.locator("#noteList > li").first();
+  await editFirst.hover();
+  await editFirst.locator('button[aria-label="Edit note"]').click();
+  const mic = () => page.evaluate(() => { const b = document.getElementById("micBtn"); return { disabled: b.disabled, title: b.title }; });
+  await page.click("#micBtn", { force: true, timeout: 1000 }).catch(() => {});
+  const micEditing = await mic();
+  check("While a saved note is being edited, the mic is off and says why, and pressing it starts no second note",
+    micEditing.disabled && /edit/i.test(micEditing.title) && (await sfState(page, "dict")).starts === 4 && (await field()) === "" && (await page.locator("#noteList textarea").count()) === 1,
+    `${JSON.stringify(micEditing)}, ${(await sfState(page, "dict")).starts} starts, field "${await field()}"`);
+  await page.locator("#noteList textarea").press("Escape");
+  check("Once the edit box closes, the mic is back", await until(async () => { const m = await mic(); return !m.disabled && m.title === "Dictate"; }, 2000), JSON.stringify(await mic()));
   check("No script errors in the dictation session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -1286,13 +1583,14 @@ try {
   await page.click("#swBtn");
   check("The switcher lists the blocked video under Needs you, and the one on screen under Yours",
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Needs you", "a.mp4 | Claude needs you: “Which intro cut?”", "# Yours", "b.mp4 | On screen · 1 note not sent"]), 2000), JSON.stringify(await swRows()));
+  check("With a video needing you, the switcher's footer offers Next that needs you", (await page.$$eval("#swPop .vfoot button", (bs) => bs.map((b) => b.textContent))).includes("Next that needs you ⌘]"));
   check("Claude's question has an Answer on its row, as a new version has Open", (await text(page, '#swPop .vrow:has-text("a.mp4") .vend')) === "Answer", await text(page, '#swPop .vrow:has-text("a.mp4") .vend'));
   // From the keyboard: the list isn't rebuilt between updates, so focus stays where the arrow keys put it.
   await page.keyboard.press("ArrowDown");
   await page.evaluate(() => { document.activeElement.__kept = true; });
   await sleep(2300);
   check("The switcher keeps keyboard focus on the same row while it's open",
-    await page.evaluate(() => document.activeElement.__kept === true && document.activeElement.textContent.startsWith("Open Video")), await page.evaluate(() => document.activeElement.tagName + " " + document.activeElement.textContent));
+    await page.evaluate(() => document.activeElement.__kept === true && document.activeElement.textContent.startsWith("Open video…")), await page.evaluate(() => document.activeElement.tagName + " " + document.activeElement.textContent));
   const chose = await choosers();
   await page.keyboard.press("Space");
   check("Space presses the focused row, and doesn't play the video behind the switcher",
@@ -1306,7 +1604,21 @@ try {
   progressA("ready", "New version sent");
   const vA2 = path.join(s.home, "v2", "a.mp4");
   fs.mkdirSync(path.dirname(vA2)); fs.copyFileSync(CLIP, vA2); fs.appendFileSync(vA2, Buffer.alloc(16));
+  // It arrives while a box is being dragged: the bar waits for the release, so the picture doesn't move under the box.
+  await focusStage(page);
+  await page.keyboard.press("n");
+  const boxFrom = await frameBox(page);
+  await page.mouse.move(boxFrom.x + boxFrom.width * 0.3, boxFrom.y + boxFrom.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(boxFrom.x + boxFrom.width * 0.5, boxFrom.y + boxFrom.height * 0.5, { steps: 4 });
   await claudeRequest(s.home, { path: vA2, previous: ridA });
+  await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.path === vA2 && j.state === "queued"; }, 3000);
+  await sleep(400);
+  check("A new version arriving while a box is dragged waits to show its bar, so the picture stays put under the box",
+    !(await visible(page, "#readyBar")) && Math.abs((await frameBox(page)).y - boxFrom.y) < 1, `bar ${await visible(page, "#readyBar")}, frame moved ${(await frameBox(page)).y - boxFrom.y}`);
+  await page.mouse.up();
+  check("The bar shows once the box is let go", await until(() => visible(page, "#readyBar"), 2000));
+  await page.keyboard.press("Escape");
   check("Its new version doesn't replace the video on screen; a bar offers to open it",
     await until(async () => (await text(page, "#readyText")) === "New version of a.mp4 is ready (v2)" && (await visible(page, "#readyBar")), 3000)
       && !(await visible(page, "#confirm")) && (await text(page, "#fileLabel")).includes("b.mp4"), await text(page, "#readyBar"));
@@ -1342,13 +1654,17 @@ try {
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Yours", "a.mp4 | On screen · 1 note to check", "b.mp4 | 1 note not sent"]), 2000), JSON.stringify(await swRows()));
   await page.click('#swPop .vrow:has-text("b.mp4")');
   check("Picking it brings it back where you left it: same frame, its note, no dialog",
-    await until(async () => (await text(page, "#fileLabel")).includes("b.mp4") && (await text(page, "#tcNow")) === "00:02:15" && (await noteCount(page)) === 1, 4000) && !(await visible(page, "#confirm")),
+    await until(async () => (await text(page, "#fileLabel")).includes("b.mp4") && (await text(page, "#tcNow")) === "00:00:02:15" && (await noteCount(page)) === 1, 4000) && !(await visible(page, "#confirm")),
     `${await text(page, "#fileLabel")} ${await text(page, "#tcNow")} ${await noteCount(page)} notes`);
+  check("Send's destination follows the video on screen at once: b.mp4 has no session of its own",
+    await until(async () => (await text(page, "#routeLabel")) === "Sends to Claude Code", 2000), await text(page, "#routeLabel"));
   // a.mp4's new version was left before its earlier note was checked, so it still waits on you.
   await page.click("#swBtn");
   check("A new version left before its earlier notes were checked stays in the switcher, with how many are left",
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Yours", "b.mp4 | On screen · 1 note not sent", "a.mp4 | 1 note to check"]), 2000), JSON.stringify(await swRows()));
   check("Switching away from a version with a note still to check keeps it on the Dock badge", (await sfState(page, "badge")) === "1", await sfState(page, "badge"));
+  const swFoot = () => page.$$eval("#swPop .vfoot button", (bs) => bs.map((b) => b.textContent));
+  check("With nothing needing you, the switcher offers Open video… (as in the toolbar) and not Next that needs you", JSON.stringify(await swFoot()) === JSON.stringify(["Open video… ⌘O"]), JSON.stringify(await swFoot()));
   await page.click('#swPop .vrow:has-text("a.mp4")');
   check("Picking it reopens that version with the note to check",
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));
@@ -1400,7 +1716,7 @@ try {
     return { gap: Math.round(document.getElementById("rateBtn").getBoundingClientRect().left - document.getElementById("tcDur").getBoundingClientRect().right), hint: ta.placeholder, fits: g.measureText(ta.placeholder).width <= ta.clientWidth - 4 };
   });
   check("In a 960 px window the duration keeps a gap before the speed control, and the note field's hint fits whole", tight.gap >= 12 && tight.fits && tight.hint.length > 10, JSON.stringify(tight));
-  check("In a 960 px wide window, the hint bar leaves out whole shortcuts that don't fit, last ones first, and keeps the frame size",
+  check("In a 960 px wide window, the hint bar leaves out whole shortcuts that don't fit (the generic ones, last in the bar), and keeps the frame size",
     !small.keys.includes("cut") && small.keys.slice(0, 4).every((k) => k === "in") && small.keys.join().replace(/^(in,?)+/, "").split(",").every((k) => k === "out" || k === "") && /^in \d+×\d+ · /.test(small.size), JSON.stringify(small));
   await page.setViewportSize({ width: 1360, height: 860 });
   const wide = await until(async () => { const h = await hintBar(); return h.keys.length === 7 && h.keys.every((k) => k === "in") && h.size.startsWith("in ") ? h : null; }, 2000);
@@ -1421,10 +1737,32 @@ try {
   await onScreen(vB);
   await page.click("#swBtn");
   const dropRow = page.locator('#swPop .vrow:has-text("dropped-clip.mp4")');
-  check("A video dropped on the window isn't offered as one to open from the switcher: its row says to open it from Finder",
-    await until(async () => (await dropRow.count()) === 1 && (await dropRow.isDisabled()) && (await dropRow.locator(".vsub").textContent()) === "Open it from Finder to continue", 3000),
-    (await dropRow.count()) ? `${await dropRow.isDisabled()} / ${await dropRow.locator(".vsub").textContent()}` : JSON.stringify(await swRows()));
+  check("A video dropped on the window has no path to reopen: its row says to choose it with Open video…",
+    await until(async () => (await dropRow.count()) === 1 && (await dropRow.locator(".vsub").textContent()) === "Choose it with Open video… to continue", 3000),
+    (await dropRow.count()) ? await dropRow.locator(".vsub").textContent() : JSON.stringify(await swRows()));
+  const choseDrop = await choosers();
+  await dropRow.click({ timeout: 3000 }).catch(() => {});
+  check("Picking that row opens the file chooser", await until(async () => (await choosers()) === choseDrop + 1, 2000), `${(await choosers()) - choseDrop} file choosers`);
+  // A new version is named the same way everywhere: for the video you reviewed, with its new number.
+  const wave = path.join(s.home, "wave.mp4"), wave2 = path.join(s.home, "wave-v2.mp4");
+  fs.copyFileSync(CLIP, wave); fs.appendFileSync(wave, Buffer.alloc(40));
+  fs.copyFileSync(CLIP, wave2); fs.appendFileSync(wave2, Buffer.alloc(48));
+  await openVideo(page, wave);
+  await onScreen(wave);
+  await typedNote(page, "wave note");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  const sentWave = (await comments(page)).length;
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length > sentWave, 3000);
+  await openVideo(page, vB);
+  await onScreen(vB);
+  await claudeRequest(s.home, { path: wave2, previous: reviewIdFor(wave) });
+  check("The ready bar names the video you reviewed and the new number", await until(async () => (await text(page, "#readyText")) === "New version of wave.mp4 is ready (v2)", 3000), await text(page, "#readyText"));
+  await page.click("#swBtn");
+  check("Its switcher row says the same: the video you reviewed, New version ready (v2)",
+    await until(async () => (await swRows()).includes("wave.mp4 | New version ready (v2) · 1 note to check"), 3000), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
+  check("So does the menu bar item", await until(async () => ((await sfState(page, "tray"))?.menu || []).some((m) => m.label === "wave.mp4: new version ready (v2)"), 3000), JSON.stringify(await sfState(page, "tray")));
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -1881,6 +2219,8 @@ try {
   const barDlg = await confirmDialog(page);
   check("Open on the bar asks about an unsent note when that version answers the video on screen, and offers to send it first",
     barDlg?.title === "Open Claude's new version?" && /^You have 1 new note you haven't sent/.test(barDlg.body) && barDlg.buttons.includes("Send 1 new note first"), JSON.stringify(barDlg));
+  check("Its other answer is Not now, and the dialog says the new version stays in the bar",
+    barDlg?.buttons[0] === "Not now" && / Not now leaves the new version in the bar\.$/.test(barDlg.body), JSON.stringify(barDlg));
   if (barDlg) await page.click("#cfSend");
   check("Send note first sends it, then opens the new version", await until(async () => (await comments(page)).length === 2 && (await page.evaluate(() => document.getElementById("fileLabel").title)) === q2, 4000)
     && !(await visible(page, "#readyBar")), `${(await comments(page)).length} comments, on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}`);
@@ -1951,7 +2291,7 @@ try {
   // A second new version waits too: the bar names the latest, and the count of the others opens the switcher.
   await inbox({ path: o4, previous: "elsewhere-review" });
   check("With two new versions waiting, the bar's count of the others opens the switcher",
-    await until(async () => (await text(page, "#readyText")) === "New version of after.mp4 is ready (1 more)", 3000)
+    await until(async () => (await text(page, "#readyText")) === "New version of after.mp4 is ready · 1 more", 3000)
       && await page.click("#readyText button").then(() => until(() => visible(page, "#swPop"), 2000), () => false), `${await text(page, "#readyText")} / switcher ${await visible(page, "#swPop")}`);
   await page.keyboard.press("Escape");
   await inbox({ path: o4, previous: null });
@@ -1976,11 +2316,11 @@ try {
   await until(() => answer()?.state === "error", 3000);
   await sleep(300);
   const overToasts = await page.evaluate(() => [...new Set(window.__toasts)]);
-  check("An open overtaken by another video shows no error, and Claude still gets its answer",
-    !overToasts.some((t) => t.includes("another video opened")) && answer()?.state === "error" && /another video opened/.test(answer().message), `${JSON.stringify(overToasts)} / ${JSON.stringify(answer())}`);
+  check("An open overtaken by a video you open shows no error, and Claude hears you opened another video instead",
+    !overToasts.some((t) => t.includes("another video")) && answer()?.state === "error" && answer().message === "declined: the person opened another video instead", `${JSON.stringify(overToasts)} / ${JSON.stringify(answer())}`);
   await openVideo(page, o4);
   await onScreen(o4);
-  check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:02:00", 3000), await text(page, "#tcNow"));
+  check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:00:02:00", 3000), await text(page, "#tcNow"));
   // A note written while the video you picked is still loading: you're asked when it arrives, not left without the note.
   await holdRead(o3);
   await page.evaluate((f) => { window.__sf.nextPick = f; }, o3);
@@ -2081,15 +2421,16 @@ try {
     !!big && Buffer.byteLength(big) <= 4096 && !(await sfState(page, "refused")) && big.includes("Fix the bell here") && big.includes("the full message is in review.json"),
     `${big ? Buffer.byteLength(big) + " bytes" : "no comment"}; refused ${await sfState(page, "refused")}; toast: ${await text(page, "#toast")}`);
   check("The review file keeps the whole message", readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "review.json"))?.message?.text.length === 1200);
-  // A long note is cut to a few lines in the list; selecting it shows all of it.
+  // A long note is cut to a few lines in the list; selecting it shows all of it, scrolling inside the note once it's very long.
   await typedNote(page, "A long note about the pacing of this section. ".repeat(12) + "END");
   await until(async () => (await noteCount(page)) === 2, 3000);
   const longLi = page.locator("#noteList > li", { hasText: "A long note about the pacing" });
   const clamp = () => longLi.locator("p").evaluate((p) => p.scrollHeight > p.clientHeight + 1);
+  const readable = () => longLi.locator("p").evaluate((p) => { p.scrollTop = p.scrollHeight; const r = p.getBoundingClientRect(), end = document.createRange(); end.selectNodeContents(p); const e = [...end.getClientRects()].pop(); p.scrollTop = 0; return getComputedStyle(p).webkitLineClamp === "none" && !!e && e.bottom <= r.bottom + 1; });
   await page.locator("#noteList > li").first().click();
   const cutWhenNotSelected = await clamp();
   await longLi.click();
-  check("A long note is cut short in the list and shown in full once selected", cutWhenNotSelected && !(await clamp()), `cut when not selected: ${cutWhenNotSelected}, cut when selected: ${await clamp()}`);
+  check("A long note is cut short in the list and, once selected, can be read to its end", cutWhenNotSelected && (await readable()), `cut when not selected: ${cutWhenNotSelected}, readable when selected: ${await readable()}`);
   // A note written at the very end belongs to the last frame, not to one past it.
   const savedNote = (words) => until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "review.json"))?.notes.find((n) => n.text === words), 3000);
   await page.evaluate(() => { const v = document.getElementById("v"); v.currentTime = v.duration; });
@@ -2221,8 +2562,8 @@ try {
   await until(async () => (await visible(page, "#routeCopy")), 3000);
   await watchClipboard(page);
   await page.click("#routeCopy");
-  check("Its Copy for Claude copies the review to paste, writes done.json and says Copied. Paste it into a Claude Code chat.",
-    await until(async () => JSON.stringify(await copied(page)) === JSON.stringify([`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`]) && (await text(page, "#claudeText")) === "Copied. Paste it into a Claude Code chat." && (await visible(page, "#claudeLine")), 3000)
+  check("Its Copy for Claude copies the review to paste, with what the comment would have said, writes done.json and says Copied. Paste it into a Claude Code chat.",
+    await until(async () => (await copied(page)).length === 1 && (await copied(page))[0].startsWith(`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/\n\nSpotframe review of clip.mp4`) && /\n- \[new\] .*copied instead\n/.test((await copied(page))[0]) && (await text(page, "#claudeText")) === "Copied. Paste it into a Claude Code chat." && (await visible(page, "#claudeLine")), 3000)
       && readJSON(path.join(s.home, ".spotframe/done.json"))?.review === reviewIdFor(CLIP) && !(await visible(page, "#routeCopy")) && !(await visible(page, "#routeFail")),
     `${JSON.stringify(await copied(page))} / ${await text(page, "#claudeText")} / ${await text(page, "#routeFail")}`);
   check("No script errors in the consent session", s.errors.length === 0, s.errors.join(" | "));
@@ -2234,22 +2575,22 @@ try {
   await openVideo(page, CLIP);
   await page.click("#routeBtn");
   check("Where Send goes, with no session attached, says Send copies a prompt to paste and how to send straight to Claude Code, in plain words",
-    await until(async () => /copies a prompt/.test(await text(page, "#routeText")) && /open Spotframe from/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+    await until(async () => /copies a prompt/.test(await text(page, "#routeText")) && /paste your Spotframe link into the session you want/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
   await page.click("#routeBtn");
   await typedNote(page, "a note");
   check("With no session attached, the button says it copies for Claude", await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (1 note)", 3000), await text(page, "#sendBtn"));
   await watchClipboard(page);
   const prompt1 = `Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`;
   await page.click("#sendBtn");
-  check("Pressing it copies the prompt to paste and writes done.json",
+  check("Pressing it copies the prompt to paste, the instruction first and then the review, and writes done.json",
     await until(() => readJSON(path.join(s.home, ".spotframe/done.json"))?.review === reviewIdFor(CLIP), 3000)
-      && JSON.stringify(await copied(page)) === JSON.stringify([prompt1]), JSON.stringify(await copied(page)));
+      && (await copied(page)).length === 1 && (await copied(page))[0].startsWith(prompt1 + "\n\nSpotframe review of clip.mp4: 1 note") && /\nNotes:\n- .*: a note\n/.test((await copied(page))[0]), JSON.stringify(await copied(page)));
   const copiedFoot = () => page.evaluate(() => ({ line: document.getElementById("claudeLine").hidden ? null : document.getElementById("claudeText").textContent, steps: !document.getElementById("steps").hidden, foot: document.getElementById("foot").innerText }));
   check("Then one line says it's copied and where to paste it, and nothing says Sent",
     await until(async () => { const f = await copiedFoot(); return f.line === "Copied. Paste it into a Claude Code chat." && !f.steps && !/Sent/.test(f.foot + await text(page, "#sendBtn")); }, 2000)
       && (await page.locator("#noteList .sentmark").count()) === 0, JSON.stringify(await copiedFoot()) + " / " + await text(page, "#sendBtn"));
   await page.click("#copyAgain");
-  check("Copy again copies the same prompt again", await until(async () => JSON.stringify(await copied(page)) === JSON.stringify([prompt1, prompt1]), 2000), JSON.stringify(await copied(page)));
+  check("Copy again copies the same prompt again", await until(async () => { const c = await copied(page); return c.length === 2 && c[1] === c[0]; }, 2000), JSON.stringify(await copied(page)));
   // Away and back, and minutes later: still the one line, with no timers and no guesses about a session.
   const other = path.join(s.home, "other.mp4");
   fs.copyFileSync(CLIP, other); fs.appendFileSync(other, Buffer.alloc(8));
@@ -2302,6 +2643,16 @@ try {
   check("It copies the reply itself, and says to paste it",
     await until(async () => ((await copied(page)).at(-1) || "").startsWith("Spotframe reply on the review of clip.mp4") && (await copiedFoot()).line === "Copied. Paste it into a Claude Code chat.", 3000),
     JSON.stringify((await copied(page)).at(-1)) + " / " + JSON.stringify(await copiedFoot()));
+  // A second copy, after a note is deleted and another added: the text says what changed, as a second Send would.
+  await typedNote(page, "a later note");
+  await until(async () => (await noteCount(page)) === 2, 3000);
+  { const li = page.locator("#noteList > li", { hasText: "a note" }).first(); await li.hover(); await li.locator('button[aria-label="Delete note"]').click(); await confirmDialog(page); await page.click("#cfOk"); }
+  await until(async () => (await noteCount(page)) === 1, 3000);
+  const nCopied = (await copied(page)).length;
+  await page.click("#sendBtn");
+  const copy2 = await until(async () => (await copied(page))[nCopied], 3000);
+  check("A second Copy for Claude says what changed since the first: the note withdrawn and the one that's new",
+    !!copy2 && copy2.startsWith(prompt1 + "\n\n") && /\nWithdrawn since the last Send: 1 note [^\n]*:\n- .*: a note\n/.test(copy2) && /\n- \[new\] .*a later note\n/.test(copy2), String(copy2));
   check("No script errors in the no-session session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -2370,25 +2721,27 @@ try {
   { const n = await nSent(); await page.keyboard.press("Enter"); await page.click("#sendBtn");
     check("Return then Send at once: the note still being saved goes with that Send",
       await until(async () => (await nSent()) === n + 1, 4000) && (await lastSent()).includes("saved just before Send"), await lastSent()); }
-  // Whatever goes wrong inside a Send, it ends: here a note saved without text (a hand edit of review.json) breaks the comment.
+  // Whatever goes wrong inside a Send, it ends. A damaged review.json no longer reaches it (it opens as unreadable), so the
+  // test breaks the text measuring the comment uses, as any failure inside building the comment would.
   const textless = path.join(s.home, "textless.mp4");
   fs.copyFileSync(CLIP, textless); fs.appendFileSync(textless, Buffer.alloc(48));
   const textlessDir = path.join(s.home, ".spotframe/reviews", reviewIdFor(textless));
-  fs.mkdirSync(path.join(textlessDir, "frames"), { recursive: true });
-  fs.writeFileSync(path.join(textlessDir, "review.json"), JSON.stringify({ version: 1, video: null, skill: null, message: null, notes: [{ id: "n1", t: 1, tc: "00:00:01:00", rect: null, frame: "frames/n1.jpg" }], previous: null, carried: [], sentAt: 0, lastSent: null }));
   await openVideo(page, textless);
   await typedNote(page, "a real note");
-  await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes", 3000);
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 note", 3000);
   const label = await text(page, "#sendBtn"), nb = await nSent();
+  await page.evaluate(() => { window.__TE = window.TextEncoder; window.TextEncoder = class { encode() { throw new Error("broken on purpose"); } }; });
   await page.click("#sendBtn");
+  const ended = await until(async () => (await text(page, "#routeFail")) === "Something went wrong. Not sent." && (await text(page, "#sendBtn")) === label && !(await page.isDisabled("#sendBtn")), 3000);
+  await page.evaluate(() => { window.TextEncoder = window.__TE; });
   check("A Send that breaks inside ends: the line says it wasn't sent, Send comes back as it was, and no note is marked sent",
-    await until(async () => (await text(page, "#routeFail")) === "Something went wrong. Not sent." && (await text(page, "#sendBtn")) === label && !(await page.isDisabled("#sendBtn")), 3000)
-      && (await nSent()) === nb && (await page.locator("#noteList .sentmark").count()) === 0,
+    ended && (await nSent()) === nb && (await page.locator("#noteList .sentmark").count()) === 0,
     `${await text(page, "#routeFail")} / ${await text(page, "#sendBtn")} / ${await nSent()} sent`);
+  await sleep(500);
   await page.reload();
   await openVideo(page, textless);
   await sleep(500);
-  check("After a reload it still isn't shown as sent", !/^Sent/.test(await text(page, "#sendBtn")) && (await page.locator("#noteList .sentmark").count()) === 0 && !readJSON(path.join(textlessDir, "review.json"))?.lastSent,
+  check("After a reload it still isn't shown as sent", (await text(page, "#sendBtn")) === "Send 1 note" && (await page.locator("#noteList .sentmark").count()) === 0 && !readJSON(path.join(textlessDir, "review.json"))?.lastSent,
     `${await text(page, "#sendBtn")} / lastSent ${JSON.stringify(readJSON(path.join(textlessDir, "review.json"))?.lastSent)}`);
   check("No script errors in the send-edges session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
@@ -2435,6 +2788,8 @@ try {
   again = await sendNow();
   check("The next Send lists the deleted note as withdrawn, with its timecode",
     !!again && /\nWithdrawn since the last Send[^\n]*:\n- 00:00:01:15: two\n/.test(again) && noteLine(again, "four").startsWith("- 00:"), again);
+  check("After the withdrawn notes, it says how many there are, and the notes still wanted follow under their own heading",
+    !!again && /\nWithdrawn since the last Send: 1 note \([^\n]*\):\n- 00:00:01:15: two\nNotes[^\n]*:\n- /.test(again), again);
   check("With Claude on the round, it says Claude has the rest and to make the changes in that round",
     !!again && again.includes("\n1 note is edited since the last Send, marked [edited]. You already have the rest: make these changes in the round you're on.\n"), again);
   // Clear all after a Send: no notes are left, and the withdrawal can still go out.
@@ -2536,6 +2891,100 @@ try {
     (await noteCount(page)) === 2 && !!keptDlg && keptDlg.body.startsWith("You have 2 notes and 1 Still wrong mark you haven't sent. They stay saved") && JSON.stringify(keptDlg.buttons) === JSON.stringify(["Cancel", (await text(page, "#sendBtn")) + " first", "Open new version"]),
     `${await noteCount(page)} notes / ${JSON.stringify(keptDlg)}`);
   if (await visible(page, "#confirm")) await page.click("#cfCancel");
+  // A long review, sent once: a later Send puts the notes changed since first, inside what the comment channel takes,
+  // and review.json says which they are.
+  const tcAt = (t) => { const f = Math.round(t * 30); return `00:00:${String(Math.floor(f / 30)).padStart(2, "0")}:${String(f % 30).padStart(2, "0")}`; };
+  const seedReview = (file, edited) => {
+    const notes = Array.from({ length: 45 }, (_, i) => { const t = +(0.05 + i * 0.08).toFixed(3); return { id: `seed${i + 1}`, t, tc: tcAt(t), rect: null, text: `Note ${i + 1}: the title card typography should be heavier and the kerning tighter here`, frame: `frames/seed${i + 1}.jpg` }; });
+    const lastSent = { notes: notes.map((n) => ({ id: n.id, tc: n.tc, text: n.text.slice(0, 40), sig: edited ? "older words" : JSON.stringify([n.t, n.rect, n.text]) })), checks: {} };
+    const dir = path.join(s.home, ".spotframe/reviews", reviewIdFor(file));
+    fs.mkdirSync(path.join(dir, "frames"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "review.json"), JSON.stringify({ version: 1, notes, previous: null, carried: [], sentAt: Date.now() - 60000, lastSent, message: null }));
+    return dir;
+  };
+  const [many, manyAll] = ["many.mp4", "many-all.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 9)); return f; });
+  const manyDir = seedReview(many, false);
+  await openVideo(page, many);
+  await onScreen(many);
+  await until(async () => (await noteCount(page)) === 45, 4000);
+  await noteAt(3.95, "NEW at the end: fade out slower");
+  await editNote(43, "Note 44 EDITED: make it red");
+  await sleep(300);
+  const long = await sendNow();
+  const listed = (long || "").split("\n").filter((l) => l.startsWith("- "));
+  check("On a long review, a later Send lists the new and the edited note before the rest, inside the 4 KiB the comment channel takes",
+    !!long && Buffer.byteLength(long) <= 4096 && listed.slice(0, 2).some((l) => /^- \[new\] .*NEW at the end/.test(l)) && listed.slice(0, 2).some((l) => /^- \[edited\] .*Note 44 EDITED/.test(l)), String(long));
+  const manySent = readJSON(path.join(manyDir, "review.json"))?.lastSent?.changes;
+  check("review.json says which notes that Send changed",
+    !!manySent && manySent.new.length === 1 && JSON.stringify(manySent.edited) === JSON.stringify(["seed44"]) && manySent.withdrawn.length === 0, JSON.stringify(manySent));
+  // More changed notes than the comment can hold: it says how many more, and where review.json has them.
+  const manyAllDir = seedReview(manyAll, true);
+  await openVideo(page, manyAll);
+  await onScreen(manyAll);
+  await until(async () => (await noteCount(page)) === 45, 4000);
+  const allChanged = await sendNow();
+  check("When even the changed notes don't fit, the comment says how many more changed and where review.json lists them",
+    !!allChanged && Buffer.byteLength(allChanged) <= 4096 && /\n…and \d+ more edited notes? not listed here: review\.json lists every changed note under lastSent\.changes\.\n/.test(allChanged)
+      && readJSON(path.join(manyAllDir, "review.json"))?.lastSent?.changes?.edited.length === 45, String(allChanged));
+  // Still wrong, and why: an optional line on the card once Still wrong is chosen, sent with the note and carried on.
+  const [rs, rs2, rs3] = ["rs.mp4", "rs-v2.mp4", "rs-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 11)); return f; });
+  await openVideo(page, rs);
+  await onScreen(rs);
+  await noteAt(0.5, "sky too orange"); await noteAt(1.5, "logo too small");
+  await sendNow();
+  // A Send that only withdraws a note, once Claude has the review: the note left is listed as one it already has.
+  fs.writeFileSync(path.join(s.home, ".spotframe/reviews", reviewIdFor(rs), "progress.json"), JSON.stringify({ step: "received", detail: "Read 2 notes" }));
+  await until(async () => (await stepsNow()) === "Claude has it | Read 2 notes", 3000);
+  await deleteNote(1);
+  const rsGone = await sendNow();
+  check("A Send that only withdraws a note says the notes left are unchanged and Claude has them already",
+    !!rsGone && /\nWithdrawn since the last Send: 1 note [^\n]*:\n- 00:00:01:15: logo too small\nNotes \(unchanged since the last Send: you have them already\):\n- 00:00:00:15 whole frame: sky too orange\n/.test(rsGone), String(rsGone));
+  await claudeSends(rs2, reviewIdFor(rs));
+  await onScreen(rs2);
+  await until(async () => (await page.locator("#prevList > li").count()) === 1, 3000);
+  const card = (i) => page.locator("#prevList > li").nth(i);
+  const why = (i) => card(i).locator("textarea.why");
+  check("Before Still wrong is chosen, a Last render card has no reason field", (await page.locator("#prevList textarea.why").count()) === 0, await page.locator("#prevList textarea.why").count());
+  await card(0).locator("button.wrong").click();
+  check("Choosing Still wrong shows one optional line for what's still wrong",
+    await until(async () => (await why(0).count()) === 1 && (await why(0).getAttribute("placeholder")) === "What's still wrong?", 2000) && (await page.locator("#prevList textarea.why").count()) === 1,
+    await page.locator("#prevList textarea.why").count());
+  await why(0).click();
+  await page.keyboard.type("still orange near the horizon");
+  await page.keyboard.press("Enter");
+  const rsReview = () => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(rs2), "review.json"));
+  check("Return saves the reason with the mark, and the card shows it",
+    await until(() => Object.values(rsReview()?.previous?.reasons || {})[0] === "still orange near the horizon", 2000)
+      && (await why(0).inputValue()) === "still orange near the horizon" && !(await why(0).evaluate((e) => e === document.activeElement)), JSON.stringify(rsReview()?.previous));
+  let rsSent = await sendNow();
+  check("The note goes back to Claude with what is still wrong now",
+    !!rsSent && /\nStill wrong, redo these[^\n]*:\n- 00:00:00:15 whole frame: sky too orange\n  Now: still orange near the horizon\n/.test(rsSent), String(rsSent));
+  // A reason changed after that Send is unsent; leaving the field saves it.
+  await why(0).fill("orange only in the last second");
+  await page.click("#prevCount");
+  check("Leaving the field saves a changed reason, and Send turns back on for it",
+    await until(async () => !(await page.isDisabled("#sendBtn")), 2000) && Object.values(rsReview()?.previous?.reasons || {})[0] === "orange only in the last second", `${await sendLabel()} / ${JSON.stringify(rsReview()?.previous)}`);
+  check("A reason changed after a Send reads as a changed mark: Send 1 changed mark", (await sendLabel()) === "Send 1 changed mark", await sendLabel());
+  rsSent = await sendNow();
+  check("That Send gives the new reason, marked as changed since the last Send",
+    !!rsSent && /\n- \[changed\] 00:00:00:15 whole frame: sky too orange\n  Now: orange only in the last second\n/.test(rsSent), String(rsSent));
+  // Fixed takes the reason away.
+  await card(0).locator("button.fix").click();
+  check("Choosing Fixed removes the reason field and the saved reason",
+    await until(async () => (await page.locator("#prevList textarea.why").count()) === 0 && !Object.keys(rsReview()?.previous?.reasons || {}).length, 2000), JSON.stringify(rsReview()?.previous));
+  await card(0).locator("button.wrong").click();
+  await until(async () => (await why(0).count()) === 1, 2000);
+  await why(0).fill("still orange");
+  await why(0).press("Enter");
+  await until(() => Object.values(rsReview()?.previous?.reasons || {})[0] === "still orange", 2000);
+  await sendNow();
+  // The next version lists the note as still wrong in v2, with the reason under it.
+  await claudeSends(rs3, reviewIdFor(rs2));
+  await onScreen(rs3);
+  const carriedCard = () => page.evaluate(() => [...document.querySelectorAll("#prevList > li")].map((l) => l.innerText.replace(/\s+/g, " ")).find((t) => t.includes("sky too orange")) || "");
+  check("On the next version the note says it was still wrong in v2, and what was wrong",
+    await until(async () => /Still wrong in v2 still orange/.test(await carriedCard()), 3000)
+      && rsReview()?.carried?.find((n) => n.text === "sky too orange")?.seen?.reason === "still orange", await carriedCard());
   check("No script errors in the send-changes session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -2583,6 +3032,67 @@ try {
   check("No script errors in the old-reviews session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
+  /* ================= 13f. Every key on the shortcuts sheet ================= */
+  section = "Keyboard shortcuts";
+  s = await session("keys", { access: "granted" });
+  page = s.page;
+  await openVideo(page, CLIP);
+  await typedNote(page, "keys note");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length === 1, 3000);
+  const keysV2 = path.join(s.home, "keys-v2.mp4");
+  fs.copyFileSync(CLIP, keysV2); fs.appendFileSync(keysV2, Buffer.alloc(8));
+  await claudeRequest(s.home, { path: keysV2, previous: reviewIdFor(CLIP) });
+  await until(async () => (await page.locator("#prevList > li").count()) === 1, 5000);
+  await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+  await until(() => visible(page, "#keys"), 2000);
+  const sheetRows = await page.$$eval("#keysList dt", (dts) => dts.map((dt) => ([...dt.querySelectorAll("kbd")].map((k) => k.textContent).join(" ") || dt.textContent.trim()) + " | " + dt.nextElementSibling.textContent.trim()));
+  await page.click("#keysClose");
+  // What the sheet says each key does, and a check that it does it.
+  const tcNowIs = (want) => until(async () => (await text(page, "#tcNow")) === want, 2000);
+  const isPaused = () => page.evaluate(() => document.getElementById("v").paused);
+  const atStage = () => page.focus("#stage");
+  const KEY_TABLE = [
+    ["Space K | Play / pause", async () => { await atStage(); await page.keyboard.press("Space"); const a = await until(async () => !(await isPaused()), 2000); await page.keyboard.press("k"); return a && await until(isPaused, 2000); }],
+    ["N | Add a note", async () => { await atStage(); await page.keyboard.press("n"); const ok = await until(() => page.evaluate(() => document.getElementById("frame").classList.contains("drawing")), 2000); await page.keyboard.press("Escape"); return ok; }],
+    ["Drag | Box an area on the paused picture", async () => {
+      const b = await frameBox(page);
+      await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.3); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.6, { steps: 6 }); await page.mouse.up();
+      const ok = await until(async () => (await text(page, "#cTarget")).startsWith("box"), 2000); await page.keyboard.press("Escape"); return ok; }],
+    ["Return | Save the note", async () => { const n = await noteCount(page); await page.click("#cText"); await page.keyboard.type("saved by Return"); await page.keyboard.press("Enter"); return until(async () => (await noteCount(page)) === n + 1, 3000); }],
+    ["⇧ Return | New line in a note", async () => { await page.click("#cText"); await page.keyboard.type("a"); await page.keyboard.press("Shift+Enter"); await page.keyboard.type("b"); const ok = (await page.inputValue("#cText")) === "a\nb"; await page.keyboard.press("Escape"); return ok; }],
+    ["Esc | Cancel the note, or close a dialog", async () => {
+      await page.click("#cText"); await page.keyboard.type("dropped"); await page.keyboard.press("Escape");
+      const a = await until(async () => (await page.inputValue("#cText")) === "", 2000);
+      await clickMenu(page, ["Help", "Keyboard Shortcuts"]); await until(() => visible(page, "#keys"), 2000); await page.keyboard.press("Escape");
+      return a && await until(async () => !(await visible(page, "#keys")), 2000); }],
+    [", . | Step one frame", async () => { await page.evaluate(() => { document.getElementById("v").currentTime = 0.5; }); await tcNowIs("00:00:00:15"); await atStage(); await page.keyboard.press("."); const a = await tcNowIs("00:00:00:16"); await page.keyboard.press(","); return a && await tcNowIs("00:00:00:15"); }],
+    ["← → | Jump 1s", async () => { await atStage(); await page.keyboard.press("ArrowRight"); const a = await tcNowIs("00:00:01:15"); await page.keyboard.press("ArrowLeft"); return a && await tcNowIs("00:00:00:15"); }],
+    ["⇧ ← → | Jump 5s", async () => { await atStage(); await page.keyboard.press("Shift+ArrowRight"); const a = await until(async () => (await text(page, "#tcNow")) >= "00:00:03", 2000); await page.keyboard.press("Shift+ArrowLeft"); return a && await tcNowIs("00:00:00:00"); }],
+    ["C | Compare last render", async () => { await page.locator("#prevList > li p").first().click(); await atStage(); await page.keyboard.press("c"); const a = await until(() => visible(page, "#abImg"), 3000); await page.keyboard.press("c"); return a && await until(async () => !(await visible(page, "#abImg")), 2000); }],
+    ["⌘ Return | Send, from the message box", async () => { const n = (await comments(page)).length; await page.click("#msgText"); await page.keyboard.type("sent with keys"); await page.keyboard.press("Meta+Enter"); return until(async () => (await comments(page)).length === n + 1, 3000); }],
+    ["⌘ O | Open video…", async () => (await menuItem(page, ["File", "Open Video…"]))?.accelerator === "CmdOrCtrl+O"],
+    ["⌘ P | Switch video", async () => { await atStage(); await page.keyboard.press("Meta+p"); const a = await until(() => visible(page, "#swPop"), 2000); await page.keyboard.press("Escape"); return a; }],
+    ["⌘ ] | Next that needs you", async () => { await atStage(); await page.keyboard.press("Meta+]"); return until(async () => (await text(page, "#toast")) === "Nothing needs you right now.", 2000); }],
+    ["⌘ B | Show / hide notes", async () => { await atStage(); await page.keyboard.press("Meta+b"); const a = await until(async () => !(await visible(page, "#side")), 2000); await page.keyboard.press("Meta+b"); return a && await until(() => visible(page, "#side"), 2000); }],
+  ];
+  check("The Keyboard Shortcuts sheet lists every key the app answers to", JSON.stringify(sheetRows) === JSON.stringify(KEY_TABLE.map((k) => k[0])), JSON.stringify(sheetRows));
+  for (const [row, probe] of KEY_TABLE) { const ok = await probe().catch((e) => { console.log(e); return false; }); check(`Shortcuts sheet: ${row.replace(" | ", ": ")}, and it does`, ok); await sleep(300); }
+  // In the smallest window the hint bar keeps the shortcuts that matter here (Compare, on a version with a Last render) and drops the generic ones.
+  await page.setViewportSize({ width: 960, height: 600 });
+  const hintFit = await until(() => page.evaluate(() => {
+    const bar = document.querySelector(".hint .hkeys").getBoundingClientRect();
+    const spans = [...document.querySelectorAll(".hint .hkeys > span:not([hidden])")].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.trim(), r.top < bar.bottom - 1 && r.right <= bar.right + 0.5]; });
+    return spans.some(([, shown]) => !shown) ? spans : null;
+  }), 2000);
+  const shownHint = (hintFit || []).filter(([, on]) => on).map(([t]) => t).join(" | "), droppedHint = (hintFit || []).filter(([, on]) => !on).map(([t]) => t);
+  check("In a 960 px window the hint bar keeps Compare last render and Hide notes, and drops the generic ones (jumps, frame steps) first",
+    /Compare last render/.test(shownHint) && /Hide notes/.test(shownHint) && droppedHint.length > 0 && droppedHint.every((t) => /Jump|Step one frame/.test(t)), JSON.stringify(hintFit));
+  await page.setViewportSize({ width: 1360, height: 860 });
+  check("No script errors in the shortcuts session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
   /* ================= 14. Skill file from Finder ================= */
   section = "Skill file";
   s = await session("skillfile", { access: "granted", pickPath: "/Users/me/skills/demo/SKILL.md" });
@@ -2614,6 +3124,7 @@ try {
   await page.click("#setupWrite");
   check("Setup that can't save its files says so in plain words, without an error code or a temporary path",
     await until(async () => /^Couldn't save the files Claude Code needs\./.test(await text(page, "#setupState")), 3000) && !/ENOTDIR|mkdir|\//.test(await text(page, "#setupState")), await text(page, "#setupState"));
+  check("After that, the sheet's button reads Try again, not Allow", (await text(page, "#setupWrite")) === "Try again", await text(page, "#setupWrite"));
   check("No script errors in the setup-can't-save session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

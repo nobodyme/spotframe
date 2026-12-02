@@ -32,7 +32,6 @@ svg { display: block; }
 /* The shortcuts wrap inside a strip one row high: one that doesn't fit drops to a row out of sight, whole, rather than being cut mid-word. */
 .hint .hkeys { flex: 1; min-width: 0; height: 34px; display: flex; flex-wrap: wrap; column-gap: 18px; overflow: hidden; }
 .hint span { display: flex; align-items: center; gap: 3px; height: 34px; }
-.hint .sep { color: var(--t3); }
 .hint .meta { flex: none; color: var(--t3); font: 11px var(--mono); }
 .hint kbd, .keys kbd { display: inline-block; min-width: 13px; text-align: center; font: 500 11px/1 var(--mono); color: var(--t1); background: var(--raised); padding: 3px 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--bd2), inset 0 -1px 0 rgba(0,0,0,.45); }
 .hint kbd:last-of-type { margin-right: 4px; }
@@ -54,7 +53,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .top .l svg { flex: none; }
 .top .mid { display: flex; align-items: center; gap: 8px; color: var(--t2); font-weight: 500; min-width: 0; }
 .top .mid::before { content: ""; flex: none; width: 1px; height: 14px; margin-right: 4px; background: var(--bd2); }
-.top .mid .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A long file name shortens its start; its end, which tells versions apart, always shows. */
+.top .mid .name { display: flex; min-width: 0; white-space: nowrap; }
+.top .mid .name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.top .mid .name b { flex: none; }
 .top .mid b { color: var(--t1); font-weight: 500; }
 .top .mid { position: relative; }
 /* Video switcher: the file name opens a menu of every video you're working on */
@@ -98,6 +100,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .btn.skill { max-width: 220px; }
 .top .r .btn { height: 32px; padding: 0 13px; }
 .btn.skill span { overflow: hidden; text-overflow: ellipsis; }
+.btn.skill svg { flex: none; }
 
 /* Popover (skill) */
 .pop { position: absolute; right: 0; top: 40px; width: 320px; z-index: 30; background: rgba(31,31,34,.96); backdrop-filter: blur(20px); border-radius: 10px; box-shadow: 0 0 0 1px var(--bd2), 0 18px 50px rgba(0,0,0,.55); padding: 12px; display: grid; gap: 10px; }
@@ -201,10 +204,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .ib { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; color: var(--t2); }
 .ib:not(:disabled):hover { background: var(--raised); color: var(--t1); }
 .ib[aria-pressed="true"] { background: var(--raised); color: var(--t1); }
+/* With the notes hidden, a dot on their button says what waits there: orange Claude needs you or a new version waits, violet something unsent. */
+#focusBtn { position: relative; }
+.pdot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 2px var(--base); }
+.pdot.need { background: var(--warn); }
+.pdot.unsent { background: var(--vio); }
 .ib.play { width: 34px; height: 34px; border-radius: 50%; background: var(--t1); color: var(--base); }
 .ib.play:not(:disabled):hover { background: #fff; color: var(--base); }
-.tcbox { font: 500 17px/1 var(--mono); letter-spacing: -.01em; font-variant-numeric: tabular-nums; min-width: 172px; }
+/* The frame on screen reads large; the length beside it, smaller, so both full timecodes fit the smallest window. */
+.tcbox { font: 500 17px/1 var(--mono); letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tcbox span { color: var(--t3); }
+.tcbox > span:last-child { font-size: 13px; }
 .rate { font: 500 12px/30px var(--mono); padding: 0 8px; height: 30px; border-radius: 7px; color: var(--t2); }
 .rate:hover { background: var(--raised); color: var(--t1); }
 .seg-sm { display: flex; background: var(--well); border-radius: 7px; padding: 2px; gap: 2px; }
@@ -282,10 +292,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note .acts button:hover { background: var(--hover); color: var(--t1); }
 .note p { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .side[data-view="text"] .note p { -webkit-line-clamp: 3; }
-/* A long note is cut short in the list; the selected one shows in full. */
-.note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; }
+/* A long note is cut short in the list; the selected one shows in full, a very long one in a box that scrolls. */
+.note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; max-height: 18em; overflow-y: auto; overscroll-behavior: contain; }
 .note textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; background: var(--well); border: 0; box-shadow: inset 0 0 0 1px var(--ice); border-radius: 6px; padding: 6px 8px; outline: none; font-size: 13px; line-height: 1.4; }
 .note .editrow { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
+.note textarea.why { min-height: 0; resize: none; field-sizing: content; margin-top: 2px; padding: 3px 8px; background: transparent; box-shadow: none; font-size: 12px; color: var(--t2); }
+.note textarea.why::placeholder { color: var(--t3); }
+.note textarea.why:hover { background: rgba(255,255,255,.04); }
+.note textarea.why:focus { background: var(--well); box-shadow: inset 0 0 0 1px var(--ice); color: var(--t1); }
+.note .seenwhy { font-size: 12px; line-height: 1.4; color: var(--t2); overflow-wrap: anywhere; }
 .note .ctag { justify-self: start; font-size: 11px; font-weight: 500; color: var(--warn); background: rgba(255,138,76,.12); padding: 2px 6px; border-radius: 5px; }
 .checks { display: flex; gap: 4px; margin-top: 4px; }
 .checks button { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 500; color: var(--t2); background: var(--raised); }
@@ -358,11 +373,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 #empty.opening > * { display: none; }
 #empty.opening > .glyph { display: grid; }
 #empty.opening > h1 { display: block; }
+/* A playable copy being made can be stopped from the card. */
+#empty.opening > .row:has(#openStop:not([hidden])) { display: flex; }
+#empty.opening .row > :not(#openStop) { display: none; }
 .start { list-style: none; margin: 0; padding: 0; display: grid; }
 .start li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; }
 .start li + li { box-shadow: inset 0 1px 0 var(--bd); }
 .start .m { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 600 11px var(--mono); box-shadow: inset 0 0 0 1.5px var(--t3); color: var(--t3); }
 .start .now .m { box-shadow: inset 0 0 0 1.5px var(--ice); color: var(--ice); }
+.start [data-mark="optional"] .m { box-shadow: none; outline: 1.5px dashed var(--t3); outline-offset: -1.5px; }
+.start [data-mark="notice"] .m { box-shadow: inset 0 0 0 1.5px var(--warn); color: var(--warn); }
 .start .w b { display: block; color: var(--t1); font-weight: 500; font-size: 13px; }
 .start .later .w b { color: var(--t3); }
 .start .w span { display: block; font-size: 12px; color: var(--t2); }
@@ -397,7 +417,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <div class="pop swpop" id="swPop" hidden role="menu" aria-label="Your videos"></div>
     </div>
     <div class="r">
-      <button class="btn pri" id="openBtn">Open video…</button>
+      <button class="btn sec" id="openBtn">Open video…</button>
       <button class="btn sec skill" id="skillBtn" aria-haspopup="dialog" aria-expanded="false" title="Skill Claude uses for these notes">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 9.6 6l4.9.2-3.8 3 1.3 4.8L8 11.3 4 14l1.3-4.8-3.8-3L6.4 6z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         <span id="skillLabel">Attach skill</span>
@@ -424,8 +444,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <div class="ov" id="ov"></div>
     </div>
     <div class="composer" id="composer" hidden>
-      <span class="target" id="cTarget">00:00:00</span>
-      <textarea id="cText" rows="1" placeholder="Write a note at this frame…  or drag on the picture to box an area"></textarea>
+      <span class="target" id="cTarget">00:00:00:00</span>
+      <textarea id="cText" rows="1" placeholder="Write a note at this frame, or drag on the picture to box an area"></textarea>
       <button class="ic" id="micBtn" hidden aria-label="Dictate" title="Dictate">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M3.2 7.5a4.8 4.8 0 0 0 9.6 0M8 12.4v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
       </button>
@@ -433,9 +453,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     </div>
     <div class="empty" id="empty">
       <div class="glyph"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M6.8 6.2v3.6L10 8z" fill="currentColor"/></svg></div>
-      <h1 id="emptyTitle">Drop a video to review it</h1>
-      <p id="emptyText">Pause anywhere, box the part of the frame you mean, and write what should change. Claude gets every note with the exact frame.</p>
-      <div class="row"><button class="btn pri" id="emptyOpen">Open video…</button><button class="btn pri" id="emptyAccess" hidden>Turn on file access</button></div>
+      <h1 id="emptyTitle">Starting…</h1>
+      <p id="emptyText"></p>
+      <div class="row"><button class="btn pri" id="emptyOpen" hidden>Open video…</button><button class="btn pri" id="emptyAccess" hidden>Turn on file access</button><button class="btn sec" id="openStop" hidden>Cancel</button></div>
       <ol class="start" id="startList" aria-label="Getting started"></ol>
     </div>
     <div class="banner" id="banner" hidden><span id="bannerText"></span><button class="btn" id="bannerBtn" hidden></button></div>
@@ -446,18 +466,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   <footer class="deck">
     <div class="ctl">
       <div class="l">
-        <button class="ib" id="compareBtn" aria-pressed="false" title="Compare with the last render (C)" disabled>
+        <button class="ib" id="compareBtn" aria-pressed="false" title="Compare with the last render (C)" aria-label="Compare with the last render" disabled hidden>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 3v10" stroke="currentColor" stroke-width="1.3"/><path d="M2.4 3.6H8v8.8H2.4z" fill="currentColor" opacity=".3"/></svg>
         </button>
-        <button class="ib" id="focusBtn" aria-pressed="false" title="Hide notes (⌘B)">
+        <button class="ib" id="focusBtn" aria-pressed="true" title="Hide notes (⌘B)" aria-label="Notes panel">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 2.5v11" stroke="currentColor" stroke-width="1.3"/></svg>
+          <span class="pdot" id="panelDot" hidden></span>
         </button>
       </div>
       <div class="c">
         <button class="ib" id="backFrame" title="Back one frame (,)" aria-label="Back one frame" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button class="ib play" id="playBtn" aria-label="Play" disabled><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" id="playIco"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg></button>
         <button class="ib" id="fwdFrame" title="Forward one frame (.)" aria-label="Forward one frame" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <div class="tcbox"><span id="tcNow" style="color:var(--t1)">00:00:00</span> <span>/ <span id="tcDur">00:00:00</span></span></div>
+        <div class="tcbox"><span id="tcNow" style="color:var(--t1)">00:00:00:00</span> <span>/ <span id="tcDur">00:00:00:00</span></span></div>
       </div>
       <div class="r">
         <button class="rate" id="rateBtn" title="Playback speed" disabled>1×</button>
@@ -492,6 +513,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         <ol class="notes" id="prevList"></ol>
       </div>
       <div>
+        <div class="cap" id="newCap" hidden>New notes <span id="newCount"></span></div>
         <p class="empty-notes" id="noNotes">Pause, drag a box over the part of the frame you mean, and write what should change. Or just type in the field under the video.</p>
         <ol class="notes" id="noteList"></ol>
       </div>
@@ -521,14 +543,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   <footer class="hint" aria-label="Keyboard shortcuts">
     <div class="hkeys">
+    <!-- In a narrow window the last ones drop out first: the ones that matter on this screen come before the generic ones. -->
     <span><kbd>Space</kbd>Play / pause</span>
     <span><kbd>N</kbd>Add a note</span>
-    <span><kbd>,</kbd><kbd>.</kbd>Step one frame</span>
-    <span><kbd>←</kbd><kbd>→</kbd>Jump 1s</span>
-    <span><kbd>⇧</kbd><kbd>←</kbd><kbd>→</kbd>Jump 5s</span>
     <span id="hkCompare" hidden><kbd>C</kbd>Compare last render</span>
     <span id="hkNext" hidden><kbd>⌘</kbd><kbd>]</kbd>Next that needs you</span>
     <span id="hkNotes"><kbd>⌘</kbd><kbd>B</kbd>Hide notes</span>
+    <span><kbd>,</kbd><kbd>.</kbd>Step one frame</span>
+    <span><kbd>←</kbd><kbd>→</kbd>Jump 1s</span>
+    <span><kbd>⇧</kbd><kbd>←</kbd><kbd>→</kbd>Jump 5s</span>
     </div>
     <span class="meta" id="hintMeta"></span>
   </footer>
@@ -563,7 +586,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       </div>
       <div class="sgroup" id="setupBad" hidden>
         <h2>Claude Code's settings file is damaged</h2>
-        <p>Spotframe can't add its permissions to it, so Claude Code will ask you each time instead.</p>
+        <p>Spotframe can't add its permissions to it, so Claude Code will ask you each time instead. To fix it, ask Claude Code to repair its settings file.</p>
         <p class="aside">The file is <code>~/.claude/settings.json</code>.</p>
       </div>
     </div>
@@ -609,6 +632,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     get mode() { return { none: "idle", aiming: "draw", dragging: "draw", writing: "compose" }[this.note.kind]; },
     strip: null, stripToken: 0, screenN: 0, playerN: 0, opening: null,
     overlay: null,
+    access: { state: "starting" },   // where the app stands before a video can be opened: see the start screen
     sendFail: null,   // { id, text }: the last Send of that review failed, said over the message box
   };
   const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
@@ -616,14 +640,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   /* ---------- helpers ---------- */
   const pad = (n) => String(n).padStart(2, "0");
   function tc(t) {
+    // One format everywhere, on screen and in what is saved and sent to Claude: HH:MM:SS:FF.
     // Non-drop-frame timecode: frames counted at the real rate, labelled at the nominal one (29.97 counts as 30).
     const fps = S.fps, nominal = Math.round(fps);
     const f = Math.floor((t || 0) * fps + 1e-6), s = Math.floor(f / nominal);
     return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f % nominal)}`;
   }
-  // On screen, one format everywhere: MM:SS:FF for a video under an hour, the full HH:MM:SS:FF for a longer one.
-  // What is saved and sent to Claude is always the full tc().
-  const short = (t) => (S.video && S.video.duration >= 3600 ? tc(t) : tc(t).slice(3));
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
   const slug = (s) => s.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "video";
   // Review ids stay in plain characters (they're folder names, and Claude passes them to the helper). A name with
@@ -684,7 +706,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const cs = getComputedStyle(ta); hintPen.font = `${cs.fontSize} ${cs.fontFamily}`;
     const fits = (t) => hintPen.measureText(t).width <= room;
     let t = HINT;
-    if (!fits(t) && t.includes("…")) t = t.split("…")[0] + "…";
+    if (!fits(t) && t.includes(",")) t = t.split(",")[0] + "…";
     while (!fits(t) && t.includes(" ")) t = t.slice(0, t.lastIndexOf(" ")).replace(/[…\s]+$/, "") + "…";
     ta.placeholder = t;
   }
@@ -764,9 +786,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // open.json, are answered in status.json); and whether notes were sent first from the dialog that asked.
   // The order of intent decides: an open requested later overtakes one still loading, whichever file finishes first.
   // S.opening is the open in progress, { n, req }, or null. Resolves once Claude has been told it's loading.
-  let openN = 0;
+  let openN = 0, lastBy = null;
   function openVideo(req) {
     const n = ++openN, mine = () => n === openN;
+    lastBy = req.by;
+    // Cancel, while a playable copy is made: the open ends at once, and ffmpeg is stopped (reviewCopy).
+    let cancel; const cancelled = new Promise((res) => { cancel = res; });
+    req = { ...req, n, cancelled: false };
+    req.cancel = () => { req.cancelled = true; if (req.kill) req.kill(); cancel(); };
     // The file that waits in the bar is Claude's new version, however it's opened.
     const waiting = !req.previous && req.path && waitingRounds().find((r) => r.answer.path === req.path);
     if (waiting) req.previous = waiting.id;
@@ -781,7 +808,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     (async () => {
       let out = "loaded", err = null, next = null;
       try {
-        next = await buildScreen(req, (text) => { if (mine()) showOpening(text); });
+        // Only a playable copy says how it's going, and it can be stopped.
+        next = await Promise.race([buildScreen(req, (text) => { if (mine()) showOpening(text, req.cancel); }),
+          cancelled.then(() => { throw plainErr("the playable copy was stopped.", { code: "CANCELLED" }); })]);
         if (!mine()) out = "overtaken";
         else if (hasDraft() && $("cText").value !== req.draftSeen) {
           tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
@@ -798,7 +827,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           if (out === "kept" && hasDraft()) $("cText").focus();
         }
         if (out === "loaded") commitScreen(next);
-      } catch (e) { out = "error"; err = e; }
+      } catch (e) { out = !mine() ? "overtaken" : e && e.code === "CANCELLED" ? "cancelled" : "error"; err = e; }
       finishOpen(req, out, err, mine(), next);
     })();
     return told;
@@ -814,7 +843,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     body: "The note you're writing now will be lost.", add: "Add note first", ok: req.previous ? "Open new version" : "Open video", focus: $("confirm").firstElementChild,
   });
   // How an open ended, said once: on screen, to Claude if Claude asked for it, and in the lists. out is "loaded",
-  // "overtaken" (a later open took its place), "kept" (the person kept the video on screen) or "error".
+  // "overtaken" (a later open took its place), "kept" (the person kept the video on screen), "cancelled" (the person
+  // stopped its playable copy) or "error".
   function finishOpen(req, out, e, mine, next) {
     if (mine) { S.opening = null; showOpening(null); }
     if (out === "loaded") {
@@ -829,13 +859,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         roundEvent(req.previous, { type: "answerOpened", late: req.late, name: req.name, path: req.path, at: Date.now() });
         // In the ready bar's words: the video the review was on, and this version's number.
         const u = checkCounts().unmarked, of = S.prev && S.prev.video ? S.prev.video.name : req.name;
-        notify(`New version of ${of} is ready` + (S.prev ? ` (v${versionNow()})` : "") + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
+        notify(`New version of ${of} is ready` + (S.prev && versionNow() ? ` (v${versionNow()})` : "") + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
       }
       return;
     }
     // Claude's new version that didn't open now isn't lost: it waits in the bar.
-    if (out !== "error" && req.previous) return offerReady(req, out === "kept" ? KEPT : null);
-    if (out === "overtaken") return tellClaude(req, { state: "error", path: req.path, message: "another video opened at the same moment." });
+    if (out !== "error" && req.previous) return offerReady(req, out === "kept" ? KEPT : out === "cancelled" ? "the person stopped making its playable copy for now; Spotframe offers it to open when they're ready" : null);
+    if (out === "cancelled") return tellClaude(req, { state: "error", path: req.path, message: "declined: the person stopped making the playable copy" });
+    if (out === "overtaken") return tellClaude(req, { state: "error", path: req.path, message: lastBy === "person" ? "declined: the person opened another video instead" : "another video opened at the same moment." });
     if (out === "kept") return tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" });
     tellClaude(req, { state: "error", path: req.path, message: errText(e) + (e && e.detail ? ` (${e.detail})` : "") });
     // A file that is gone leaves the lists that offer it: the switcher and File → Open Recent. Only the video's own
@@ -847,19 +878,23 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Errors read after "Couldn't open <name>: ", in plain words in the bar and in what Claude reads from status.json;
     // the technical side goes to the console. A folder is Claude's mistake, not yours, when Claude asked for it.
     if (!(e && e.plain) || e.detail) console.warn(e, (e && e.detail) || "");
-    alertMsg(req.by === "claude" && e && e.code === "FOLDER" ? `Claude tried to open the folder ${req.name}, not a video.`
-      : `Couldn't open ${req.name}: ${e && e.plain ? errText(e) : "Spotframe couldn't read the file."}`);
+    // What to do next: a file Claude sent that is gone, or a folder it sent, is Claude's to put right.
+    alertMsg(req.by === "claude" && e && e.code === "FOLDER" ? `Claude tried to open the folder ${req.name}, not a video. Ask Claude for the video file.`
+      : `Couldn't open ${req.name}: ${e && e.plain ? errText(e) : "Spotframe couldn't read the file."}` + (req.by === "claude" && e && e.code === "GONE" ? " Ask Claude to render it again." : ""));
   }
   // What an open in progress says, while it's the latest one: over a video in a toast, and with nothing on screen in the
   // card in the middle, in place of what it offers.
-  let openingText = "";
-  function showOpening(text) {
+  // A playable copy being made (stop) has a Cancel: in the card, or over a video in the bar above it.
+  let openingText = "", openingStop = null, stopBar = false;
+  function showOpening(text, stop) {
     const card = !S.video && !!text;
-    $("empty").classList.toggle("opening", card);
-    $("emptyTitle").textContent = card ? text : EMPTY.title;
-    if (text && !card) toast(text, 600000);
-    else if (openingText && $("toast").textContent === openingText) $("toast").hidden = true;
+    if (openingText && $("toast").textContent === openingText) $("toast").hidden = true;
+    if (stopBar && !(text && !card && stop)) { stopBar = false; if ($("bannerBtn").textContent === "Cancel") banner(null); }
+    if (text && !card && stop) { stopBar = true; banner(text, "Cancel", stop); }
+    else if (text && !card) toast(text, 600000);
+    openingStop = (card && stop) || null;
     openingText = text || "";
+    renderStart();
   }
   // The video's bytes in a form the app can play: the file itself, or, for one too big to read here or in a format the app
   // can't play, an H.264 review copy that ffmpeg makes in ~/.spotframe/copies/. The review keeps the original's name, size
@@ -867,7 +902,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function loadVideo(req, say) {
     const copied = async (src, id, name) => {
       tellClaude(req, { state: "copying", path: req.path, message: "making a playable review copy" });
-      const blob = new Blob([await S.fs.readFile(await reviewCopy(src, id, name, say))], { type: "video/mp4" });
+      const blob = new Blob([await S.fs.readFile(await reviewCopy(src, id, name, say, req))], { type: "video/mp4" });
       return { blob, dims: await playable(blob) };
     };
     if (req.file) {
@@ -883,7 +918,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     let st;
     try { st = await S.fs.stat(req.path); }
-    catch (e) { if (e.code !== "ENOENT" && !errText(e).startsWith("ENOENT")) throw e; throw plainErr("it isn't at that path any more. It may have been moved or deleted.", { code: "GONE" }); }
+    catch (e) { if (e.code !== "ENOENT" && !errText(e).startsWith("ENOENT")) throw e; throw plainErr("it isn't where it was. It may have been moved or deleted.", { code: "GONE" }); }
     if (st.isDirectory) throw plainErr("it's a folder, not a video file.", { code: "FOLDER" });
     const meta = { name: basename(req.path), size: st.size, path: req.path }, ext = (req.path.split(".").pop() || "").toLowerCase();
     let bytes = null;
@@ -894,6 +929,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     return { meta, ...(await copied(req.path, reviewId(meta.name, meta.size), meta.name)) };
   }
+  // A review.json as the app reads it: what it acts on has the shape it writes (notes with text, a frame and a time;
+  // lastSent with its list), or it throws as a file that can't be parsed does.
+  const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+  const isNote = (n) => isObj(n) && typeof n.id === "string" && typeof n.text === "string" && !!n.text.trim() && typeof n.tc === "string" && typeof n.frame === "string"
+    && Number.isFinite(n.t) && (n.rect == null || (isObj(n.rect) && ["x", "y", "w", "h"].every((k) => Number.isFinite(n.rect[k]))));
+  const notesOk = (l) => l == null || (Array.isArray(l) && l.every(isNote));
+  function readReview(raw) {
+    const d = JSON.parse(raw), ls = d && d.lastSent;
+    if (!isObj(d) || !notesOk(d.notes) || !notesOk(d.carried) || !(d.previous == null || (isObj(d.previous) && typeof d.previous.review === "string"))
+      || !(ls == null || (isObj(ls) && Array.isArray(ls.notes) && ls.notes.every((x) => isObj(x) && typeof x.id === "string" && typeof x.sig === "string"))))
+      throw new Error("review.json isn't in the shape Spotframe writes");
+    return d;
+  }
   // Everything the screen shows for a video, read before anything on it changes: the file tried in a throwaway player,
   // its frame rate, its review and the review it answers. Writes nothing, so nothing is half open while it reads.
   async function buildScreen(req, say) {
@@ -901,8 +949,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const rate = await frameRate(blob), fps = rate || DEFAULT_FPS;
     const id = reviewId(meta.name, meta.size);
     // A review.json that is there but can't be read is kept: the next save puts it aside first (save).
+    // So is one that reads as JSON but has the wrong shape: it's handled as one that can't be read.
     let data = null, unreadable = false;
-    try { data = JSON.parse(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
+    try { data = readReview(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
     catch (e) { if (!errText(e).startsWith("ENOENT")) { console.warn(e); unreadable = true; } }
     const previousId = req.previous || null;
     let previous = (data && data.previous) || null, prev = null, prevError = null, lost = null;
@@ -911,7 +960,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (linked) previous = { review: previousId, checks: {} };
     if (previous) {
       try {
-        const p = JSON.parse(await S.fs.readFile(dirOf(previous.review) + "/review.json", "utf8"));
+        const p = readReview(await S.fs.readFile(dirOf(previous.review) + "/review.json", "utf8"));
         // Last render lists that review's notes and the ones it carried from renders before it: a note stays until
         // it's marked fixed. Each has "from", the review whose folder holds its frame picture.
         const own = (p.notes || []).map((n) => ({ ...n, from: previous.review }));
@@ -924,7 +973,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       }
     }
     // A second render of the same round keeps the marks made on the render before it, for the notes it still lists.
-    if (linked && prev) previous.checks = keepMarks(await earlierMarks(previousId, id), prev);
+    if (linked && prev) { const m = await earlierMarks(previousId, id); previous.checks = keepMarks(m.checks, prev); previous.reasons = keepMarks(m.reasons, prev); }
     return {
       blob, id, fps, fpsKnown: !!rate, linked, prevError, unreadable, lost,
       // With the review it answers unreadable, the notes this one carries stay as its file has them.
@@ -944,7 +993,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (st && !st.isDirectory) ids.push(reviewId(basename(r.path), st.size));
     for (const k of ids.filter((k) => k !== id)) {
       const d = await S.fs.readFile(dirOf(k) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
-      if (d && d.previous && d.previous.review === pid && d.previous.checks) return d.previous.checks;
+      if (d && d.previous && d.previous.review === pid && d.previous.checks) return d.previous;
     }
     return {};
   }
@@ -958,29 +1007,38 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     note({ type: "cancel", focus: "stage" });
     if (S.video) {
       if (commitEdit()) save();
-      notePending(); rememberPlace();
+      keepWriting(); notePending(); rememberPlace();
     }
     // Leaving a video leaves its round as it is: it goes on being followed in the background until its new version
     // arrives (Claude saying it's ready doesn't end it), and a new version goes on watching the review it answers.
     // The render on screen answers the same review as the next one: its marks, as they are now, carry on.
-    if (next.linked && next.prev && S.previous && S.previous.review === next.previous.review) next.previous.checks = { ...next.previous.checks, ...keepMarks(S.previous.checks, next.prev) };
+    if (next.linked && next.prev && S.previous && S.previous.review === next.previous.review) {
+      next.previous.checks = { ...next.previous.checks, ...keepMarks(S.previous.checks, next.prev) };
+      next.previous.reasons = { ...next.previous.reasons, ...keepMarks(S.previous.reasons, next.prev) };
+    }
     const n = ++S.screenN;
     if (v.src) URL.revokeObjectURL(v.src);
     Object.assign(S, {
       fps: next.fps, fpsKnown: next.fpsKnown, video: next.video, id: next.id, notes: next.notes, previous: next.previous, prev: next.prev,
       skill: next.skill, message: next.message, sentAt: next.sentAt, lastSent: next.lastSent, sel: null,
-      unreadable: next.unreadable, carriedKeep: next.carriedKeep, versionKeep: next.versionKeep,
+      unreadable: next.unreadable, carriedKeep: next.carriedKeep, versionKeep: next.versionKeep, versionLost: !!(next.lost || next.prevError),
     });
     // The bar says what the person should know about this video, and an error left from the one before goes.
     const said = next.unreadable ? "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list."
-      : next.lost ? "The notes on the version before this one couldn't be found, so they aren't listed under Last render."
+      : next.lost ? "The notes from the version before this one couldn't be found, so there's nothing to check here. New notes work as usual."
         : next.prevError ? "Couldn't read your notes on the last render. Open this version again to try once more." : null;
     if (next.prevError) console.warn(next.prevError);
     if (said) alertMsg(said); else banner(null);
     setCompare(false);
     S.boxKey = null; $("msgText").value = "";
+    // What was being written on this video when the app last quit comes back: an open edit now, the note once its frame can show.
+    const w = writingKept();
+    S.edit = w.edit;
     // What needs the player's own copy of the video waits for it: the marks, the filmstrip, and the place you left it at.
-    v.onloadedmetadata = () => { if (n !== S.screenN) return; S.playerN = n; fit(); showTime(); renderMarks(); buildStrip(); restorePlace(); };
+    v.onloadedmetadata = () => {
+      if (n !== S.screenN) return; S.playerN = n; fit(); showTime(); renderMarks(); buildStrip(); restorePlace();
+      if (w.note) { $("cText").value = w.note.text; autosize(); note({ type: "restore", draft: { t: w.note.t, rect: w.note.rect } }); }
+    };
     v.src = URL.createObjectURL(next.blob);
     $("empty").hidden = true; frame.hidden = false; $("composer").hidden = false; $("app").classList.remove("nofile");
     const name = S.video.name.replace(/\.[^.]+$/, ""), ext = S.video.name.slice(name.length);
@@ -989,13 +1047,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     label.append(el("span", null, name.length > 18 ? name.slice(0, -10) : ""), el("b", null, (name.length > 18 ? name.slice(-10) : name) + ext));
     label.title = S.video.path || S.video.name;
     ["playBtn", "backFrame", "fwdFrame", "rateBtn"].forEach((id) => { $(id).disabled = false; });
-    $("tcDur").textContent = short(S.video.duration);
+    $("tcDur").textContent = tc(S.video.duration);
     $("hintMeta").textContent = `${S.video.width}×${S.video.height} · ${+S.fps.toFixed(3)} fps${S.fpsKnown ? "" : " (assumed)"}`;
     seekEl.setAttribute("aria-valuemax", String(Math.round(S.video.duration)));
     fit(); drawBox(undefined); showTime(); updateTarget();
     stage.focus({ preventScroll: true });
     if (next.linked) save();
-    renderSkill();
+    renderSkill(); renderRoute();
     // A version nothing was sent from watches the review it answers: Claude's reports on it newer than this open
     // show, as Claude works on a note sent after it rendered this version.
     if (S.previous && !S.sentAt) roundEvent(S.previous.review, { type: "watch", name: S.video.name, path: S.video.path, at: Date.now() });
@@ -1019,15 +1077,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     } catch { return null; }
   }
   // The version on screen: 1 for a first video, one more than the review it answers for each new version. With the review
-  // it answers unreadable, the number its file has.
-  const versionNow = () => (S.prev ? S.prev.version + 1 : S.versionKeep || 1);
+  // it answers unreadable or not found, the number its file has, or null: not known (Claude sent it as a new version).
+  const versionNow = () => (S.prev ? (S.prev.version ? S.prev.version + 1 : null) : S.versionKeep || (S.versionLost ? null : 1));
   async function save() {
     if (!S.id) return;
     // The folder is fixed now too: another video can be on screen by the time the writes run.
     // Each note carried on says where it stood on this version: still wrong, or not checked (seen.check null). With the
     // review it answers unreadable, the notes this one carries stay as its file has them.
-    const checks = (S.previous && S.previous.checks) || {}, version = versionNow();
-    const carried = S.prev ? S.prev.notes.filter((n) => checks[n.id] !== "fixed").map((n) => ({ ...n, seen: { version, check: checks[n.id] || null } })) : S.carriedKeep || [];
+    const checks = (S.previous && S.previous.checks) || {}, reasons = (S.previous && S.previous.reasons) || {}, version = versionNow();
+    const carried = S.prev ? S.prev.notes.filter((n) => checks[n.id] !== "fixed").map((n) => ({ ...n, seen: { version, check: checks[n.id] || null, ...(reasons[n.id] && { reason: reasons[n.id] }) } })) : S.carriedKeep || [];
     const aside = S.unreadable, screen = S.screenN; S.unreadable = false;
     const dir = dirOf(S.id), data = { version, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, sentAt: S.sentAt, lastSent: S.lastSent, updatedAt: new Date().toISOString() };
     try {
@@ -1035,7 +1093,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // The notes that couldn't be read go beside the new ones, not under them.
       if (aside) await S.fs.copyFile(dir + "/review.json", `${dir}/review-unreadable-${Date.now()}.json`);
       await S.fs.writeFile(dir + "/review.json", JSON.stringify(data, null, 2), "utf8");
-    } catch (e) { if (aside && S.screenN === screen) S.unreadable = true; console.warn(e); alertMsg("Couldn't save your notes. They stay on screen, and Spotframe tries again with your next change."); }
+    } catch (e) { if (aside && S.screenN === screen) S.unreadable = true; console.warn(e); saveFailed("Couldn't save your notes. They stay on screen, and Spotframe tries again with your next change.", save); }
     notePending();
   }
 
@@ -1048,8 +1106,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     switch: { el: "swPop", btn: "swBtn" }, skill: { el: "skillPop", btn: "skillBtn" }, route: { el: "routePop", btn: "routeBtn" },
   };
   const MODAL = ["confirm", "setup", "keys"];
+  // It also gives the keyboard back: opened while you were typing in a field, closing the last overlay puts you back in
+  // that field; otherwise on the player. Not when what closed it moved the keyboard on purpose.
   function overlay(next, result = "cancel") {
-    const cur = S.overlay;
+    const cur = S.overlay, a = document.activeElement;
+    if (next) next.back = cur ? cur.back : a && a.matches("textarea, input") ? a : null;
     S.overlay = next || null;
     for (const [kind, o] of Object.entries(OVERLAYS)) {
       const on = !!next && next.kind === kind;
@@ -1058,11 +1119,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     if (cur && cur.close) cur.close(next ? "replaced" : result);
     if (next && next.focus) next.focus();
+    const now = document.activeElement;
+    if (!next && cur && (!now || now === document.body || $(OVERLAYS[cur.kind].el).contains(now))) {
+      const b = cur.back;
+      (b && b.isConnected && b.offsetParent && !b.disabled ? b : stage).focus({ preventScroll: true });
+    }
   }
-  // A question for the confirm dialog: { title, body, ok, danger, add, send, focus }. The answer is "ok", "add", "send",
+  // A question for the confirm dialog: { title, body, ok, danger, add, send, cancel, focus }. The answer is "ok", "add", "send",
   // "cancel" (Cancel or Esc, or the video it was about leaving the screen) or "replaced" (another dialog took its place).
   function fillAsk(q) {
     $("cfTitle").textContent = q.title; $("cfBody").textContent = q.body;
+    $("cfCancel").textContent = q.cancel || "Cancel";
     $("cfAdd").hidden = !q.add;
     $("cfSend").hidden = !q.send; if (q.send) $("cfSend").textContent = q.send;
     $("cfOk").textContent = q.ok; $("cfOk").className = "btn " + (q.danger ? "danger" : "pri");
@@ -1070,7 +1137,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function ask(q) {
     return new Promise((res) => {
       fillAsk(q);
-      overlay({ kind: "confirm", close: (r) => { stage.focus({ preventScroll: true }); res(r); }, focus: () => q.focus.focus() });
+      overlay({ kind: "confirm", close: res, focus: () => q.focus.focus() });
     });
   }
   const answer = (r) => { if (S.overlay && S.overlay.kind === "confirm") overlay(null, r); };
@@ -1104,7 +1171,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   $("clearBtn").onclick = () => {
     const n = S.notes.length; if (!n) return;
-    note({ type: "cancel", focus: "stage" });
+    // A box being aimed or dragged gives way; a note being written isn't one of the notes it clears, and stays.
+    note({ type: "aside" });
     confirmDelete(n === 1 ? "Clear 1 note?" : `Clear all ${n} notes?`,
       n === 1 ? `This deletes the note on ${S.video.name} and its frame picture. It can't be undone.` : `This deletes all ${n} notes on ${S.video.name} and their frame pictures. It can't be undone.`, "Clear all notes", S.notes.slice());
   };
@@ -1121,22 +1189,28 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // S.lastSent is what the last Send told Claude, or null before the first: { notes: [{ id, tc, text, sig }], checks }
   // (each note's id, timecode, first words and signature, and the marks on the last render's notes).
   const sig = (n, text = n.text) => JSON.stringify([n.t, n.rect, text]);
-  const sentSnapshot = () => ({ notes: S.notes.map((x) => ({ id: x.id, tc: x.tc, text: excerpt(x.text), sig: sig(x) })), checks: { ...((S.previous && S.previous.checks) || {}) } });
+  // changes is what a Send after the first changed (u, from unsent()): the ids of the notes it added and reworded, and the
+  // notes it withdrew, so Claude can find them in review.json when the comment can't list them all.
+  const sentSnapshot = (u) => ({
+    notes: S.notes.map((x) => ({ id: x.id, tc: x.tc, text: excerpt(x.text), sig: sig(x) })),
+    checks: { ...((S.previous && S.previous.checks) || {}) }, reasons: { ...((S.previous && S.previous.reasons) || {}) },
+    changes: u ? { new: u.fresh.map((x) => x.id), edited: u.edited.map((x) => x.id), withdrawn: u.gone.map(({ id, tc, text }) => ({ id, tc, text })), marks: u.checks } : null,
+  });
   // What differs from what Claude was last told: notes new since, notes edited since (by an open edit box too, whose
-  // text Send saves and sends), notes deleted since, and changed checks. Pure.
-  function diffSent(notes, checks, last, edit) {
-    const was = new Map(((last && last.notes) || []).map((x) => [x.id, x])), told = (last && last.checks) || {};
+  // text Send saves and sends), notes deleted since, and changed checks (a mark, or what is still wrong). Pure.
+  function diffSent(notes, checks, last, edit, reasons = {}) {
+    const was = new Map(((last && last.notes) || []).map((x) => [x.id, x])), told = (last && last.checks) || {}, toldWhy = (last && last.reasons) || {};
     const now = (n) => sig(n, edit && edit.n === n ? edit.val : n.text);
     return {
       fresh: notes.filter((n) => !was.has(n.id)),
       edited: notes.filter((n) => was.has(n.id) && was.get(n.id).sig !== now(n)),
       gone: [...was.values()].filter((x) => !notes.some((n) => n.id === x.id)),
-      checks: [...new Set([...Object.keys(checks), ...Object.keys(told)])].filter((id) => checks[id] !== told[id]),
+      checks: [...new Set([...Object.keys(checks), ...Object.keys(told), ...Object.keys(reasons)])].filter((id) => checks[id] !== told[id] || (reasons[id] || "") !== (toldWhy[id] || "")),
     };
   }
   // What a Send from the video on screen would tell Claude that it hasn't been told, the message typed included.
   function unsent() {
-    const checks = (S.previous && S.previous.checks) || {}, u = diffSent(S.notes, checks, S.lastSent, pendingEdit());
+    const checks = (S.previous && S.previous.checks) || {}, u = diffSent(S.notes, checks, S.lastSent, pendingEdit(), (S.previous && S.previous.reasons) || {});
     u.message = $("msgText").value.trim();
     u.changed = !!(u.fresh.length || u.edited.length || u.gone.length || u.checks.length);
     return u;
@@ -1166,11 +1240,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // Only marks that Claude isn't told about on their own (a Fixed mark before anything was sent).
       else if (left) parts.push("Your marks on the last render haven't been sent. They stay saved with this version.");
       if (hasDraft()) parts.push("The note you're writing now will be lost.");
+      // A version waiting in the bar stays there if you don't open it now.
+      if (opts.waits) parts.push("Not now leaves the new version in the bar.");
       return {
         title: opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?",
         body: parts.join(" "),
         // A half-written note can be kept: it's saved, and the question asked again.
         add: hasDraft() ? "Add note first" : null,
+        cancel: opts.waits ? "Not now" : null,
         // Sending first is offered only while Send itself is on, in Send's own words; with a note half written, only once
         // it is added (Send would add it too, and the body says it would be lost).
         send: left && st.enabled && !hasDraft() ? st.first : null,
@@ -1269,7 +1346,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const line = r && r.code === 0 ? r.stdout.trim().split("\n").pop().trim() : "";
     return (S.ffmpeg = line.startsWith("/") ? line : null);
   }
-  async function reviewCopy(src, id, name, say) {
+  // ffmpeg is stopped when the open it works for is cancelled or overtaken (req), and its unfinished copy removed.
+  async function reviewCopy(src, id, name, say, req) {
     const ff = await findFfmpeg();
     if (!ff) throw plainErr("it needs a playable copy, and Spotframe needs ffmpeg to make one. Ask Claude Code to install ffmpeg, then open the video again.");
     const out = (await S.desk.os.homedir()) + `/.spotframe/copies/${id}.mp4`;
@@ -1280,15 +1358,24 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     await new Promise((resolve, reject) => {
       const p = S.desk.childProcess.spawn(ff, ["-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out]);
       const secs = (h, m, sec) => +h * 3600 + +m * 60 + +sec;
-      let dur = 0, tail = "";
+      let dur = 0, tail = "", over = false;
+      const end = () => { over = true; req.kill = null; };
+      req.kill = () => {
+        if (over) return; end();
+        Promise.resolve(p.kill()).catch(() => {}).then(() => S.fs.rm(out, { force: true }).catch(() => {}));
+        reject(plainErr("the playable copy was stopped.", { code: "CANCELLED" }));
+      };
+      if (req.cancelled) return req.kill();
       p.stderr.on("data", (c) => {
+        if (over) return;
+        if (openN !== req.n) return req.kill();
         tail = (tail + c).slice(-1500);
         const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(c); if (d) dur = secs(d[1], d[2], d[3]);
         const t = [...c.matchAll(/time=(\d+):(\d+):([\d.]+)/g)].pop();
         if (t && dur) say(`Making a playable copy of ${name}… ${Math.min(99, Math.round(secs(t[1], t[2], t[3]) / dur * 100))}%`);
       });
-      p.on("error", (err) => reject(plainErr("ffmpeg, which makes a playable copy of it, couldn't start. Ask Claude Code to check that ffmpeg is installed, then open the video again.", { detail: errText(err) })));
-      p.on("close", (code) => (code === 0 ? resolve() : reject(plainErr("it looks damaged, so Spotframe can't play it, even as a playable copy.", { detail: `ffmpeg: ${tail.trim().split("\n").pop() || "exit " + code}` }))));
+      p.on("error", (err) => { if (over) return; end(); reject(plainErr("ffmpeg, which makes a playable copy of it, couldn't start. Ask Claude Code to check that ffmpeg is installed, then open the video again.", { detail: errText(err) })); });
+      p.on("close", (code) => { if (over) return; end(); code === 0 ? resolve() : reject(plainErr("it looks damaged, so Spotframe can't play it, even as a playable copy.", { detail: `ffmpeg: ${tail.trim().split("\n").pop() || "exit " + code}` })); });
     });
     return out;
   }
@@ -1328,8 +1415,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (cur && cur.kind === "confirm") { overlay(null); await cur.settled; }
     await tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
     // Cancelled, Claude's new version isn't dropped: it waits in the bar. A video that answers no review can't wait there.
-    askOpen(req.name, (sent) => openVideo({ ...req, sent }), { fromClaude: true, reply, onCancel: () => (req.previous ? offerReady(req, KEPT)
-      : tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" })) });
+    reopen(req);
   }
 
   /* ---------- rounds ---------- */
@@ -1347,8 +1433,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   //     said,             the message sent with it, or null
   //     prompt,           what was copied for Claude, when it went out as a prompt to paste ("copy"), for Copy again
   //     before }          while "sending": the record as it was, put back if the Send fails
-  const loadList = (k) => { try { return JSON.parse(lsGet(k) || "[]"); } catch { return []; } };
-  S.rounds = loadList("fn:rounds");
+  // A saved list or map of the wrong shape reads as empty, as one that isn't there does.
+  const loadList = (k) => { try { const l = JSON.parse(lsGet(k) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
+  S.rounds = loadList("fn:rounds").filter((r) => isObj(r) && typeof r.id === "string" && typeof r.phase === "string");
   const roundOf = (id) => S.rounds.find((r) => r.id === id) || null;
   // The round the screen follows: the video's own, or, until something is sent from this version, the review it answers.
   // A round whose new version opened is shown with that version, not with the old one.
@@ -1411,6 +1498,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   function roundEffects(was, now, ev) {
     if (ev.type === "report" && now && now.phase === "blocked" && now !== was) notify(`Claude needs you on ${now.name}: ${now.report.detail || "open Spotframe to see what it needs"}`);
+    // Claude starts needing you on the video on screen while its notes are hidden: they open, with the question in them.
+    if (ev.type === "report" && now && now.phase === "blocked" && (!was || was.phase !== "blocked") && now === shownRound() && $("app").classList.contains("focus")) toggleNotes();
     if (ev.type === "answer") notify(`New version of ${ev.of} is ready` + (ev.version ? ` (v${ev.version}).` : "."));
     // A copied prompt Claude has now reported on reached it: the notes it carried show as sent.
     if (ev.type === "report" && now && now.id === S.id && copiedOnly(was) && now.report) render();
@@ -1431,24 +1520,26 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function offerReady(req, message) {
     // The bar says which video this is a new version of: the one the review was on.
     const p = await S.fs.readFile(dirOf(req.previous) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
-    roundEvent(req.previous, { type: "answer", path: req.path, name: basename(req.path), of: p && p.video ? p.video.name : basename(req.path), version: p ? p.version + 1 : null, check: p ? (p.notes || []).length + (p.carried || []).length : 0, at: Date.now() });
+    roundEvent(req.previous, { type: "answer", path: req.path, name: basename(req.path), of: p && p.video ? p.video.name : basename(req.path), version: p && p.version ? p.version + 1 : null, check: p ? (p.notes || []).length + (p.carried || []).length : 0, at: Date.now() });
     await tellClaude(req, { state: "queued", path: req.path, review: req.previous, message: message || "the person is on another video; Spotframe offers this one to open when they're ready" });
   }
   // The latest new version waiting, and how many others wait: that count opens the switcher, which lists them.
   let readySig = "";
   function renderReady() {
     const all = waitingRounds(), r = all[all.length - 1];
+    // Appearing pushes the picture down: under a box being aimed or dragged it waits, and shows on release (renderNote).
+    if (r && $("readyBar").hidden && S.mode === "draw") return;
     $("readyBar").hidden = !r;
     if (!r) return;
     $("readyBtn").onclick = () => openReady(r);
     const sig = r.answer.of + "|" + r.answer.version + "|" + all.length;
     if (sig === readySig) return;
     readySig = sig;
-    const t = $("readyText"); t.textContent = `New version of ${r.answer.of} is ready` + (r.answer.version ? ` (v${r.answer.version}` + (all.length > 1 ? "" : ")") : "");
+    const t = $("readyText"); t.textContent = `New version of ${r.answer.of} is ready` + (r.answer.version ? ` (v${r.answer.version})` : "");
     if (all.length > 1) {
       const more = el("button", "more", `${all.length - 1} more`); more.title = "Show them all";
       more.onclick = () => toggleSwitch();
-      t.append(r.answer.version ? ", " : " (", more, ")");
+      t.append(" · ", more);
     }
   }
   // A version answers the video on screen when it replies to that video's review, or is a newer answer to the
@@ -1457,13 +1548,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The bar keeps offering it until it has opened, which ends its round. Pressed again while it loads, it lets that open go on.
   const openReady = (r) => {
     if (S.opening && S.opening.req.path === r.answer.path) return;
-    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: r.id, by: "person", sent }), { fromClaude: true, reply: answersScreen(r.id) });
+    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: r.id, by: "person", sent }), { fromClaude: true, reply: answersScreen(r.id), waits: true });
   };
 
   /* ---------- video switcher ---------- */
   // Every video you're working on, from the file name in the title bar: the ones that need you, the ones
   // Claude is working on, and yours (the one on screen, and others with notes you haven't sent).
-  const loadMap = (k) => { try { return JSON.parse(lsGet(k) || "{}"); } catch { return {}; } };
+  const loadMap = (k) => { try { const m = JSON.parse(lsGet(k) || "{}"); return isObj(m) ? Object.fromEntries(Object.entries(m).filter(([, v]) => isObj(v))) : {}; } catch { return {}; } };
   // Notes new or edited since the last Send.
   const unsentOf = () => { const u = unsent(); return u.fresh.length + u.edited.length; };
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -1492,11 +1583,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function restorePlace() {
     const p = loadMap("fn:place")[S.id];
     if (!p) return;
-    const n = p.sel && (p.sel.startsWith("p:") ? S.prev && S.prev.notes.find((x) => "p:" + x.id === p.sel) : S.notes.find((x) => x.id === p.sel));
-    if (n) selectNote(n, p.sel.startsWith("p:")); else seek(p.t);
+    const n = typeof p.sel === "string" && (p.sel.startsWith("p:") ? S.prev && S.prev.notes.find((x) => "p:" + x.id === p.sel) : S.notes.find((x) => x.id === p.sel));
+    if (n) selectNote(n, p.sel.startsWith("p:")); else if (Number.isFinite(p.t)) seek(p.t);
   }
   const needsYou = () => [...waitingRounds(), ...awayRounds().filter((r) => r.phase === "blocked")];
-  const openRound = (r) => (r.path ? askOpen(r.name, () => openVideo({ path: r.path, name: r.name, by: "person" })) : toast(`${r.name} was dropped on the window; open it again from Finder.`));
+  // A video dropped on the window has no path to open it again from: Open video… lets you choose it.
+  const openRound = (r) => (r.path ? askOpen(r.name, () => openVideo({ path: r.path, name: r.name, by: "person" })) : $("openBtn").click());
   function nextNeedsYou() {
     const r = waitingRounds()[0];
     if (r) return openReady(r);
@@ -1513,19 +1605,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // Each dot colour means one thing, and the row's words say it too: green a new version, orange Claude's question,
   // blue Claude working, a blue ring sent and not picked up yet, a violet ring notes not sent, grey the video on screen.
-  // A video dropped on the window has no path to open it again from: its row says so and can't be picked.
-  const DROPPED = "Open it from Finder to continue";
+  // A video dropped on the window has no path to open it again from: its row says so, and opens the file chooser.
+  const DROPPED = "Choose it with Open video… to continue";
   const COPIED = "Copied for Claude, not pasted yet";
   async function switchRows() {
     const rows = [];
     for (const r of waitingRounds())
-      rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.name, sub: "New version ready" + (r.answer.check ? ` · ${plural(r.answer.check, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
+      rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.of || r.answer.name, sub: "New version ready" + (r.answer.version ? ` (v${r.answer.version})` : "") + (r.answer.check ? ` · ${plural(r.answer.check, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
     for (const r of awayRounds().filter((x) => x.phase === "blocked"))
-      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED, act: r.path ? "Answer" : "", go: r.path && (() => openRound(r)) });
+      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED, act: r.path ? "Answer" : "", go: () => openRound(r) });
     for (const r of awayRounds().filter((x) => x.phase !== "blocked" && x.report))
-      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: r.path ? r.report.detail || stageText(r.report) : DROPPED, end: ago(Date.parse(r.report.at)), go: r.path && (() => openRound(r)) });
+      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: r.path ? r.report.detail || stageText(r.report) : DROPPED, end: ago(Date.parse(r.report.at)), go: () => openRound(r) });
     for (const r of awayRounds().filter((x) => !x.report && !copiedOnly(x)))
-      rows.push({ group: "Sent", dot: "d-sent", name: r.name, sub: r.path ? "Sent, not picked up yet" : DROPPED, end: ago(r.since), go: r.path && (() => openRound(r)) });
+      rows.push({ group: "Sent", dot: "d-sent", name: r.name, sub: r.path ? "Sent, not picked up yet" : DROPPED, end: ago(r.since), go: () => openRound(r) });
     if (S.video) {
       const c = checkCounts(), u = unsentOf(), bits = ["On screen"];
       if (u) bits.push(`${plural(u, "note")} not sent`);
@@ -1537,7 +1629,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     // A prompt copied for Claude that no session has reported on is still yours: nothing was sent.
     for (const r of awayRounds().filter(copiedOnly))
-      rows.push({ group: "Yours", dot: "d-unsent", name: r.name, sub: r.path ? COPIED : DROPPED, end: ago(r.since), go: r.path && (() => openRound(r)) });
+      rows.push({ group: "Yours", dot: "d-unsent", name: r.name, sub: r.path ? COPIED : DROPPED, end: ago(r.since), go: () => openRound(r) });
     for (const [id, u] of Object.entries(loadMap("fn:pending")).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at)) {
       const bits = [u.unsent && `${plural(u.unsent, "note")} not sent`, u.check && `${plural(u.check, "note")} to check`].filter(Boolean);
       rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: bits.join(" · "), end: ago(u.at), go: () => askOpen(u.name, () => openVideo({ path: u.path, name: u.name, by: "person" })) });
@@ -1568,9 +1660,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     pop.append(list, el("div", "vsep"));
     const foot = el("div", "vfoot");
-    const open = el("button", "btn"); open.append("Open Video… ", el("kbd", null, "⌘O")); open.dataset.key = "open"; open.onclick = () => { overlay(null); $("openBtn").click(); };
+    const open = el("button", "btn"); open.append("Open video… ", el("kbd", null, "⌘O")); open.dataset.key = "open"; open.onclick = () => { overlay(null); $("openBtn").click(); };
     const next = el("button", "btn"); next.append("Next that needs you ", el("kbd", null, "⌘]")); next.dataset.key = "next"; next.onclick = () => { overlay(null); nextNeedsYou(); };
-    foot.append(open, next); pop.appendChild(foot);
+    // Next that needs you only when something does.
+    foot.append(open); if (needsYou().length) foot.append(next); pop.appendChild(foot);
     list.scrollTop = top;
     if (key) ([...pop.querySelectorAll("button:not(:disabled)")].find((b) => b.dataset.key === key) || open).focus();
   }
@@ -1589,13 +1682,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const once = (k, f) => { const now = performance.now(); if (now - (lastAct[k] || 0) < 250) return; lastAct[k] = now; f(); };
 
   /* ---------- writing notes ---------- */
-  // The moment a note marks is the frame on screen. Played to its very end, the video still shows its last frame,
-  // so the note goes there and not one frame past it.
-  const noteTime = () => Math.min(v.currentTime, (Math.round(v.duration * S.fps) - 0.5) / S.fps);
+  // The moment on screen is a frame that exists. Played or jumped to its very end, the video still shows its last frame,
+  // so the transport, the note field and a note written there all say that frame, not one past it.
+  const lastFrameAt = () => (Math.round(v.duration * S.fps) - 0.5) / S.fps;
+  const noteTime = () => Math.min(v.currentTime, lastFrameAt());
   const onFrame = (t) => Math.floor(t * S.fps + 1e-6) === Math.floor(noteTime() * S.fps + 1e-6);
   function updateTarget() {
-    const d = S.note.draft;
-    $("cTarget").textContent = (d ? (!d.rect ? "frame · " : d.rect.spot ? "spot · " : "box · ") : "") + short(d ? d.t : v.currentTime);
+    // A box being dragged is a box from the moment the drag starts.
+    const d = S.note.draft, kind = S.note.kind === "dragging" ? "box · " : d ? (!d.rect ? "frame · " : d.rect.spot ? "spot · " : "box · ") : "";
+    $("cTarget").textContent = kind + tc(d ? d.t : noteTime());
   }
   // S.note is where note taking stands: none, aiming (after N), dragging a box, or writing. Every state but none holds
   // the draft, { t, rect }: rect null is the whole frame, and, once you dictate into it, dict: { base }, the text before
@@ -1611,6 +1706,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // Selecting a note, seeking or stepping drops a draft with nothing typed. One with text stays in the note field, pinned to its frame.
       case "aside": return was.kind === "none" ? was : ev.typed ? { kind: "writing", draft, dict } : NO_NOTE;
       case "cancel": return was.kind === "none" ? was : NO_NOTE;
+      // A note kept from before a quit, its text already back in the field.
+      case "restore": return { kind: "writing", draft: ev.draft, dict: null };
       // What dictation hears belongs to the note it started in: once that note is saved or cancelled, it's dropped.
       case "dictate": return was.kind === "none" ? was : { ...was, dict: { base: ev.base } };
       case "heard": return dict ? { ...was, dict: { base: dict.base + ev.text + " " } } : was;
@@ -1624,6 +1721,21 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.note = now;
     renderNote(was, ev);
     renderSend();
+    keepWriting();
+  }
+  // What is being written survives a reload or quit, per video, as the message draft does: the note being written (its
+  // text, frame and box) and an open edit of a saved note. Kept as they change; cancelled or saved, they're gone.
+  function keepWriting() {
+    if (!S.id) return;
+    const d = S.note.kind !== "none" && $("cText").value.trim() ? { text: $("cText").value, t: S.note.draft.t, rect: S.note.draft.rect } : null;
+    lsSet("fn:writing:" + S.id, d || S.edit ? JSON.stringify({ note: d, edit: S.edit }) : "");
+  }
+  // Read back with the shape it was written in, or as nothing.
+  function writingKept() {
+    let w = null; try { w = JSON.parse(lsGet("fn:writing:" + S.id) || "null"); } catch {}
+    const n = isObj(w) && isObj(w.note) && typeof w.note.text === "string" && Number.isFinite(w.note.t) ? w.note : null;
+    const e = isObj(w) && isObj(w.edit) && typeof w.edit.text === "string" && S.notes.some((x) => x.id === w.edit.id) ? w.edit : null;
+    return { note: n && { text: n.text, t: n.t, rect: isObj(n.rect) ? n.rect : null }, edit: e && { id: e.id, text: e.text } };
   }
   // The note field says what to do next: how to aim after N, what to write once a box or spot is drawn.
   const NOTE_HINT = $("cText").placeholder;
@@ -1642,11 +1754,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // A written note's box shows only while its own frame is on screen.
     else drawBox(onFrame(now.draft.t) ? now.draft.rect : undefined);
     updateTarget();
-    ta.placeholder = now.kind === "aiming" ? "Drag a box or click a spot. Return: whole frame" : now.kind === "writing" && now.draft.rect ? "What should change here?" : NOTE_HINT;
+    ta.placeholder = now.kind === "aiming" ? "Drag a box or click a spot. Return: whole frame" : now.kind === "dragging" || (now.kind === "writing" && now.draft.rect) ? "What should change here?" : NOTE_HINT;
     if (now.kind === "aiming") ta.blur();
     // Not under a dialog: the field is behind it, and focus there would take the keys meant for its buttons.
     if (ev.focus === "field" && document.activeElement !== ta && !(S.overlay && MODAL.includes(S.overlay.kind))) ta.focus();
     if (ev.focus === "stage") stage.focus({ preventScroll: true });
+    if ((was.kind === "aiming" || was.kind === "dragging") && S.mode !== "draw") renderReady();
   }
   function frac(e) {
     const r = ov.getBoundingClientRect();
@@ -1694,7 +1807,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   $("composer").addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) $("cText").focus(); });
   // Typing while dictating moves the base, so the next phrase is added after what you typed.
-  $("cText").addEventListener("input", () => { autosize(); renderSend(); if (S.note.dict) note({ type: "dictate", base: spaced($("cText").value) }); });
+  $("cText").addEventListener("input", () => { autosize(); renderSend(); if (S.note.dict) note({ type: "dictate", base: spaced($("cText").value) }); keepWriting(); });
   $("cText").addEventListener("focus", () => { if (S.video && S.note.kind === "none") note({ type: "write", focus: "field" }); });
   // Leaving an empty, unboxed note drops it, and leaves the focus wherever you went.
   $("cText").addEventListener("blur", () => {
@@ -1742,10 +1855,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const blob = await shot;
       if (S.screenN !== screen) return;
       S.urls[rid + "/" + id] = URL.createObjectURL(blob);
-      try {
+      const writeFrame = async () => {
         await S.fs.mkdir(dirOf(rid) + "/frames", { recursive: true });
         await S.fs.writeFile(dirOf(rid) + "/" + saved.frame, new Uint8Array(await blob.arrayBuffer()));
-      } catch (e) { console.warn(e); alertMsg("Couldn't save this note's frame picture. The note is kept, but Claude won't see the picture."); }
+      };
+      try { await writeFrame(); }
+      catch (e) { console.warn(e); saveFailed("Couldn't save this note's frame picture. The note is kept, but Claude won't see the picture.", writeFrame); }
       if (S.screenN !== screen) return;
       S.notes.push(saved); S.notes.sort((a, b) => a.t - b.t);
       await save(); render();
@@ -1801,30 +1916,45 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const list = $("noteList");
     // The open edit box is rebuilt from S.edit; if you were typing in it, the caret goes back where it was.
     const was = list.querySelector("textarea"), caret = was && document.activeElement === was ? [was.selectionStart, was.selectionEnd] : null;
+    // The pictures already on screen move into the new rows instead of loading again: a new <img> paints a frame late,
+    // and the whole list would blink black.
+    const pics = new Map([...document.querySelectorAll("#noteList .th img, #prevList .th img")].map((i) => [i.dataset.key, i]));
     list.textContent = "";
-    $("noteCount").textContent = String(S.notes.length);
+    // Under a Last render list, the new notes have a heading of their own; the top one counts only them, and only when there are some.
+    const earlier = !!(S.prev && S.prev.notes.length);
+    $("noteCount").textContent = String(S.notes.length); $("noteCount").hidden = earlier && !S.notes.length;
+    $("newCap").hidden = !(earlier && S.notes.length); $("newCount").textContent = String(S.notes.length);
     $("clearBtn").hidden = !S.notes.length;
     // On a new version, Last render comes first and is what to do: the hint on how to write a note doesn't go above it.
     $("noNotes").hidden = S.notes.length > 0 || !!(S.prev && S.prev.notes.length);
-    S.notes.forEach((n, i) => list.appendChild(noteItem(n, false, i + 1)));
+    S.notes.forEach((n, i) => list.appendChild(noteItem(n, false, i + 1, pics)));
     const ta = caret && list.querySelector("textarea");
     if (ta) { ta.focus(); ta.setSelectionRange(caret[0], caret[1]); }
-    const prevList = $("prevList"); prevList.textContent = "";
+    const prevList = $("prevList"), whyWas = document.activeElement && document.activeElement.matches("#prevList textarea.why") ? document.activeElement : null;
+    const why = whyWas && { id: whyWas.closest("li").dataset.id, value: whyWas.value, at: [whyWas.selectionStart, whyWas.selectionEnd] };
+    prevList.textContent = "";
     $("prevSec").hidden = !(S.prev && S.prev.notes.length);
     // The shortcut bar offers Compare only where there's a last render to compare with.
     $("hkCompare").hidden = $("prevSec").hidden;
+    // So does the Compare button: hidden, not greyed, on a version with nothing earlier.
+    $("compareBtn").hidden = $("prevSec").hidden;
     if (S.prev) {
       const checks = (S.previous && S.previous.checks) || {};
       const c = checkCounts();
       $("prevCount").textContent = [c.fixed && `${c.fixed} fixed`, c.wrong && `${c.wrong} still wrong`, c.unmarked && `${c.unmarked} to check`].filter(Boolean).join(" · ");
-      S.prev.notes.forEach((n, i) => prevList.appendChild(noteItem(n, true, i + 1)));
+      S.prev.notes.forEach((n, i) => prevList.appendChild(noteItem(n, true, i + 1, pics)));
+      const back = why && [...prevList.querySelectorAll("textarea.why")].find((t) => t.closest("li").dataset.id === why.id);
+      if (back) { back.value = why.value; back.focus(); back.setSelectionRange(why.at[0], why.at[1]); }
     }
     const rc = $("roundChip");
     const ver = versionNow(), nth = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"][ver - 2] || `${ver - 1}th`;
-    rc.hidden = !S.video; rc.textContent = "v" + ver;
+    // A version whose number isn't known shows none.
+    rc.hidden = !S.video || !ver; rc.textContent = "v" + ver;
     rc.title = ver === 1 ? "Version 1: the first version you reviewed" : `Version ${ver}: Claude's ${nth} revision of your notes`;
     renderMarks();
     renderSend();
+    renderMic();
+    keepWriting();
     updateBadge();
     if (S.overlay && S.overlay.refill) S.overlay.refill();
   }
@@ -1839,7 +1969,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     btn.disabled = !st.enabled; btn.textContent = st.label;
     $("msgText").placeholder = replying() ? "Reply to Claude…" : "Message to Claude (optional): what these changes are about as a whole";
     $("compareBtn").disabled = !(S.sel && S.sel.startsWith("p:"));
-    renderRouteFail();
+    renderRouteFail(); renderPanelDot();
   }
   // The last Send from the video on screen failed: the line over the message box says so until the next one, and when
   // Claude Code couldn't be reached, offers to copy it for Claude instead (the main button then still sends, to retry).
@@ -1856,8 +1986,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // What is unsent, counted the way Send's label and the dialogs that offer to send first name it.
   function unsentCounts(u = unsent()) {
-    const checks = (S.previous && S.previous.checks) || {}, wrong = u.checks.filter((id) => checks[id] === "still-wrong").length;
-    // Other marks (Fixed, or a mark taken off) are news to Claude only once something was sent: it may be redoing that note.
+    // Notes newly sent back as Still wrong; a Still wrong whose reason alone changed is a changed mark.
+    const checks = (S.previous && S.previous.checks) || {}, told = (S.lastSent && S.lastSent.checks) || {};
+    const wrong = u.checks.filter((id) => checks[id] === "still-wrong" && told[id] !== "still-wrong").length;
+    // Other marks (Fixed, a mark taken off, a changed reason) are news to Claude only once something was sent: it may be redoing that note.
     return { fresh: u.fresh.length, edited: u.edited.length, gone: u.gone.length, wrong, marks: S.lastSent ? u.checks.length - wrong : 0, message: !!u.message };
   }
   // One grammar for what is unsent: new notes, changed notes, deleted notes, Still wrong marks, other marks, message.
@@ -1911,16 +2043,20 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const ICON_EDIT = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M10.5 2.5l3 3L6 13H3v-3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
   const ICON_DEL = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
 
-  function noteItem(n, isPrev, num) {
+  function noteItem(n, isPrev, num, pics) {
     const key = (isPrev ? "p:" : "") + n.id;
     const li = el("li", "note" + (S.sel === key ? " sel" : "")); li.dataset.id = n.id;
-    const th = el("div", "th"); const img = el("img"); img.alt = ""; th.appendChild(img);
-    const rid = isPrev ? n.from : S.id, ready = S.urls[rid + "/" + n.id];
-    if (ready) img.src = ready; else thumbUrl(rid, n).then((u) => { if (u) img.src = u; });
+    const rid = isPrev ? n.from : S.id, pic = rid + "/" + n.id;
+    let img = pics && pics.get(pic);
+    if (!img) {
+      img = el("img"); img.alt = ""; img.dataset.key = pic;
+      if (S.urls[pic]) img.src = S.urls[pic]; else thumbUrl(rid, n).then((u) => { if (u) img.src = u; });
+    }
+    const th = el("div", "th"); th.appendChild(img);
     const nt = el("div", "nt");
     const meta = el("div", "meta");
     if (!isPrev) meta.append(el("span", "n", String(num)));
-    meta.append(el("span", null, short(n.t)));
+    meta.append(el("span", null, tc(n.t)));
     if (!n.rect) meta.append(el("span", "kind", "· frame"));
     // A note is sent when Claude was last told it as it is now, and that Send has gone out.
     const u = !isPrev && S.lastSent && delivered() ? unsent() : null;
@@ -1940,20 +2076,41 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const p = el("p", null, n.text);
     nt.append(meta, p);
     // A note carried from an earlier version says where it stood on the version before this one.
-    if (isPrev && n.seen) nt.appendChild(el("span", "ctag", `${n.seen.check === "still-wrong" ? "Still wrong" : "Not checked"} in v${n.seen.version}`));
+    if (isPrev && n.seen) nt.appendChild(el("span", "ctag", `${n.seen.check === "still-wrong" ? "Still wrong" : "Not checked"} ${n.seen.version ? "in v" + n.seen.version : "last time"}`));
+    if (isPrev && n.seen && n.seen.reason) nt.appendChild(el("span", "seenwhy", n.seen.reason));
     li.append(th, nt);
     li.addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) selectNote(n, isPrev); });
 
     if (isPrev) {
-      const checks = S.previous.checks || (S.previous.checks = {});
+      const checks = S.previous.checks || (S.previous.checks = {}), reasons = S.previous.reasons || (S.previous.reasons = {});
       const row = el("div", "checks");
       const mk = (label, val, cls) => {
         const b = el("button", cls, label); b.setAttribute("aria-pressed", String(checks[n.id] === val));
-        b.onclick = async () => { if (checks[n.id] === val) delete checks[n.id]; else checks[n.id] = val; await save(); render(); };
+        b.onclick = async () => {
+          if (checks[n.id] === val) delete checks[n.id]; else checks[n.id] = val;
+          // What's still wrong goes with the Still wrong mark.
+          if (checks[n.id] !== "still-wrong") delete reasons[n.id];
+          await save(); render();
+        };
         return b;
       };
       row.append(mk("Fixed", "fixed", "fix"), mk("Still wrong", "still-wrong", "wrong"));
       nt.appendChild(row);
+      // Once Still wrong is chosen, one optional line says what is still wrong: Return or leaving it saves, Esc puts it back.
+      if (checks[n.id] === "still-wrong") {
+        const why = el("textarea", "why"); why.rows = 1; why.value = reasons[n.id] || "";
+        why.placeholder = "What's still wrong?"; why.title = "Optional: what's still wrong, for Claude"; why.setAttribute("aria-label", "What's still wrong (optional)");
+        why.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") { e.preventDefault(); why.blur(); }
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); why.value = reasons[n.id] || ""; why.blur(); }
+        });
+        why.addEventListener("change", async () => {
+          const val = cleanText(why.value).replace(/\s+/g, " ").trim();
+          if (val) reasons[n.id] = val; else delete reasons[n.id];
+          await save(); render();
+        });
+        nt.appendChild(why);
+      }
       noteMenu(li, () => [
         { label: "Copy Timecode", click: () => copyTimecode(n.tc) },
         { label: "Show Frame in Finder", click: () => showFrame(n.from, n) },
@@ -1977,13 +2134,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const ok = el("button", "btn pri", "Save"), no = el("button", "btn", "Cancel");
       const row = el("div", "editrow"); row.append(no, ok);
       p.replaceWith(ta); nt.appendChild(row);
-      ta.addEventListener("input", () => { S.edit.text = ta.value; renderSend(); });
+      ta.addEventListener("input", () => { S.edit.text = ta.value; renderSend(); keepWriting(); });
       ok.onclick = async () => { if (!ta.value.trim()) return; if (commitEdit()) await save(); render(); };
       no.onclick = () => { S.edit = null; render(); };
       ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ok.click(); } if (e.key === "Escape") { e.stopPropagation(); no.click(); } });
     }
     del.onclick = () => {
-      confirmDelete("Delete this note?", `“${excerpt(n.text)}” at ${short(n.t)} and its frame picture will be deleted. It can't be undone.`, "Delete note", [n]);
+      confirmDelete("Delete this note?", `“${excerpt(n.text)}” at ${tc(n.t)} and its frame picture will be deleted. It can't be undone.`, "Delete note", [n]);
     };
     noteMenu(li, () => [
       { label: "Edit Note", click: () => edit.click() },
@@ -2003,8 +2160,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const check = isPrev && S.previous && S.previous.checks && S.previous.checks[n.id];
       b.className = "mark" + (isPrev ? " prev" : "") + (check === "fixed" ? " fixed" : check === "still-wrong" ? " bad" : "") + (S.sel === (isPrev ? "p:" : "") + n.id ? " sel" : "");
       b.style.left = clamp(n.t / d, 0, 1) * 100 + "%";
-      b.title = `${short(n.t)}  ${n.text}`;
-      b.setAttribute("aria-label", `${isPrev ? "Earlier note" : "Note " + num} at ${short(n.t)}`);
+      b.title = `${tc(n.t)}  ${n.text}`;
+      b.setAttribute("aria-label", `${isPrev ? "Earlier note" : "Note " + num} at ${tc(n.t)}`);
       b.addEventListener("pointerdown", (e) => e.stopPropagation());
       b.onclick = (e) => { e.stopPropagation(); selectNote(n, isPrev); };
       m.appendChild(b);
@@ -2015,9 +2172,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   function showTime() {
     const d = v.duration || 0, t = v.currentTime || 0, p = d ? (t / d) * 100 : 0;
-    $("tcNow").textContent = short(t);
+    $("tcNow").textContent = tc(d ? noteTime() : t);
     $("fill").style.width = p + "%"; $("past").style.width = p + "%"; $("head").style.left = p + "%";
-    seekEl.setAttribute("aria-valuenow", String(Math.round(t))); seekEl.setAttribute("aria-valuetext", short(t));
+    seekEl.setAttribute("aria-valuenow", String(Math.round(t))); seekEl.setAttribute("aria-valuetext", $("tcNow").textContent);
     if (S.mode === "idle") updateTarget();
   }
   (function loop() { if (!v.paused) showTime(); requestAnimationFrame(loop); })();
@@ -2042,7 +2199,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     note({ type: "cancel", focus: "stage" });
     if (v.paused) play(); else v.pause();
   }
-  const step = (n) => { if (!S.video) return; v.pause(); const f = Math.floor(v.currentTime * S.fps + 1e-6) + n; seek((f + 0.5) / S.fps); };
+  // One press, one picture: from the last frame, forward stays there and back is the frame before it.
+  const step = (n) => { if (!S.video) return; v.pause(); const f = clamp(Math.floor(noteTime() * S.fps + 1e-6) + n, 0, Math.floor(lastFrameAt() * S.fps)); seek((f + 0.5) / S.fps); };
   $("playBtn").onclick = togglePlay;
   $("backFrame").onclick = () => step(-1);
   $("fwdFrame").onclick = () => step(1);
@@ -2056,9 +2214,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const now = performance.now(), other = from === "key" ? "menu" : from === "menu" ? "key" : null;
     if (other && now - lastToggle[other] < 250) return;
     if (from in lastToggle) lastToggle[from] = now;
-    const on = $("app").classList.toggle("focus"); $("focusBtn").setAttribute("aria-pressed", String(on)); requestAnimationFrame(fit); buildMenu();
-    const word = on ? "Show notes" : "Hide notes";
-    $("hkNotes").lastChild.textContent = word; $("focusBtn").title = word + " (⌘B)";
+    // The notes panel button looks on while the panel shows.
+    const on = $("app").classList.toggle("focus"); $("focusBtn").setAttribute("aria-pressed", String(!on)); requestAnimationFrame(fit); buildMenu();
+    $("hkNotes").lastChild.textContent = on ? "Show notes" : "Hide notes";
+    renderPanelDot();
   }
   $("focusBtn").onclick = () => toggleNotes("button");
 
@@ -2083,7 +2242,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!S.video) return;
     const f = fracX(e), tip = $("hoverTip");
     tip.hidden = false; tip.style.left = clamp(f * 100, 0, 100) + "%";
-    $("hoverTc").textContent = short(f * v.duration);
+    $("hoverTc").textContent = tc(Math.min(f * v.duration, lastFrameAt()));
     const pic = $("hoverPic");
     const filmMode = !seekEl.classList.contains("bar");
     const ready = S.strip && S.strip.url;
@@ -2174,11 +2333,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   $("openBtn").onclick = () => { if (!needsConfirm()) return pick(); askOpen(null, pick); };
   $("emptyOpen").onclick = pick;
   $("filePick").onchange = (e) => { openPicked(e.target.files[0], true); e.target.value = ""; };
-  stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("dragover"); });
+  // A video dropped anywhere on the window opens, as one dropped on the picture does. A drop never takes the window away
+  // from the app, and one on a dialog or sheet does nothing; an open popover closes first.
+  stage.addEventListener("dragover", () => stage.classList.add("dragover"));
   stage.addEventListener("dragleave", () => stage.classList.remove("dragover"));
-  stage.addEventListener("drop", (e) => {
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => {
     e.preventDefault(); stage.classList.remove("dragover");
-    if (S.gated) { toast(S.gated + ", so your notes and frames reach Claude.", 5000); return; }
+    if (S.overlay && MODAL.includes(S.overlay.kind)) return;
+    if (S.overlay) overlay(null);
+    if (!filesOn()) { toast(startView().first + ", so your notes and frames reach Claude.", 5000); return; }
     openPicked(e.dataTransfer.files[0]);
   });
 
@@ -2252,9 +2416,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     renderRouteFail();
     $("routeText").textContent = k === "code"
       ? (thread ? `Your notes go to the Claude Code session Spotframe is attached to, which hands this video to its own session, “${thread.name}”.` : "Your notes go to the Claude Code session Spotframe is attached to, and Claude's progress shows here.")
-        + " To use another session, open Spotframe from that session."
+        + " To use another session, paste your Spotframe link into it."
       : S.claudeHere === "no_session"
-          ? "No Claude Code session has Spotframe attached right now, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat. To send straight to Claude Code, open Spotframe from the session you want."
+          ? "No Claude Code session has Spotframe attached right now, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat. To send straight to Claude Code, paste your Spotframe link into the session you want."
           : "Spotframe can't send to Claude Code from here, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat.";
   }
   $("routeBtn").onclick = () => {
@@ -2264,8 +2428,18 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   };
 
   /* ---------- sending to Claude ---------- */
-  // Everything the rounds show: the progress under Send, the bar, the menu bar item and the switcher.
-  function renderRounds() { renderFoot(); renderReady(); updateTray(); refreshSwitch(); updateBadge(); }
+  // Everything the rounds show: the progress under Send, the bar, the menu bar item, the switcher and the notes panel's dot.
+  function renderRounds() { renderFoot(); renderReady(); updateTray(); refreshSwitch(); updateBadge(); renderPanelDot(); }
+  // While the notes are hidden, their button says what is waiting in them: Claude's question or a new version of this
+  // video (orange), or something not sent yet (violet).
+  function renderPanelDot() {
+    const hidden = $("app").classList.contains("focus"), r = S.video && shownRound();
+    const need = !!S.video && ((!!r && r.phase === "blocked") || waitingRounds().some((w) => w.id === S.id || answersScreen(w.id)));
+    const left = !!S.video && (hasUnsent() || !!$("msgText").value.trim());
+    const d = $("panelDot"); d.hidden = !hidden || !(need || left); d.className = "pdot " + (need ? "need" : "unsent");
+    const word = hidden ? "Show notes" : "Hide notes";
+    $("focusBtn").title = word + (d.hidden ? "" : need ? " · Claude needs you" : " · not sent yet") + " (⌘B)";
+  }
   // How the round on screen went out decides what shows: a comment reached Claude Code ("sent"), so its progress
   // shows; a copied prompt reached nobody yet ("copied") until Claude's first report on it, so one line says where to paste it.
   function renderFoot() {
@@ -2358,38 +2532,50 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       + (quiet ? `\nNothing else changed since the last Send.${known ? " You already have the notes: this message is about the round you're on." : ""}` : "")
       + (since.length && fresh < n ? `\n${since.join(" and ")} since the last Send, marked ${[fresh && "[new]", edited && "[edited]"].filter(Boolean).join(" and ")}.`
         + (acked && fresh + edited < n ? ` You already have the rest: ${edited ? "make these changes in" : `add the new one${pl(fresh)} to`} the round you're on.` : "") : "")
+      + (again && u.checks.length ? `\n${u.checks.length} mark${pl(u.checks.length)} on the last render's notes changed since the last Send, marked [changed].` : "")
       // A session started before the guide changed may not have read it; this makes it load the current one.
       + "\nLoad the spotframe skill first if you have it: it says how to apply this review, and when to pass it to this video's own session."
       + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json with the Write tool as {"step":"received|working|rendering|ready|error","detail":"under 80 chars"}, starting with received now.` + "\n";
     if (message) { const m = cleanText(message), short = clipBytes(m, 1200); t += `Message from the reviewer:\n${short}${short !== m ? " (the full message is in review.json)" : ""}\n`; }
     if (gone.length) {
-      t += "Withdrawn since the last Send (the reviewer deleted them; leave them out):\n";
+      const it = gone.length === 1 ? "it" : "them";
+      t += `Withdrawn since the last Send: ${gone.length} note${pl(gone.length)} (the reviewer deleted ${it}: leave ${it} out, and take back any change you made for ${it}):\n`;
       for (const x of gone.slice(0, 8)) t += `- ${x.tc}: ${x.text}\n`;
-      if (gone.length > 8) t += `…and ${gone.length - 8} more: every earlier note that is no longer in review.json.\n`;
+      if (gone.length > 8) t += `…and ${gone.length - 8} more, listed in review.json under lastSent.changes.withdrawn.\n`;
     }
     if (known) return clipBytes(cleanText(t), max);
+    const box = (x) => x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame";
+    // The notes changed since the last Send go first, so a long review's cut never drops them while listing ones Claude has.
+    // With none of them changed, a Claude that reported on the last Send has them all already: say so.
+    const changed = S.notes.filter((x) => isNew(x) || isEdited(x));
+    const first = changed.length && changed.length < n ? ", the changed ones first" : again && acked && !changed.length ? " (unchanged since the last Send: you have them already)" : "";
     if (c.prevN) {
-      const checks = S.previous.checks || {};
-      const box = (x) => x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame";
+      const checks = S.previous.checks || {}, reasons = S.previous.reasons || {}, marked = (x) => again && u.checks.includes(x.id);
+      // What the person says is still wrong goes under the note, and a mark changed since the last Send is [changed].
       const group = (label, pick) => {
         const items = S.prev.notes.filter(pick);
         if (!items.length) return;
         t += `${label} (in review.json under carried):\n`;
-        for (const x of items) { const line = `- ${x.tc}${box(x)}: ${said(x)}\n`; if (bytes(t + line) > max - 1000) { t += "- …more in the review folder\n"; break; } t += line; }
+        for (const x of items) {
+          const line = `- ${marked(x) ? "[changed] " : ""}${x.tc}${box(x)}: ${said(x)}\n` + (reasons[x.id] ? `  Now: ${clipBytes(cleanText(reasons[x.id]), 300)}\n` : "");
+          if (bytes(t + line) > max - 1000) { t += "- …more in the review folder\n"; break; }
+          t += line;
+        }
       };
       group("Still wrong, redo these", (x) => checks[x.id] === "still-wrong");
       group("Not checked yet", (x) => !checks[x.id]);
-      // Marked Fixed since the last Send: Claude may be redoing it.
-      for (const x of again ? S.prev.notes.filter((x) => u.checks.includes(x.id) && checks[x.id] === "fixed") : []) t += `${x.tc}: “${excerpt(x.text)}” is fixed after all: no need to redo it.\n`;
-      if (n) t += "New notes on this render:\n";
+      group("Marked Fixed since the last Send, no need to redo these", (x) => checks[x.id] === "fixed" && marked(x));
+      if (n) t += `New notes on this render${first}:\n`;
+    } else if (n) t += `Notes${first}:\n`;
+    const left = { new: 0, edited: 0, rest: 0 };
+    for (const x of [...changed, ...S.notes.filter((x) => !changed.includes(x))]) {
+      const line = `- ${isNew(x) ? "[new] " : isEdited(x) ? "[edited] " : ""}${x.tc}${box(x)}: ${said(x)}\n`;
+      if (left.new + left.edited + left.rest || bytes(t + line) > max - 400) left[isNew(x) ? "new" : isEdited(x) ? "edited" : "rest"]++;
+      else t += line;
     }
-    let shown = 0;
-    for (const x of S.notes) {
-      const line = `- ${isNew(x) ? "[new] " : isEdited(x) ? "[edited] " : ""}${x.tc}${x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame"}: ${said(x)}\n`;
-      if (bytes(t + line) > max - 400) break;
-      t += line; shown++;
-    }
-    if (shown < n) t += `…and ${n - shown} more in the review folder.\n`;
+    const more = left.new + left.edited, kind = left.new && left.edited ? "changed" : left.new ? "new" : "edited";
+    if (more) t += `…and ${more} more ${kind} note${pl(more)} not listed here: review.json lists every changed note under lastSent.changes.\n`;
+    if (left.rest) t += `…and ${left.rest} more${again ? " unchanged" : ""} note${pl(left.rest)} in review.json.\n`;
     return clipBytes(cleanText(t), max);
   }
   // The person's answer to Claude's question on this review: not a new review. Notes changed since the last Send go
@@ -2434,8 +2620,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const reply = asked && message ? asked.report.detail || "" : null;
     // Whatever goes wrong inside a Send, it ends: nothing is marked sent, and the line over the message box says so.
     const broke = "Something went wrong. Not sent.";
-    let text;
-    try { text = reply !== null ? replyText(reply, u, !!prevList, message, acked) : commentText(u, !!prevList, message, acked); }
+    // The prompt to paste is copied only when it goes that way: with no session attached, or Copy for Claude after a
+    // Send that couldn't reach Claude Code. A reply is copied whole: it is the answer itself. The clipboard has no length
+    // limit: after the line a person recognises when they paste it comes the whole review, as the comment would say it.
+    let text, prompt;
+    try {
+      text = reply !== null ? replyText(reply, u, !!prevList, message, acked) : commentText(u, !!prevList, message, acked);
+      prompt = reply !== null ? text : `Apply the Spotframe review in ${dirOf(rid)}/${skillPhrase()}\n\n` + commentText(u, !!prevList, message, acked, Infinity);
+    }
     catch (e) { console.warn(e); S.sendFail = { id: rid, text: broke }; renderSend(); return; }
     S.sentAt = Date.now();
     // The screen follows this review's round from now on: the one it followed for the review this version answers ends.
@@ -2444,7 +2636,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (reply === null && message) S.message = { text: message, at: new Date(S.sentAt).toISOString() };
     // "You said" shows the reply, or the round's message.
     roundEvent(rid, { type: "send", name, path: S.video.path, at: S.sentAt, said: reply !== null ? message : S.message ? S.message.text : null, reply: reply !== null });
-    S.lastSent = sentSnapshot();
+    S.lastSent = sentSnapshot(prevList ? u : null);
     const saved = save(); render();
     const done = JSON.stringify({ review: rid, dir: dirOf(rid), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() });
     const sent = (via, prompt) => {
@@ -2476,9 +2668,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       }
       roundEvent(rid, { type: "sendFailed", here }); render(); if (msg) toast(msg, 7000);
     };
-    // The prompt to paste is copied only when it goes that way: with no session attached, or Copy for Claude after a
-    // Send that couldn't reach Claude Code. A reply is copied whole: it is the answer itself.
-    const prompt = reply !== null ? text : `Apply the Spotframe review in ${dirOf(rid)}/${skillPhrase()}`;
     if (kind === "code") {
       S.comments.anchorFor($("side"))
         .then((anchor) => S.comments.sendToClaude({ anchor, text }))
@@ -2568,13 +2757,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // The skill menu offers the setup only while it needs something; once it's done, Help → Set Up Claude Code… still opens it.
     $("guideRow").hidden = ready;
     $("guideText").textContent = st.bad ? "Claude Code's settings file is damaged" : S.setup.state === "new" ? "Claude Code setup: one more permission" : "Claude Code setup (optional)";
-    $("setupBtn").textContent = st.bad ? "Details" : S.setup.state === "new" ? "Review" : "Set up";
+    $("setupBtn").textContent = st.bad ? "Details…" : S.setup.state === "new" ? "Review…" : "Set up…";
     // A file Spotframe can't add to leaves nothing to allow: the sheet only says so, with one button to close it.
     if (st.bad) console.warn(`${SETTINGS_PATH} ${st.bad}`);
     $("setupMain").hidden = !!st.bad; $("setupBad").hidden = !st.bad;
     $("setupState").textContent = st.bad ? ""
-      : ready ? "Up to date" + (at ? " · guide updated " + new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "") + "."
-        : "Without them, Claude Code asks you each time.";
+      : ready ? "Up to date" + (at ? " · guide updated " + new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "") + "."
+        : newCards === 1 ? "Without it, Claude Code asks you each time." : "Without them, Claude Code asks you each time.";
     $("setupWrite").textContent = ready ? "Done" : st.bad ? "OK" : "Allow";
     $("guideWhat").textContent = guide === SKILL && helper === HELPER ? "The guide Claude reads is installed in" : "Also installs the guide Claude reads, in";
     $("setupClose").hidden = ready || !!st.bad;
@@ -2613,36 +2802,57 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         await S.fs.writeFile(SETTINGS_PATH, JSON.stringify(settings, null, 2) + "\n", "utf8");
       }
       await refreshSetup(); overlay(null, "done"); toast("Claude Code is set up for Spotframe. Sessions you start from now on use it.");
-    } catch (e) { console.warn(e); $("setupState").textContent = "Couldn't save the files Claude Code needs. Try again, or report a bug from the Help menu."; }
+    } catch (e) { console.warn(e); $("setupState").textContent = "Couldn't save the files Claude Code needs. Try again, or report a bug from the Help menu."; $("setupWrite").textContent = "Try again"; }
   };
 
-  // The installed app's start screen lists only what still needs you (file access, the Claude Code setup), then
-  // a video. A step that's done isn't listed, and with nothing left to decide it's the plain drop screen.
-  function renderStart() {
-    const card = $("empty"), list = $("startList");
-    if (!(S.desk && S.desk.fs)) { card.classList.remove("steps0"); return; }
-    const setup = S.setup, rows = [];
-    if (S.started && !setup) return; // the setup is being read
-    if (!S.started) {
-      rows.push(["now", "Turn on file access", shownAccess === "denied" ? "It's off. Spotframe needs it so your notes and frames reach Claude." : "So your notes and frames reach Claude.", [["Turn on", "pri", () => turnOnAccess(S.desk)]]]);
-      // The setup can't be read yet. It's listed as still to come unless it was set up or skipped here before.
-      if (!lsGet("fn:setupAt") && !lsGet("fn:setupSkip")) rows.push(["later", "Let Claude Code pick up your reviews"]);
+  // The start screen: what the window shows before a video is open, from S.access and S.setup alone. Starting… says
+  // nothing more until the setup has been read; a browser tab says where to open Spotframe; the installed app lists
+  // only what still needs you (file access, the Claude Code setup), then a video. A step that's done isn't listed, and
+  // with nothing left to decide it's the plain drop screen. An open in progress puts what it's doing in the title.
+  const WHY = "It saves your notes and frames where Claude can read them, and opens the new versions Claude renders.";
+  function startView() {
+    const a = S.access, quiet = { title: "Starting…", text: "", first: "Wait a moment" };
+    switch (a.state) {
+      case "starting": case "reading": return quiet;
+      case "browser": return a.install === "available" ? { title: "Install Spotframe as an app to start", text: WHY, first: "Install Spotframe as an app first",
+          label: "Install as app", onClick: () => S.desk.install.request().catch(() => {}) }
+        : a.install === "installed" ? { title: "Open Spotframe from your Applications", text: "It's installed. The app is where it can work with Claude: " + WHY[0].toLowerCase() + WHY.slice(1), first: "Open Spotframe from your Applications" }
+          : { title: "Open Spotframe in the Claude desktop app", text: "Install it as an app from there. " + WHY, first: "Open Spotframe in the Claude desktop app first" };
+      case "asking": case "denied": return { title: "", text: "", first: "Turn on file access first" }; // its step says the rest
+      default: return { title: "Drop a video to review it", text: "Pause anywhere, box the part of the frame you mean, and write what should change. Claude gets every note with the exact frame.", open: true };
     }
-    else if (setup.state === "ready" || setupSkipped()) {}
+  }
+  function renderStart() {
+    const card = $("empty"), list = $("startList"), view = startView(), now = S.access.state, setup = S.setup, rows = [];
+    if (now === "asking" || now === "denied") {
+      rows.push(["now", "Turn on file access", now === "denied" ? "It's off. Spotframe needs it so your notes and frames reach Claude." : "So your notes and frames reach Claude.", [["Turn on", "pri", turnOnAccess]]]);
+      // The setup can't be read yet. It's listed as still to come unless it was set up or skipped here before.
+      if (!lsGet("fn:setupAt") && !lsGet("fn:setupSkip")) rows.push(["later", "Let Claude Code pick up your reviews", null, [], ""]);
+    }
+    else if (now !== "ready" || !setup || setup.state === "ready" || setupSkipped()) {}
     else if (setup.state === "new") rows.push(["now", "Allow one more thing for Claude Code",
-      "New in this version: " + PERMS.filter(([, rules]) => rules.some((r) => setup.missing.includes(r))).map((x) => x[2]).join(", ") + ".",
-      [["Not now", "", skipSetup], ["Review…", "pri", openSetup]]]);
-    else if (setup.state === "bad") rows.push(["now", "Claude Code's settings file is damaged", "Spotframe can't add its permissions, so Claude Code will ask you each time instead.", [["OK", "", skipSetup]]]);
-    else rows.push(["now", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Not now", "", skipSetup], ["Set up…", "pri", openSetup]]]);
+      "New in this update: " + PERMS.filter(([, rules]) => rules.some((r) => setup.missing.includes(r))).map((x) => x[2]).join(", ") + ".",
+      [["Not now", "", skipSetup], ["Review…", "sec", openSetup]], ""]);
+    else if (setup.state === "bad") rows.push(["now", "Claude Code's settings file is damaged", "Spotframe can't add its permissions, so Claude Code will ask you each time instead. To fix it, ask Claude Code to repair its settings file.", [["OK", "", skipSetup]], "!"]);
+    else rows.push(["now", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Not now", "", skipSetup], ["Set up…", "sec", openSetup]], ""]);
+    if (rows.length) rows.push(now === "ready" ? ["now", "Open a video", "Or drop one on the window.", [["Open video…", "pri", pick]]] : ["later", "Open a video"]);
+    const opening = !S.video && !!openingText;
+    card.classList.toggle("opening", opening);
     card.classList.toggle("steps0", rows.length > 0);
+    $("emptyTitle").textContent = opening ? openingText : view.title;
+    $("emptyText").textContent = view.text;
+    $("emptyOpen").hidden = !view.open; $("openBtn").hidden = !filesOn();
+    $("openStop").hidden = !(opening && openingStop); $("openStop").onclick = (opening && openingStop) || null;
+    $("emptyAccess").hidden = !view.label; $("emptyAccess").textContent = view.label || ""; $("emptyAccess").onclick = view.onClick || null;
     list.hidden = !rows.length; list.textContent = "";
-    if (!rows.length) return;
-    rows.push(S.started ? ["now", "Open a video", "Or drop one on the window.", [["Open video…", "pri", pick]]] : ["later", "Open a video"]);
-    rows.forEach(([cls, title, sub, acts = []], i) => {
+    // Only a step you must take is numbered: an optional one has an empty mark, a notice "!". One filled button: the step on now.
+    let step = 0;
+    rows.forEach(([cls, title, sub, acts = [], mark]) => {
       const li = el("li", cls), w = el("span", "w"), a = el("span", "acts");
       w.append(el("b", null, title)); if (sub) w.append(el("span", null, sub));
       for (const [label, kind, fn] of acts) { const b = el("button", "btn " + kind, label); b.onclick = fn; a.append(b); }
-      li.append(el("span", "m", String(i + 1)), w, a); list.append(li);
+      if (mark !== undefined) li.dataset.mark = mark ? "notice" : "optional";
+      li.append(el("span", "m", mark !== undefined ? mark : String(++step)), w, a); list.append(li);
     });
   }
 
@@ -2691,7 +2901,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   /* ---------- Mac menus, notifications, Dock badge, menu bar item ---------- */
-  const recentVideos = () => { try { return JSON.parse(lsGet("fn:recent") || "[]"); } catch { return []; } };
+  const recentVideos = () => loadList("fn:recent").filter((r) => isObj(r) && typeof r.path === "string" && typeof r.name === "string");
   function rememberRecent(video) {
     if (!video || !video.path) return;
     lsSet("fn:recent", JSON.stringify([{ name: video.name, path: video.path }, ...recentVideos().filter((r) => r.path !== video.path)].slice(0, 10)));
@@ -2715,7 +2925,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   } });
   // The macOS menu bar. Claude adds the app menu (About, Permissions, Quit) in front of these.
   function buildMenu() {
-    if (!S.started || S.platform !== "darwin" || !S.desk.Menu) return;
+    if (!filesOn() || S.platform !== "darwin" || !S.desk.Menu) return;
     const recent = recentVideos(), view = $("side").dataset.view;
     S.desk.Menu.setApplicationMenu(underModal([
       { label: "File", submenu: [
@@ -2749,11 +2959,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       ] },
     ])).catch(() => {});
   }
-  $("keysList").append(el("dt", null, "Drag"), el("dd", null, "Box an area on the paused picture"));
-  document.querySelectorAll(".hint .hkeys > span").forEach((sp) => {
-    const dt = el("dt"); sp.querySelectorAll("kbd").forEach((k) => dt.appendChild(k.cloneNode(true)));
-    $("keysList").append(dt, el("dd", null, [...sp.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join("").trim()));
-  });
+  // Every key the app answers to. The hint bar under the video shows the ones that apply at the moment.
+  const KEYS = [
+    [["Space", "K"], "Play / pause"], [["N"], "Add a note"], ["Drag", "Box an area on the paused picture"],
+    [["Return"], "Save the note"], [["⇧", "Return"], "New line in a note"], [["Esc"], "Cancel the note, or close a dialog"],
+    [[",", "."], "Step one frame"], [["←", "→"], "Jump 1s"], [["⇧", "←", "→"], "Jump 5s"], [["C"], "Compare last render"],
+    [["⌘", "Return"], "Send, from the message box"], [["⌘", "O"], "Open video…"], [["⌘", "P"], "Switch video"],
+    [["⌘", "]"], "Next that needs you"], [["⌘", "B"], "Show / hide notes"],
+  ];
+  for (const [keys, what] of KEYS) {
+    const dt = el("dt", null, typeof keys === "string" ? keys : null);
+    if (typeof keys !== "string") for (const k of keys) dt.appendChild(el("kbd", null, k));
+    $("keysList").append(dt, el("dd", null, what));
+  }
   $("keysClose").onclick = () => overlay(null);
 
   // Notifications only when you're in another app: in Spotframe the step list already says it.
@@ -2816,7 +3034,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       ? (going.length ? [going.length > blocked && `${going.length - blocked} working`, blocked && `${blocked} need${blocked === 1 ? "s" : ""} you`].filter(Boolean).join(" · ") : `${done} new versions ready`)
       : waiting ? "New version ready"
         : all[0].here ? stageText(all[0].report) : `${clip(all[0].name, 14)} · ${stageText(all[0].report)}`;
-    const lines = [...all.map((r) => r.phase === "blocked" ? `Needs you: ${r.name} · ${r.report.detail || "open Spotframe to see"}` : `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => `${x.answer.name}: new version ready`)];
+    const lines = [...all.map((r) => r.phase === "blocked" ? `Needs you: ${r.name} · ${r.report.detail || "open Spotframe to see"}` : `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => `${x.answer.of || x.answer.name}: new version ready` + (x.answer.version ? ` (v${x.answer.version})` : ""))];
     const key = title + "|" + lines.join("|");
     if (key === trayKey) return;
     trayKey = key;
@@ -2849,24 +3067,29 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   /* ---------- dictation ---------- */
   let dictating = false;
   const spaced = (t) => (t && !/\s$/.test(t) ? t + " " : t);
+  // Dictation writes new notes. While a saved note's edit box is open the mic is off (still on to stop a phrase in progress).
+  function renderMic() {
+    const off = !!S.edit && !dictating, b = $("micBtn");
+    b.disabled = off; b.title = off ? "Save or cancel the edit to dictate a new note" : dictating ? "Stop dictating" : "Dictate";
+  }
   $("micBtn").onclick = () => {
     if (!S.dict) return;
     if (dictating) { S.dict.stop().catch(() => {}); return; }
+    if (S.edit) return;
     if (S.note.kind === "none" && S.video) note({ type: "write", focus: "field" }); else $("cText").focus();
     note({ type: "dictate", base: spaced($("cText").value) });
     S.dict.start().catch((e) => { if (e && e.code === "not_granted") $("micBtn").hidden = true; });
   };
 
   /* ---------- start ---------- */
+  // File access is on: read the setup (Starting… meanwhile), then the start screen says what's true.
   async function startDesktop() {
-    if (S.started) return;
-    S.started = true;
+    if (filesOn()) return;
+    access("reading");
     S.fs = S.desk.fs;
     // A skill file can be chosen only in the installed app, with file access.
     $("skillPickLbl").hidden = $("skillPickRow").hidden = false;
-    gate(null);
     banner(null);
-    renderStart();
     window.addEventListener("focus", () => { refreshSetup().catch(() => {}); });
     S.platform = await S.desk.os.platform().catch(() => "");
     $("bugBtn").hidden = false;
@@ -2875,7 +3098,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     for (const r of S.rounds.filter((x) => x.phase === "sending")) roundEvent(r.id, { type: "sent", via: null });
     renderRounds();
     updateBadge();
-    await refreshSetup();
+    await refreshSetup().catch((e) => console.warn(e));
+    access("ready");
     setInterval(tick, 1000);
     tick();
   }
@@ -2896,70 +3120,72 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   $("bugBtn").onclick = () => reportBug();
 
   /* ---------- file access ---------- */
+  // Without file access (in a browser tab, or the installed app before it's allowed), notes would stay in the page and
+  // never reach Claude with their frames, and Claude couldn't open its renders here. S.access says where the app stands:
+  // { state } with state "starting" (nothing known yet), "browser" (no desktop app: `install` says whether this tab can
+  // install it, "available", "installed" elsewhere or "unavailable"), "asking" (file access not given yet), "denied"
+  // (turned off), "reading" (on, the setup not read yet) or "ready". access() is the only writer, renderStart() the
+  // only painter; everything else reads it, through filesOn() for whether a video can be opened.
+  function access(state, detail) {
+    const next = { state, ...detail };
+    if (JSON.stringify(next) === JSON.stringify(S.access)) return;
+    S.access = next;
+    renderStart();
+  }
+  function filesOn() { return S.access.state === "reading" || S.access.state === "ready"; }
   const ACCESS_HELP = "Use the menu bar: Spotframe → Permissions → Full access.";
   const accessState = (desk) => desk.permissions.state("full-access").catch(() => "unavailable");
-  async function turnOnAccess(desk) {
-    // Called from the banner button's click, so the app can show its own Allow dialog.
+  // The desktop app answers "prompt" before it has asked, and can answer "unavailable" while it is still loading this window.
+  const accessAnswer = (st) => (st === "granted" ? startDesktop() : access(st === "denied" ? "denied" : "asking"));
+  // Asks the desktop app to turn file access on, from a Turn on button's click so it can show its own Allow dialog.
+  // Says what it is now: "granted", "denied", another state, or null when the app couldn't be asked.
+  async function requestAccess() {
+    const desk = S.desk;
     let r = null;
     try { r = await desk.permissions.request(["full-access"]); }
-    catch (e) { toast(ACCESS_HELP, 8000); return; }
+    catch (e) { toast(ACCESS_HELP, 8000); return null; }
     const st = r && r["full-access"];
-    if (st === "granted") return startDesktop();
     if (st === "denied") {
       try { await desk.permissions.manage(); }
       catch (e) { toast(ACCESS_HELP, 8000); }
-      if ((await accessState(desk)) === "granted") return startDesktop();
-      return showAccess(desk, "denied");
+      return (await accessState(desk)) === "granted" ? "granted" : "denied";
     }
-    showAccess(desk, st || "unavailable");
-    toast(ACCESS_HELP, 8000);
+    if (st !== "granted") toast(ACCESS_HELP, 8000);
+    return st || "unavailable";
   }
-  // Without file access (in a browser tab, or the installed app before it's allowed), notes would stay in
-  // the page and never reach Claude with their frames, and Claude couldn't open its renders here. So the
-  // start screen says what's missing, with the one button that fixes it, before it offers a video.
-  const EMPTY = { title: $("emptyTitle").textContent, text: $("emptyText").textContent };
-  function gate(view) {
-    S.gated = view ? view.first : null;
-    $("emptyTitle").textContent = view ? view.title : EMPTY.title;
-    $("emptyText").textContent = view ? view.text : EMPTY.text;
-    $("emptyOpen").hidden = !!view; $("openBtn").hidden = !!view;
-    $("emptyAccess").hidden = !(view && view.label);
-    $("emptyAccess").textContent = (view && view.label) || "";
-    $("emptyAccess").onclick = (view && view.onClick) || null;
+  async function turnOnAccess() {
+    const st = await requestAccess();
+    if (st) accessAnswer(st);
   }
-  let shownAccess = null;
-  function showAccess(desk, st) {
-    if (shownAccess === st) return;
-    shownAccess = st;
-    renderStart();
-    gate({
-      title: "Turn on file access to start",
-      text: st === "denied" ? "File access is turned off. Spotframe needs it to save your notes and frames where Claude can read them, and to open the new versions Claude renders."
-        : st === "prompt" ? "Spotframe saves your notes and frames where Claude can read them, and opens the new versions Claude renders. It needs file access for both."
-          : "Waiting for the desktop app to confirm file access. You can also turn it on yourself.",
-      label: "Turn on file access", onClick: () => turnOnAccess(desk), first: "Turn on file access first",
-    });
+  // File access turned off while the app runs: a save that fails checks it, and the error bar says so, with the same
+  // Turn on. Once it's on again (Turn on, or Spotframe → Permissions and back to the window), the bar goes and the
+  // saves that failed run again.
+  let accessRetry = [];
+  async function saveFailed(text, retry) {
+    if (!S.desk || (await accessState(S.desk)) === "granted") return alertMsg(text);
+    accessRetry.push(retry);
+    banner("Spotframe's file access is off, so your notes can't be saved.", "Turn on", async () => { await requestAccess(); accessBack(); });
   }
+  async function accessBack() {
+    if (!accessRetry.length || (await accessState(S.desk)) !== "granted") return;
+    const todo = accessRetry; accessRetry = [];
+    banner(null);
+    for (const f of todo) await f().catch((e) => console.warn(e));
+  }
+  window.addEventListener("focus", accessBack);
   async function setupAccess(desk) {
-    // The desktop app can answer "unavailable" while it is still loading this window, so keep checking.
-    const check = async () => {
-      if (S.started) return;
-      const st = await accessState(desk);
-      if (st === "granted") return startDesktop();
-      showAccess(desk, st);
-    };
+    // Asked again every 3 s and when the window comes forward, until it's on.
+    const check = async () => { if (!filesOn()) accessAnswer(await accessState(desk)); };
     await check();
-    const timer = setInterval(() => { if (S.started) clearInterval(timer); else check(); }, 3000);
+    const timer = setInterval(() => { if (filesOn()) clearInterval(timer); else check(); }, 3000);
     window.addEventListener("focus", check);
   }
 
   async function init() {
     // Open video appears only once file access is confirmed (startDesktop), so every review is saved where Claude can read it.
-    gate({ title: "Starting…", text: "", first: "Wait a moment" });
-    renderSkill(); renderRoute();
+    renderStart(); renderSkill(); renderRoute();
     const claude = window.claude;
-    const why = "It saves your notes and frames where Claude can read them, and opens the new versions Claude renders.";
-    if (!claude || !claude.use) { gate({ title: "Open Spotframe in the Claude desktop app", text: "Install it as an app from there. " + why, first: "Open Spotframe in the Claude desktop app first" }); return; }
+    if (!claude || !claude.use) { access("browser", { install: "unavailable" }); return; }
     const [desk, dict, comments] = await Promise.all([
       claude.use("desktop").catch(() => null), claude.use("dictation").catch(() => null), claude.use("comments").catch(() => null),
     ]);
@@ -2969,7 +3195,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       $("micBtn").hidden = false;
       dict.onPartial(({ text }) => { if (dictating && S.note.dict) { $("cText").value = S.note.dict.base + text; autosize(); } });
       dict.onFinal(({ text }) => note({ type: "heard", text }));
-      dict.onState(({ state }) => { dictating = state === "listening"; $("micBtn").classList.toggle("on", dictating); $("micBtn").setAttribute("aria-label", dictating ? "Stop dictating" : "Dictate"); });
+      dict.onState(({ state }) => { dictating = state === "listening"; $("micBtn").classList.toggle("on", dictating); $("micBtn").setAttribute("aria-label", dictating ? "Stop dictating" : "Dictate"); renderMic(); });
     }
     if (desk && desk.fs) {
       document.documentElement.classList.add("installed");
@@ -2986,10 +3212,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       await setupAccess(desk);
       return;
     }
-    const installState = desk && desk.install ? await desk.install.state().catch(() => "unavailable") : "unavailable";
-    if (installState === "available") gate({ title: "Install Spotframe as an app to start", text: why, label: "Install as app", onClick: () => desk.install.request().catch(() => {}), first: "Install Spotframe as an app first" });
-    else if (installState === "installed") gate({ title: "Open Spotframe from your Applications", text: "It's installed. The app is where it can work with Claude: " + why[0].toLowerCase() + why.slice(1), first: "Open Spotframe from your Applications" });
-    else gate({ title: "Open Spotframe in the Claude desktop app", text: "Install it as an app from there. " + why, first: "Open Spotframe in the Claude desktop app first" });
+    const install = desk && desk.install ? await desk.install.state().catch(() => "unavailable") : "unavailable";
+    access("browser", { install: ["available", "installed"].includes(install) ? install : "unavailable" });
   }
 
   init();

@@ -90,14 +90,19 @@ The second build embeds your artifact's link into Spotframe's built-in Claude gu
 
 | Shortcut | Action |
 | --- | --- |
-| <kbd>Space</kbd> | Play / pause |
+| <kbd>Space</kbd> or <kbd>K</kbd> | Play / pause |
 | <kbd>N</kbd> | Add a note (drag a box or click a spot). Dragging on the picture boxes an area without it |
+| <kbd>Return</kbd> | Save the note (<kbd>⇧</kbd> <kbd>Return</kbd> for a new line in it) |
+| <kbd>Esc</kbd> | Cancel the note, or close a dialog |
 | <kbd>,</kbd> / <kbd>.</kbd> | Step back / forward one frame |
 | <kbd>←</kbd> / <kbd>→</kbd> | Jump back / forward 1 second |
 | <kbd>⇧</kbd> <kbd>←</kbd> / <kbd>⇧</kbd> <kbd>→</kbd> | Jump back / forward 5 seconds |
 | <kbd>C</kbd> | Compare with the last render |
+| <kbd>⌘</kbd> <kbd>Return</kbd> | Send, from the message box |
+| <kbd>⌘</kbd> <kbd>O</kbd> | Open video… |
+| <kbd>⌘</kbd> <kbd>P</kbd> | Switch video |
+| <kbd>⌘</kbd> <kbd>]</kbd> | Next video that needs you |
 | <kbd>⌘</kbd> <kbd>B</kbd> | Show / hide the notes sidebar |
-| <kbd>Return</kbd> | Save note (<kbd>⌘</kbd> <kbd>Return</kbd> in message box sends to Claude) |
 
 ## Development
 
