@@ -139,6 +139,10 @@ try {
   check("Before Claude Code is set up, the start screen offers the setup or Not now, then Open video; file access, already on, isn't listed",
     await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up…", "now | Open a video | Open video…"]), 3000),
     JSON.stringify(await startSteps()));
+  // Each row's mark (a number only for a step you must take) and its filled button: one per screen.
+  const startMarks = () => page.$$eval("#startList li", (lis) => lis.map((li) => li.querySelector(".m").textContent + ":" + [...li.querySelectorAll(".btn.pri")].map((b) => b.textContent).join("+")));
+  check("The optional setup isn't numbered like a step you must take, and Open video… is the one filled button",
+    JSON.stringify(await startMarks()) === JSON.stringify([":", "1:Open video…"]), JSON.stringify(await startMarks()));
   check("There's no setup banner over the start screen any more", !(await visible(page, "#banner")), await text(page, "#banner"));
   // The shortcut bar shows only the shortcuts that apply; the Keyboard Shortcuts sheet keeps them all.
   const hintShown = () => page.$$eval(".hint .hkeys > span", (ss) => ss.filter((x) => !x.hidden).map((x) => x.textContent.trim()).join(" | "));
@@ -931,6 +935,8 @@ try {
   check("With access off on a first run, the start screen lists file access, the Claude Code setup to come, and Open video, which waits",
     await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["now | Turn on file access", "later | Let Claude Code pick up your reviews", "later | Open a video"]) && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
     await text(page, "#empty"));
+  check("With access off, the two steps you must take are numbered, the setup to come isn't, and Turn on is the one filled button",
+    JSON.stringify(await startMarks()) === JSON.stringify(["1:Turn on", ":", "2:"]), JSON.stringify(await startMarks()));
   check("With access off, there's no separate file-access banner", !(await visible(page, "#banner")), await text(page, "#banner"));
   await page.evaluate(() => {
     const dt = new DataTransfer();
