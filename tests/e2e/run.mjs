@@ -198,9 +198,10 @@ try {
   await clickMenu(page, ["Help", "Set Up Claude Code…"]);
   const readySheet = await until(() => visible(page, "#setup"), 2000) && await page.evaluate(() => ({
     on: ["permNotes", "permOpen"].map((id) => !!document.querySelector(`#${id} .ontag`)?.offsetParent),
-    intro: document.getElementById("setupIntro").textContent, buttons: [...document.querySelectorAll("#setup .sf button")].filter((b) => b.offsetParent).map((b) => b.textContent) }));
-  check("With everything set up, the sheet marks both permissions On, says Claude Code has them, and offers only Done",
-    !!readySheet && readySheet.on.join() === "true,true" && /^Claude Code has two permissions/.test(readySheet.intro) && readySheet.buttons.join() === "Done", JSON.stringify(readySheet));
+    intro: document.getElementById("setupIntro").textContent, guide: document.getElementById("guideLine")?.innerText || "", buttons: [...document.querySelectorAll("#setup .sf button")].filter((b) => b.offsetParent).map((b) => b.textContent) }));
+  check("With everything set up, the sheet marks both permissions On, says Claude Code has them and the guide is installed, and offers only Done",
+    !!readySheet && readySheet.on.join() === "true,true" && /^Claude Code has two permissions/.test(readySheet.intro) && readySheet.buttons.join() === "Done"
+      && /^The guide Claude reads is installed in ~\/\.claude\/skills\/spotframe\//.test(readySheet.guide) && !/Also installs/.test(readySheet.guide), JSON.stringify(readySheet));
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await runSetup();
@@ -209,10 +210,12 @@ try {
   await page.keyboard.press("Escape");
   fs.writeFileSync(settingsFile, "{ not json");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  check("A settings file that can't be read gets a start-screen row in plain words, without the path or \"JSON\", and Not now",
+  check("A settings file that can't be read gets a start-screen row in plain words, without the path or \"JSON\", and one OK",
     await until(async () => /^Claude Code's settings file is damaged.*Claude Code will ask you each time instead/.test(await text(page, "#startList li:first-child .w")), 2000)
-      && (await startSteps())[0].endsWith("| Not now+Details…")
+      && (await startSteps())[0].endsWith("| OK")
       && !/json|~\//i.test(await text(page, "#startList")), await text(page, "#startList"));
+  await page.click('#startList li:first-child button:has-text("OK")', { timeout: 2000 }).catch(() => {});
+  check("OK puts that row away, and the start screen is the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
   await clickMenu(page, ["Help", "Set Up Claude Code…"]);
   const badSheet = async () => (await until(() => visible(page, "#setup"), 2000)) && page.evaluate(() => ({
     text: document.querySelector("#setup .sbody").innerText, buttons: [...document.querySelectorAll("#setup .sf button")].filter((b) => b.offsetParent).map((b) => b.textContent) }));
@@ -984,7 +987,15 @@ try {
   // ffmpeg starts but can't read the file: the person hears it looks damaged; ffmpeg's own output stays in the console.
   await page.click("#bannerBtn");
   check("OK puts an error away", await until(async () => !(await visible(page, "#banner")), 2000));
-  await page.evaluate(() => { window.__SF_CONFIG.spawnError = ""; window.__SF_CONFIG.copySource = "/no/such/source.mp4"; });
+  // ffmpeg makes a copy that still won't play: the message says what to do in plain words, with the format only as a hint.
+  const strange = path.join(s.home, "strange.mov");
+  fs.writeFileSync(strange, Buffer.alloc(4096, 3));
+  await page.evaluate((f) => { window.__SF_CONFIG.spawnError = ""; window.__SF_CONFIG.copySource = f; window.__sf.nextPick = f; }, strange);
+  await page.click("#openBtn");
+  check("A file that can't be played even as a copy says to export it as an MP4, with the codec only in brackets",
+    await until(async () => (await text(page, "#bannerText")) === "Couldn't open strange.mov: Spotframe can't play this kind of file. Export it as an MP4 (H.264) and open that instead.", 6000), await text(page, "#bannerText"));
+  await page.click("#bannerBtn");
+  await page.evaluate(() => { window.__SF_CONFIG.copySource = "/no/such/source.mp4"; });
   const broken = path.join(s.home, "broken.mov");
   fs.writeFileSync(broken, Buffer.alloc(4096, 9));
   await page.evaluate((f) => { window.__sf.nextPick = f; }, broken);
