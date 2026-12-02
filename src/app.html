@@ -1616,13 +1616,21 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Every video you're working on, from the file name in the title bar: the ones that need you, the ones
   // Claude is working on, and yours (the one on screen, and others with notes you haven't sent).
   const loadMap = (k) => { try { const m = JSON.parse(lsGet(k) || "{}"); return isObj(m) ? Object.fromEntries(Object.entries(m).filter(([, v]) => isObj(v))) : {}; } catch { return {}; } };
-  // Notes new or edited since the last Send.
-  const unsentOf = () => { const u = unsent(); return u.fresh.length + u.edited.length; };
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  // Videos you've left something on: notes not sent yet, or a new version's earlier notes not checked yet.
-  // The switcher lists them under Yours until both are done.
+  // What is unsent on the video on screen, in the switcher's words, from the same counts as Send's label: "2 notes not
+  // sent", "1 Still wrong mark not sent", "message not sent". Empty when Send has nothing to send.
+  function unsentLine() {
+    const x = unsentNow(); if (!x.saved && !x.draft) return "";
+    const c = unsentCounts(x.u); c.fresh += x.draft ? 1 : 0;
+    const w = unsentWords(c, true);
+    if (!w.length) return "";
+    if (w.length === 1 && c.message) return "message not sent";
+    return (w.length > 1 ? w.slice(0, -1).join(", ") + " and " + w[w.length - 1] : w[0]) + " not sent";
+  }
+  // Videos you've left something on: anything Send would send, or a new version's earlier notes not checked yet.
+  // The switcher lists them under Yours until both are done. unsent is what its row says isn't sent.
   function notePending() {
-    const map = loadMap("fn:pending"), unsent = unsentOf(), check = S.prev ? checkCounts().unmarked : 0;
+    const map = loadMap("fn:pending"), unsent = unsentLine(), check = S.prev ? checkCounts().unmarked : 0;
     // A re-render saved over the same file took the place of the version that was at that path: its row would only open this one.
     if (S.video.path) for (const [id, u] of Object.entries(map)) if (id !== S.id && u.path === S.video.path) delete map[id];
     if ((unsent || check) && S.video.path) map[S.id] = { name: S.video.name, path: S.video.path, unsent, check, answers: (S.previous && S.previous.review) || null, at: Date.now() };
@@ -1680,8 +1688,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     for (const r of awayRounds().filter((x) => !x.report && !copiedOnly(x)))
       rows.push({ group: "Sent", dot: "d-sent", name: r.name, sub: r.path ? "Sent, not picked up yet" : DROPPED, end: ago(r.since), go: () => openRound(r) });
     if (S.video) {
-      const c = checkCounts(), u = unsentOf(), bits = ["On screen"];
-      if (u) bits.push(`${plural(u, "note")} not sent`);
+      const c = checkCounts(), u = unsentLine(), bits = ["On screen"];
+      if (u) bits.push(u);
       if (c.unmarked) bits.push(`${plural(c.unmarked, "note")} to check`);
       const r = shownRound();
       if (copiedOnly(r)) bits.push(COPIED);
@@ -1692,7 +1700,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     for (const r of awayRounds().filter(copiedOnly))
       rows.push({ group: "Yours", dot: "d-unsent", name: r.name, sub: r.path ? COPIED : DROPPED, end: ago(r.since), go: () => openRound(r) });
     for (const [id, u] of Object.entries(loadMap("fn:pending")).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at)) {
-      const bits = [u.unsent && `${plural(u.unsent, "note")} not sent`, u.check && `${plural(u.check, "note")} to check`].filter(Boolean);
+      const bits = [typeof u.unsent === "string" && u.unsent, u.check && `${plural(u.check, "note")} to check`].filter(Boolean);
       rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: bits.join(" · "), end: ago(u.at), go: () => askOpen(u.name, () => openVideo({ path: u.path, name: u.name, by: "person" })) });
     }
     return rows;
@@ -2731,7 +2739,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           await saved;
           const f = dirOf(rid) + "/review.json", d = JSON.parse(await S.fs.readFile(f, "utf8"));
           await S.fs.writeFile(f, JSON.stringify({ ...d, sentAt: prevSent, message: prevMessage, lastSent: prevList }, null, 2), "utf8");
-          const left = diffSent(d.notes, {}, prevList, null), unsent = left.fresh.length + left.edited.length, map = loadMap("fn:pending");
+          const left = diffSent(d.notes, {}, prevList, null), n = left.fresh.length + left.edited.length, map = loadMap("fn:pending");
+          const unsent = n ? `${plural(n, "note")} not sent` : "";
           if (unsent && d.video.path) { map[rid] = { check: 0, answers: d.previous && d.previous.review, ...map[rid], name, path: d.video.path, unsent, at: Date.now() }; lsSet("fn:pending", JSON.stringify(map)); }
         } catch (e) { console.warn(e); }
       }

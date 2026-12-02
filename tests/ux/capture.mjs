@@ -625,12 +625,12 @@ await run("G", "switcher", async () => {
   await openVideo(page, b); await frameNote(page, 1.0, "Lantern glow clips to white"); await sendAndWait(page);
   writeProgress(sf, reviewIdFor(b), "error", "Which logo should I use, the white or the gold one?"); await progressShown(page, "Claude needs you");
   await openVideo(page, c); await frameNote(page, 1.0, "Wave foam looks grey"); await boxNote(page, 3.0, "Horizon tilts"); await sendAndWait(page);
-  await openVideo(page, e); await frameNote(page, 2.0, "Crop for 9:16 cuts the lantern"); await sendAndWait(page);
+  await openVideo(page, e); await frameNote(page, 2.0, "Crop for 9:16 cuts the lantern"); await sendAndWait(page); await page.fill("#msgText", "Keep the music as it is");
   await openVideo(page, d); await frameNote(page, 1.0, "Too fast"); await frameNote(page, 2.5, "End card missing");
   await openVideo(page, f); await frameNote(page, 1.0, "Starts on black");
   writeOpen(sf, c2, reviewIdFor(c)); await waitStatus(sf, ["queued"]); await sleep(1500); await deselect(page); await settle(page);
   await page.click("#swBtn"); await until(() => visible(page, "#swPop")); await sleep(1200);
-  await G(page, "switcher-every-group", "The switcher with rows in every group: Needs you (a new version with Open, and Claude's question with Answer), Claude is working, Yours.", "six videos: two sent and in progress, one with Claude's question, one with a new version waiting, one with unsent notes, one on screen.");
+  await G(page, "switcher-every-group", "The switcher with rows in every group: Needs you (a new version with Open, and Claude's question with Answer), Claude is working, Yours (unsent notes, and a message not sent).", "six videos: two sent and in progress, one with Claude's question, one with a new version waiting, one with unsent notes, one sent and then left with a message typed, one on screen.");
   await page.keyboard.press("Escape");
   // What only macOS draws, kept as text: menus, the menu bar item, notifications, the Dock badge.
   await page.locator("#noteList > li").first().dispatchEvent("contextmenu"); await sleep(200);

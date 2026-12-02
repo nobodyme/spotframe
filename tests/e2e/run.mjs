@@ -1709,7 +1709,7 @@ try {
   // Many videos in play, in a small window: the switcher scrolls inside the window instead of running off it.
   await page.evaluate(() => {
     const map = JSON.parse(localStorage.getItem("fn:pending") || "{}");
-    for (let i = 0; i < 14; i++) map["extra-" + i] = { name: `extra-video-${i}.mp4`, path: `/nowhere/extra-video-${i}.mp4`, unsent: 1, check: 0, answers: null, at: Date.now() - i * 1000 };
+    for (let i = 0; i < 14; i++) map["extra-" + i] = { name: `extra-video-${i}.mp4`, path: `/nowhere/extra-video-${i}.mp4`, unsent: "1 note not sent", check: 0, answers: null, at: Date.now() - i * 1000 };
     localStorage.setItem("fn:pending", JSON.stringify(map));
   });
   await page.setViewportSize({ width: 960, height: 600 });
@@ -1720,7 +1720,7 @@ try {
   check("Its last row can be scrolled into view", await page.evaluate(() => { const r = [...document.querySelectorAll("#swPop .vrow")].at(-1).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
   // A row changes while you're at the bottom of the list: it stays scrolled there, with focus on the same row.
   await page.locator("#swPop .vrow").last().focus();
-  await page.evaluate(() => { const map = JSON.parse(localStorage.getItem("fn:pending")); map["extra-3"].unsent = 2; localStorage.setItem("fn:pending", JSON.stringify(map)); });
+  await page.evaluate(() => { const map = JSON.parse(localStorage.getItem("fn:pending")); map["extra-3"].unsent = "2 notes not sent"; localStorage.setItem("fn:pending", JSON.stringify(map)); });
   check("When a row changes, the switcher stays scrolled where it was, with focus on the same row",
     await until(async () => (await text(page, "#swPop")).includes("2 notes not sent"), 3000) && await page.evaluate(() => {
       const last = [...document.querySelectorAll("#swPop .vrow")].at(-1), r = last.getBoundingClientRect();
@@ -2231,7 +2231,7 @@ try {
     `${JSON.stringify(await lastRender())} / ${JSON.stringify(roundFile(u2)?.carried?.map((n) => n.text))}`);
   await page.click("#swBtn");
   check("The note never sent stays with the version it was written on, listed under Yours as not sent",
-    await until(async () => (await swRows()).includes("held.mp4 | 2 notes not sent"), 2000) && roundFile(u1)?.notes.some((n) => n.text === "never sent"), JSON.stringify(await swRows()));
+    await until(async () => (await swRows()).includes("held.mp4 | 1 new note and 1 changed note not sent"), 2000) && roundFile(u1)?.notes.some((n) => n.text === "never sent"), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
   check("No script errors in the third-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
@@ -3033,6 +3033,20 @@ try {
     check("Send message first sends the message, then opens the new version",
       await until(async () => ((await comments(page))[n] || "").includes("Message from the reviewer:\ncalmer overall"), 3000) && await onScreen(mv2), String((await comments(page))[n]));
   }
+  // A video left with only a mark or a message unsent stays under Yours, in the words Send's label uses.
+  await until(async () => (await page.locator("#prevList > li").count()) === 1, 3000);
+  await page.locator("#prevList > li").nth(0).locator("button.wrong").click();
+  await until(async () => (await sendLabel()) === "Send 1 note back", 2000);
+  const [aw1, aw2] = ["away-one.mp4", "away-two.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 9)); return f; });
+  await openVideo(page, aw1);
+  await onScreen(aw1);
+  await page.fill("#msgText", "slower overall");
+  await openVideo(page, aw2);
+  await onScreen(aw2);
+  await page.click("#swBtn");
+  check("Videos left with only a Still wrong mark or a message unsent stay under Yours, saying what isn't sent",
+    await until(async () => { const r = await swRows(); return r.includes("msgv-v2.mp4 | 1 Still wrong mark not sent") && r.includes("away-one.mp4 | message not sent"); }, 2500), JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
   // Claude's new version while a note is half written waits in the bar: Open there offers to keep the note, and its
   // Send says what Send says.
   const [lv, lv2, lv3] = ["lv.mp4", "lv-v2.mp4", "lv-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 8)); return f; });
@@ -3193,7 +3207,7 @@ try {
   const oldNote = (id) => ({ id, t: 1, tc: "00:00:01:00", rect: null, text: "note " + id, frame: `frames/${id}.jpg`, createdAt: "2026-01-01T00:00:00.000Z" });
   mkReview("answered-old", 45, false, { notes: [oldNote("n1")], carried: [{ ...oldNote("n0"), from: "carried-old" }], lastSent: { notes: [{ id: "n1", tc: "00:00:01:00", text: "note n1", sig: JSON.stringify([1, null, "note n1"]) }], checks: {} } });
   mkReview("carried-old", 45, false); mkReview("waiting-old", 45, false);
-  await page.evaluate(() => localStorage.setItem("fn:pending", JSON.stringify({ "waiting-old": { name: "waiting.mp4", path: "/nowhere/waiting.mp4", unsent: 1, check: 0, answers: null, at: Date.now() } })));
+  await page.evaluate(() => localStorage.setItem("fn:pending", JSON.stringify({ "waiting-old": { name: "waiting.mp4", path: "/nowhere/waiting.mp4", unsent: "1 note not sent", check: 0, answers: null, at: Date.now() } })));
   const inUse = path.join(s.home, "in-use-v2.mp4");
   fs.copyFileSync(CLIP, inUse);
   await claudeRequest(s.home, { path: inUse, previous: "answered-old" });
