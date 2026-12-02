@@ -770,8 +770,9 @@ try {
     nv3 && nv3.title === "Open Claude's new version?" && nv3.body === "You have 2 notes you haven't sent. They stay saved with this version and come back when you open it again."
       && JSON.stringify(nv3.buttons) === JSON.stringify(["Cancel", "Send notes first", "Open new version"]), JSON.stringify(nv3));
   await page.click("#cfCancel");
-  check("Cancel keeps your notes and tells Claude you kept this version open",
-    (await noteCount(page)) === 2 && await until(() => /^declined/.test(readJSON(path.join(s.home, ".spotframe/status.json"))?.message || ""), 2000), JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
+  check("Cancel keeps your notes, the new version waits in the bar, and Claude is told it's waiting there",
+    (await noteCount(page)) === 2 && await until(async () => readJSON(path.join(s.home, ".spotframe/status.json"))?.state === "queued" && (await text(page, "#readyText")) === "Claude's new version of clip-v3.mp4 is ready.", 2000),
+    `${JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json")))} / ${await text(page, "#readyText")}`);
   await page.evaluate(() => { document.getElementById("v").currentTime = 2; });
   await sleep(200);
   await dragBoxNote(page, "temp c", [0.4, 0.2], [0.7, 0.5]);
@@ -1468,8 +1469,8 @@ try {
   check("Keys typed as that dialog appears press none of its buttons", (await visible(page, "#confirm")) && (await page.evaluate(() => document.getElementById("fileLabel").title)) === t1,
     `dialog ${await visible(page, "#confirm")}, on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}`);
   if (await visible(page, "#confirm")) await page.click("#cfCancel");
-  check("Cancel keeps the half-typed note, and Claude's answer becomes that you kept this video open",
-    (await page.inputValue("#cText")) === "half typed" && await until(() => /^declined/.test(readJSON(path.join(s.home, ".spotframe/status.json"))?.message || ""), 2000),
+  check("Cancel keeps the half-typed note, the new version waits in the bar, and Claude's answer becomes that it's waiting there",
+    (await page.inputValue("#cText")) === "half typed" && await until(async () => readJSON(path.join(s.home, ".spotframe/status.json"))?.state === "queued" && (await text(page, "#readyText")).includes("cut-v2.mp4"), 2000),
     `"${await page.inputValue("#cText")}" / ${JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json")))}`);
   // Claude asks again, and then a second time while its first question is still up: the second takes the first's place,
   // and Claude was told you're being asked, so the first still gets its final answer, before the second is announced.
@@ -1485,8 +1486,8 @@ try {
   await until(() => statusNow()?.state === "asking", 4000);
   await sleep(50);
   await claudeRequest(s.home, { path: t2, previous: reviewIdFor(t1) });
-  check("When Claude's next question takes the place of its first, the first is answered that you kept this video open, then the next is announced",
-    await until(async () => (await page.evaluate(() => window.__statuses.length)) >= 3, 3000) && JSON.stringify(await page.evaluate(() => window.__statuses)) === JSON.stringify(["asking", "error (declined)", "asking"])
+  check("When Claude's next question takes the place of its first, the first is answered that it waits in the bar, then the next is announced",
+    await until(async () => (await page.evaluate(() => window.__statuses.length)) >= 3, 3000) && JSON.stringify(await page.evaluate(() => window.__statuses)) === JSON.stringify(["asking", "queued", "asking"])
       && (await text(page, "#cfTitle")) === "Open Claude's new version?", `${JSON.stringify(await page.evaluate(() => window.__statuses))} / ${await text(page, "#cfTitle")}`);
   if (await visible(page, "#confirm")) await page.click("#cfCancel");
   await page.click("#cText");
@@ -1568,7 +1569,7 @@ try {
   await page.focus("#cText");
   await page.keyboard.press("Escape");
   check("With a note half written, one Esc closes Claude's question and keeps the note",
-    await until(async () => !(await visible(page, "#confirm")), 2000) && (await page.inputValue("#cText")) === "half a thought" && await until(() => /^declined/.test(asked()?.message || ""), 2000),
+    await until(async () => !(await visible(page, "#confirm")), 2000) && (await page.inputValue("#cText")) === "half a thought" && await until(() => asked()?.state === "queued", 2000),
     `dialog ${await visible(page, "#confirm")}, note "${await page.inputValue("#cText")}", ${JSON.stringify(asked())}`);
   // The person opens a dialog of their own (File → Open Video…, with the note still half written), and Claude's new
   // version arrives under it: the dialog stays what it was, and the version waits in the bar.

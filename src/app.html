@@ -1165,7 +1165,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const cur = S.overlay;
     if (cur && cur.kind === "confirm") { overlay(null); await cur.settled; }
     await tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
-    askOpen(req.name, (sent) => openVideo({ ...req, sent }), { fromClaude: true, reply, onCancel: () => tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
+    // Cancelled, Claude's new version isn't dropped: it waits in the bar. A video that answers no review can't wait there.
+    askOpen(req.name, (sent) => openVideo({ ...req, sent }), { fromClaude: true, reply, onCancel: () => (req.previous ? offerReady(req, KEPT)
+      : tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" })) });
   }
 
   /* ---------- rounds ---------- */
@@ -2126,7 +2128,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // What goes out is read now, and the result is recorded for this review: another video can be on screen
     // by the time the answer comes ("Send notes first", then Claude's new version).
     const rid = S.id, name = S.video.name, prevSent = S.sentAt || 0, prevMessage = S.message, prevList = S.lastSent, gone = withdrawn();
-    const was = shownRound(), acked = !!(prevSent && was && was.report);
+    // Claude reported on the Send before: on the round on screen, or on this review's own, its new version waiting in the bar.
+    const was = shownRound(), own = roundOf(rid), acked = !!(prevSent && ((was && was.report) || (own && own.report)));
     const message = $("msgText").value.trim();
     S.sentAt = Date.now();
     // The screen follows this review's round from now on: the one it followed for the review this version answers ends.
