@@ -2411,7 +2411,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     };
     // The prompt to paste is copied only when it's needed: with no session attached, or when the comment can't be sent.
     // A reply is copied whole: it is the answer itself.
-    const prompt = reply !== null ? text : `Apply the Spotframe review in ${dirOf(rid)}/${skillPhrase()}`;
+    // The clipboard has no length limit: after the line a person recognises when they paste it comes the whole review,
+    // as the comment would say it.
+    const prompt = reply !== null ? text : `Apply the Spotframe review in ${dirOf(rid)}/${skillPhrase()}\n\n` + commentText(u, !!prevList, message, acked, Infinity);
     if (routeKind() === "code") {
       S.comments.anchorFor($("side"))
         .then((anchor) => S.comments.sendToClaude({ anchor, text }))

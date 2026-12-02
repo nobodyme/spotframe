@@ -50,7 +50,7 @@ If one of these asks for approval, the setup isn't done: tell the person to clic
 
 ## Apply a review
 
-A review arrives as a comment on the Spotframe artifact starting with `Spotframe review of`, as the end of the helper's wait, or pasted by the person (`Apply the Spotframe review in ~/.spotframe/reviews/<id>/`).
+A review arrives as a comment on the Spotframe artifact starting with `Spotframe review of`, as the end of the helper's wait, or pasted by the person (`Apply the Spotframe review in ~/.spotframe/reviews/<id>/`, then the review as a comment would give it).
 
 1. Report `received` (see "Report progress"), and if it came as a comment, reply in its thread in one line that you're on it. The review id is the folder name in the comment's "Review folder" line. Notes marked `[new]` were added since the last Send, and ones marked `[edited]` reworded.
 2. Read `reviews/<id>/review.json`:

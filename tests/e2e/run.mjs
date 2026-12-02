@@ -2171,9 +2171,10 @@ try {
   await page.evaluate(() => { window.__SF_CONFIG.sendError = "unavailable"; });
   await watchClipboard(page);
   await page.click("#sendBtn");
-  check("A Send that can't reach Claude Code copies the prompt to paste, and says so",
+  check("A Send that can't reach Claude Code copies the prompt to paste, with what the comment would have said, and says so",
     await until(async () => (await text(page, "#toast")) === "Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude.", 3000)
-      && JSON.stringify(await copied(page)) === JSON.stringify([`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`]), `${await text(page, "#toast")} / ${JSON.stringify(await copied(page))}`);
+      && (await copied(page)).length === 1 && (await copied(page))[0].startsWith(`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/\n\nSpotframe review of clip.mp4`)
+      && /\n- \[new\] .*one more\n/.test((await copied(page))[0]), `${await text(page, "#toast")} / ${JSON.stringify(await copied(page))}`);
   // Claude needs you: the message box answers it. The note still unsent goes too, after the answer.
   await page.evaluate(() => { window.__SF_CONFIG.sendError = null; });
   fs.writeFileSync(going, JSON.stringify({ step: "error", detail: "Which logo should I use?" }));
@@ -2215,15 +2216,15 @@ try {
   await watchClipboard(page);
   const prompt1 = `Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`;
   await page.click("#sendBtn");
-  check("Pressing it copies the prompt to paste and writes done.json",
+  check("Pressing it copies the prompt to paste, the instruction first and then the review, and writes done.json",
     await until(() => readJSON(path.join(s.home, ".spotframe/done.json"))?.review === reviewIdFor(CLIP), 3000)
-      && JSON.stringify(await copied(page)) === JSON.stringify([prompt1]), JSON.stringify(await copied(page)));
+      && (await copied(page)).length === 1 && (await copied(page))[0].startsWith(prompt1 + "\n\nSpotframe review of clip.mp4: 1 note") && /\nNotes:\n- .*: a note\n/.test((await copied(page))[0]), JSON.stringify(await copied(page)));
   const copiedFoot = () => page.evaluate(() => ({ line: document.getElementById("claudeLine").hidden ? null : document.getElementById("claudeText").textContent, steps: !document.getElementById("steps").hidden, foot: document.getElementById("foot").innerText }));
   check("Then one line says it's copied and where to paste it, and nothing says Sent",
     await until(async () => { const f = await copiedFoot(); return f.line === "Copied. Paste it into a Claude Code chat." && !f.steps && !/Sent/.test(f.foot + await text(page, "#sendBtn")); }, 2000)
       && (await page.locator("#noteList .sentmark").count()) === 0, JSON.stringify(await copiedFoot()) + " / " + await text(page, "#sendBtn"));
   await page.click("#copyAgain");
-  check("Copy again copies the same prompt again", await until(async () => JSON.stringify(await copied(page)) === JSON.stringify([prompt1, prompt1]), 2000), JSON.stringify(await copied(page)));
+  check("Copy again copies the same prompt again", await until(async () => { const c = await copied(page); return c.length === 2 && c[1] === c[0]; }, 2000), JSON.stringify(await copied(page)));
   // Away and back, and minutes later: still the one line, with no timers and no guesses about a session.
   const other = path.join(s.home, "other.mp4");
   fs.copyFileSync(CLIP, other); fs.appendFileSync(other, Buffer.alloc(8));
@@ -2264,6 +2265,16 @@ try {
   check("It copies the reply itself, and says to paste it",
     await until(async () => ((await copied(page)).at(-1) || "").startsWith("Spotframe reply on the review of clip.mp4") && (await copiedFoot()).line === "Copied. Paste it into a Claude Code chat.", 3000),
     JSON.stringify((await copied(page)).at(-1)) + " / " + JSON.stringify(await copiedFoot()));
+  // A second copy, after a note is deleted and another added: the text says what changed, as a second Send would.
+  await typedNote(page, "a later note");
+  await until(async () => (await noteCount(page)) === 2, 3000);
+  { const li = page.locator("#noteList > li", { hasText: "a note" }).first(); await li.hover(); await li.locator('button[aria-label="Delete note"]').click(); await confirmDialog(page); await page.click("#cfOk"); }
+  await until(async () => (await noteCount(page)) === 1, 3000);
+  const nCopied = (await copied(page)).length;
+  await page.click("#sendBtn");
+  const copy2 = await until(async () => (await copied(page))[nCopied], 3000);
+  check("A second Copy for Claude says what changed since the first: the note withdrawn and the one that's new",
+    !!copy2 && copy2.startsWith(prompt1 + "\n\n") && /\nWithdrawn since the last Send: 1 note [^\n]*:\n- .*: a note\n/.test(copy2) && /\n- \[new\] .*a later note\n/.test(copy2), String(copy2));
   check("No script errors in the no-session session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
