@@ -48,15 +48,16 @@
   sf.waiting = (p) => (holds[p] ? holds[p].waiting : 0);
   for (const p of cfg.hold || []) sf.hold(p);
   const gate = async (op, p) => {
+    if (access !== "granted") throw new Error("EPERM: file access is off");
     if (op === "readFile") sf.reads[p] = (sf.reads[p] || 0) + 1;
     const h = holds[p];
     if (h && h.ops.includes(op)) { h.waiting++; await h.until; }
   };
   const fs = {
     readFile: async (p, enc) => { await gate("readFile", p); return enc ? call("readFile", p, enc) : fromB64(await call("readFile", p, null)); },
-    writeFile: (p, data) => call("writeFile", p, typeof data === "string" ? { text: data } : { b64: toB64(data) }),
+    writeFile: async (p, data) => { await gate("writeFile", p); return call("writeFile", p, typeof data === "string" ? { text: data } : { b64: toB64(data) }); },
     appendFile: (p, data) => call("appendFile", p, { text: String(data) }),
-    mkdir: (p, o) => call("mkdir", p, o || {}),
+    mkdir: async (p, o) => { await gate("mkdir", p); return call("mkdir", p, o || {}); },
     stat: async (p) => { await gate("stat", p); return call("stat", p); },
     exists: (p) => call("exists", p),
     rm: (p, o) => call("rm", p, o || {}),
@@ -90,6 +91,8 @@
     return proc;
   }
   let access = cfg.access || "granted";
+  // The person turns file access off or on while the app runs: what the permission check and every file call answer.
+  sf.setAccess = (st) => { access = st; };
   const installed = {
     install: { state: async () => "installed", request: async () => "installed" },
     permissions: {

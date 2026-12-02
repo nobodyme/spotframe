@@ -362,6 +362,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .start li + li { box-shadow: inset 0 1px 0 var(--bd); }
 .start .m { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 600 11px var(--mono); box-shadow: inset 0 0 0 1.5px var(--t3); color: var(--t3); }
 .start .now .m { box-shadow: inset 0 0 0 1.5px var(--ice); color: var(--ice); }
+.start [data-mark="optional"] .m { box-shadow: none; outline: 1.5px dashed var(--t3); outline-offset: -1.5px; }
+.start [data-mark="notice"] .m { box-shadow: inset 0 0 0 1.5px var(--warn); color: var(--warn); }
 .start .w b { display: block; color: var(--t1); font-weight: 500; font-size: 13px; }
 .start .later .w b { color: var(--t3); }
 .start .w span { display: block; font-size: 12px; color: var(--t2); }
@@ -564,7 +566,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       </div>
       <div class="sgroup" id="setupBad" hidden>
         <h2>Claude Code's settings file is damaged</h2>
-        <p>Spotframe can't add its permissions to it, so Claude Code will ask you each time instead.</p>
+        <p>Spotframe can't add its permissions to it, so Claude Code will ask you each time instead. To fix it, ask Claude Code to repair its settings file.</p>
         <p class="aside">The file is <code>~/.claude/settings.json</code>.</p>
       </div>
     </div>
@@ -1048,7 +1050,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // The notes that couldn't be read go beside the new ones, not under them.
       if (aside) await S.fs.copyFile(dir + "/review.json", `${dir}/review-unreadable-${Date.now()}.json`);
       await S.fs.writeFile(dir + "/review.json", JSON.stringify(data, null, 2), "utf8");
-    } catch (e) { if (aside && S.screenN === screen) S.unreadable = true; console.warn(e); alertMsg("Couldn't save your notes. They stay on screen, and Spotframe tries again with your next change."); }
+    } catch (e) { if (aside && S.screenN === screen) S.unreadable = true; console.warn(e); saveFailed("Couldn't save your notes. They stay on screen, and Spotframe tries again with your next change.", save); }
     notePending();
   }
 
@@ -1769,10 +1771,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const blob = await shot;
       if (S.screenN !== screen) return;
       S.urls[rid + "/" + id] = URL.createObjectURL(blob);
-      try {
+      const writeFrame = async () => {
         await S.fs.mkdir(dirOf(rid) + "/frames", { recursive: true });
         await S.fs.writeFile(dirOf(rid) + "/" + saved.frame, new Uint8Array(await blob.arrayBuffer()));
-      } catch (e) { console.warn(e); alertMsg("Couldn't save this note's frame picture. The note is kept, but Claude won't see the picture."); }
+      };
+      try { await writeFrame(); }
+      catch (e) { console.warn(e); saveFailed("Couldn't save this note's frame picture. The note is kept, but Claude won't see the picture.", writeFrame); }
       if (S.screenN !== screen) return;
       S.notes.push(saved); S.notes.sort((a, b) => a.t - b.t);
       await save(); render();
@@ -2252,9 +2256,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     renderRouteFail();
     $("routeText").textContent = k === "code"
       ? (thread ? `Your notes go to the Claude Code session Spotframe is attached to, which hands this video to its own session, “${thread.name}”.` : "Your notes go to the Claude Code session Spotframe is attached to, and Claude's progress shows here.")
-        + " To use another session, open Spotframe from that session."
+        + " To use another session, paste your Spotframe link into it."
       : S.claudeHere === "no_session"
-          ? "No Claude Code session has Spotframe attached right now, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat. To send straight to Claude Code, open Spotframe from the session you want."
+          ? "No Claude Code session has Spotframe attached right now, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat. To send straight to Claude Code, paste your Spotframe link into the session you want."
           : "Spotframe can't send to Claude Code from here, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat.";
   }
   $("routeBtn").onclick = () => {
@@ -2552,7 +2556,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("setupMain").hidden = !!st.bad; $("setupBad").hidden = !st.bad;
     $("setupState").textContent = st.bad ? ""
       : ready ? "Up to date" + (at ? " · guide updated " + new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "") + "."
-        : "Without them, Claude Code asks you each time.";
+        : newCards === 1 ? "Without it, Claude Code asks you each time." : "Without them, Claude Code asks you each time.";
     $("setupWrite").textContent = ready ? "Done" : st.bad ? "OK" : "Allow";
     $("guideWhat").textContent = guide === SKILL && helper === HELPER ? "The guide Claude reads is installed in" : "Also installs the guide Claude reads, in";
     $("setupClose").hidden = ready || !!st.bad;
@@ -2591,7 +2595,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         await S.fs.writeFile(SETTINGS_PATH, JSON.stringify(settings, null, 2) + "\n", "utf8");
       }
       await refreshSetup(); overlay(null, "done"); toast("Claude Code is set up for Spotframe. Sessions you start from now on use it.");
-    } catch (e) { console.warn(e); $("setupState").textContent = "Couldn't save the files Claude Code needs. Try again, or report a bug from the Help menu."; }
+    } catch (e) { console.warn(e); $("setupState").textContent = "Couldn't save the files Claude Code needs. Try again, or report a bug from the Help menu."; $("setupWrite").textContent = "Try again"; }
   };
 
   // The start screen: what the window shows before a video is open, from S.access and S.setup alone. Starting… says
@@ -2616,14 +2620,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (now === "asking" || now === "denied") {
       rows.push(["now", "Turn on file access", now === "denied" ? "It's off. Spotframe needs it so your notes and frames reach Claude." : "So your notes and frames reach Claude.", [["Turn on", "pri", turnOnAccess]]]);
       // The setup can't be read yet. It's listed as still to come unless it was set up or skipped here before.
-      if (!lsGet("fn:setupAt") && !lsGet("fn:setupSkip")) rows.push(["later", "Let Claude Code pick up your reviews"]);
+      if (!lsGet("fn:setupAt") && !lsGet("fn:setupSkip")) rows.push(["later", "Let Claude Code pick up your reviews", null, [], ""]);
     }
     else if (now !== "ready" || !setup || setup.state === "ready" || setupSkipped()) {}
     else if (setup.state === "new") rows.push(["now", "Allow one more thing for Claude Code",
-      "New in this version: " + PERMS.filter(([, rules]) => rules.some((r) => setup.missing.includes(r))).map((x) => x[2]).join(", ") + ".",
-      [["Not now", "", skipSetup], ["Review…", "pri", openSetup]]]);
-    else if (setup.state === "bad") rows.push(["now", "Claude Code's settings file is damaged", "Spotframe can't add its permissions, so Claude Code will ask you each time instead.", [["OK", "", skipSetup]]]);
-    else rows.push(["now", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Not now", "", skipSetup], ["Set up…", "pri", openSetup]]]);
+      "New in this update: " + PERMS.filter(([, rules]) => rules.some((r) => setup.missing.includes(r))).map((x) => x[2]).join(", ") + ".",
+      [["Not now", "", skipSetup], ["Review…", "sec", openSetup]], ""]);
+    else if (setup.state === "bad") rows.push(["now", "Claude Code's settings file is damaged", "Spotframe can't add its permissions, so Claude Code will ask you each time instead. To fix it, ask Claude Code to repair its settings file.", [["OK", "", skipSetup]], "!"]);
+    else rows.push(["now", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Not now", "", skipSetup], ["Set up…", "sec", openSetup]], ""]);
     if (rows.length) rows.push(now === "ready" ? ["now", "Open a video", "Or drop one on the window.", [["Open video…", "pri", pick]]] : ["later", "Open a video"]);
     const opening = !S.video && !!openingText;
     card.classList.toggle("opening", opening);
@@ -2634,11 +2638,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("openStop").hidden = !(opening && openingStop); $("openStop").onclick = (opening && openingStop) || null;
     $("emptyAccess").hidden = !view.label; $("emptyAccess").textContent = view.label || ""; $("emptyAccess").onclick = view.onClick || null;
     list.hidden = !rows.length; list.textContent = "";
-    rows.forEach(([cls, title, sub, acts = []], i) => {
+    // Only a step you must take is numbered: an optional one has an empty mark, a notice "!". One filled button: the step on now.
+    let step = 0;
+    rows.forEach(([cls, title, sub, acts = [], mark]) => {
       const li = el("li", cls), w = el("span", "w"), a = el("span", "acts");
       w.append(el("b", null, title)); if (sub) w.append(el("span", null, sub));
       for (const [label, kind, fn] of acts) { const b = el("button", "btn " + kind, label); b.onclick = fn; a.append(b); }
-      li.append(el("span", "m", String(i + 1)), w, a); list.append(li);
+      if (mark !== undefined) li.dataset.mark = mark ? "notice" : "optional";
+      li.append(el("span", "m", mark !== undefined ? mark : String(++step)), w, a); list.append(li);
     });
   }
 
@@ -2917,21 +2924,42 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const accessState = (desk) => desk.permissions.state("full-access").catch(() => "unavailable");
   // The desktop app answers "prompt" before it has asked, and can answer "unavailable" while it is still loading this window.
   const accessAnswer = (st) => (st === "granted" ? startDesktop() : access(st === "denied" ? "denied" : "asking"));
-  async function turnOnAccess() {
-    // Called from the Turn on button's click, so the app can show its own Allow dialog.
+  // Asks the desktop app to turn file access on, from a Turn on button's click so it can show its own Allow dialog.
+  // Says what it is now: "granted", "denied", another state, or null when the app couldn't be asked.
+  async function requestAccess() {
     const desk = S.desk;
     let r = null;
     try { r = await desk.permissions.request(["full-access"]); }
-    catch (e) { toast(ACCESS_HELP, 8000); return; }
+    catch (e) { toast(ACCESS_HELP, 8000); return null; }
     const st = r && r["full-access"];
     if (st === "denied") {
       try { await desk.permissions.manage(); }
       catch (e) { toast(ACCESS_HELP, 8000); }
-      return (await accessState(desk)) === "granted" ? startDesktop() : access("denied");
+      return (await accessState(desk)) === "granted" ? "granted" : "denied";
     }
-    accessAnswer(st || "unavailable");
     if (st !== "granted") toast(ACCESS_HELP, 8000);
+    return st || "unavailable";
   }
+  async function turnOnAccess() {
+    const st = await requestAccess();
+    if (st) accessAnswer(st);
+  }
+  // File access turned off while the app runs: a save that fails checks it, and the error bar says so, with the same
+  // Turn on. Once it's on again (Turn on, or Spotframe → Permissions and back to the window), the bar goes and the
+  // saves that failed run again.
+  let accessRetry = [];
+  async function saveFailed(text, retry) {
+    if (!S.desk || (await accessState(S.desk)) === "granted") return alertMsg(text);
+    accessRetry.push(retry);
+    banner("Spotframe's file access is off, so your notes can't be saved.", "Turn on", async () => { await requestAccess(); accessBack(); });
+  }
+  async function accessBack() {
+    if (!accessRetry.length || (await accessState(S.desk)) !== "granted") return;
+    const todo = accessRetry; accessRetry = [];
+    banner(null);
+    for (const f of todo) await f().catch((e) => console.warn(e));
+  }
+  window.addEventListener("focus", accessBack);
   async function setupAccess(desk) {
     // Asked again every 3 s and when the window comes forward, until it's on.
     const check = async () => { if (!filesOn()) accessAnswer(await accessState(desk)); };

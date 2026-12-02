@@ -97,7 +97,9 @@ Every open goes through `openVideo(req)`: `req` is `{ path | file, name, previou
 | `reading` | file access on, the Claude Code setup not read yet | Starting…, so no step shows that might not apply |
 | `ready` | setup read | the setup step if it needs you, then Open video; with nothing to decide, the plain drop screen |
 
-`init` moves to `browser` or starts `setupAccess`, which asks for the access state now, every 3 s and on focus until it's on; Turn on (`turnOnAccess`) asks the desktop app. Access granted runs `startDesktop`: `reading`, then `ready` once `refreshSetup` has run. Access turned off while the app runs isn't noticed: the next save fails with the error bar.
+Only a step the person must take is numbered: the optional Claude Code setup has an empty mark and a damaged settings file a "!", and each card has one filled button, the step that is on now.
+
+`init` moves to `browser` or starts `setupAccess`, which asks for the access state now, every 3 s and on focus until it's on; Turn on (`turnOnAccess`) asks the desktop app. Access granted runs `startDesktop`: `reading`, then `ready` once `refreshSetup` has run. Access turned off while the app runs is noticed only when a save fails (`saveFailed`): the error bar says file access is off, with the same Turn on (`requestAccess`), and once it's on again (that button, or the window coming forward) the bar goes and the failed saves run again. Claude's requests and progress aren't read meanwhile, and nothing says so.
 
 ## Testing
 

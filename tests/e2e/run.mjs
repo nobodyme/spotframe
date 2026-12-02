@@ -139,6 +139,10 @@ try {
   check("Before Claude Code is set up, the start screen offers the setup or Not now, then Open video; file access, already on, isn't listed",
     await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up…", "now | Open a video | Open video…"]), 3000),
     JSON.stringify(await startSteps()));
+  // Each row's mark (a number only for a step you must take) and its filled button: one per screen.
+  const startMarks = () => page.$$eval("#startList li", (lis) => lis.map((li) => li.querySelector(".m").textContent + ":" + [...li.querySelectorAll(".btn.pri")].map((b) => b.textContent).join("+")));
+  check("The optional setup isn't numbered like a step you must take, and Open video… is the one filled button",
+    JSON.stringify(await startMarks()) === JSON.stringify([":", "1:Open video…"]), JSON.stringify(await startMarks()));
   check("There's no setup banner over the start screen any more", !(await visible(page, "#banner")), await text(page, "#banner"));
   // The shortcut bar shows only the shortcuts that apply; the Keyboard Shortcuts sheet keeps them all.
   const hintShown = () => page.$$eval(".hint .hkeys > span", (ss) => ss.filter((x) => !x.hidden).map((x) => x.textContent.trim()).join(" | "));
@@ -214,6 +218,9 @@ try {
     await until(async () => /^Claude Code's settings file is damaged.*Claude Code will ask you each time instead/.test(await text(page, "#startList li:first-child .w")), 2000)
       && (await startSteps())[0].endsWith("| OK")
       && !/json|~\//i.test(await text(page, "#startList")), await text(page, "#startList"));
+  check("The damaged settings file is a notice, not a numbered step, and says what to do about it",
+    (await text(page, "#startList li:first-child .w")).includes("To fix it, ask Claude Code to repair its settings file.") && JSON.stringify(await startMarks()) === JSON.stringify(["!:", "1:Open video…"]),
+    `${await text(page, "#startList li:first-child .w")} / ${JSON.stringify(await startMarks())}`);
   await page.click('#startList li:first-child button:has-text("OK")', { timeout: 2000 }).catch(() => {});
   check("OK puts that row away, and the start screen is the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
   await clickMenu(page, ["Help", "Set Up Claude Code…"]);
@@ -221,7 +228,7 @@ try {
     text: document.querySelector("#setup .sbody").innerText, buttons: [...document.querySelectorAll("#setup .sf button")].filter((b) => b.offsetParent).map((b) => b.textContent) }));
   const bad = await badSheet();
   check("With that file, the setup sheet offers no Allow: it says the file is damaged and Claude Code will ask each time, with one button to close and the path on a line of its own",
-    !!bad && JSON.stringify(bad.buttons) === '["OK"]' && /^Claude Code's settings file is damaged\n/.test(bad.text) && /will ask you each time instead/.test(bad.text)
+    !!bad && JSON.stringify(bad.buttons) === '["OK"]' && /^Claude Code's settings file is damaged\n/.test(bad.text) && /will ask you each time instead/.test(bad.text) && /To fix it, ask Claude Code to repair its settings file\./.test(bad.text)
       && /\n.*~\/\.claude\/settings\.json/.test(bad.text) && !/Allow|valid JSON|two permissions/.test(bad.text), JSON.stringify(bad));
   await page.click("#setupWrite");
   check("OK closes it and leaves the file as it is", await until(async () => !(await visible(page, "#setup")), 2000) && fs.readFileSync(settingsFile, "utf8") === "{ not json");
@@ -239,7 +246,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   check("A rule the earlier setup lacked brings the step back, naming only what's new",
     await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Allow one more thing for Claude Code | Not now+Review…", "now | Open a video | Open video…"]), 3000)
-      && (await text(page, "#startList li:first-child")).includes("show you each new version") && !(await text(page, "#startList li:first-child")).includes("read your notes"),
+      && (await text(page, "#startList li:first-child")).includes("New in this update: show you each new version.") && !(await text(page, "#startList li:first-child")).includes("read your notes"),
     JSON.stringify(await startSteps()));
   await page.click('#startList li:first-child button:has-text("Not now")');
   check("Not now skips it, and the start screen goes back to the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
@@ -250,6 +257,8 @@ try {
   const oneNew = await page.evaluate(() => ({ intro: document.getElementById("setupIntro").textContent, on: ["permNotes", "permOpen"].map((id) => !!document.querySelector(`#${id} .ontag`)?.offsetParent).join() }));
   check("With one permission new, the sheet says one more, not two, and marks the other On",
     /^Claude Code gets one more permission,/.test(oneNew.intro) && oneNew.on === "true,false", JSON.stringify(oneNew));
+  check("With one permission new, the sheet says what happens without it, not without them",
+    (await text(page, "#setupState")) === "Without it, Claude Code asks you each time.", await text(page, "#setupState"));
   await page.click("#scriptMore");
   check("What the script does opens a plain summary", await visible(page, "#scriptExplain") && (await text(page, "#scriptExplain")).includes("Wait for you"), await text(page, "#scriptExplain"));
   await page.click("#setupWrite");
@@ -280,7 +289,7 @@ try {
   const JARGON = /\/artifacts|app's link|app's comments|review comment/i;
   await page.click("#routeBtn");
   check("Where Send goes, with a session attached, says in plain words where the notes go and how to use another session",
-    await until(async () => /^Your notes go to the Claude Code session/.test(await text(page, "#routeText")) && /another session/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+    await until(async () => /^Your notes go to the Claude Code session/.test(await text(page, "#routeText")) && /To use another session, paste your Spotframe link into it\./.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
   await page.click("#routeBtn");
   const tops = await until(async () => {
     const t = await page.evaluate(() => ["#frame", "#side", ".top", "#openBtn"].map((q) => document.querySelector(q).getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), h: Math.round(r.height) })));
@@ -959,6 +968,8 @@ try {
   check("With access off on a first run, the start screen lists file access, the Claude Code setup to come, and Open video, which waits",
     await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["now | Turn on file access", "later | Let Claude Code pick up your reviews", "later | Open a video"]) && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
     await text(page, "#empty"));
+  check("With access off, the two steps you must take are numbered, the setup to come isn't, and Turn on is the one filled button",
+    JSON.stringify(await startMarks()) === JSON.stringify(["1:Turn on", ":", "2:"]), JSON.stringify(await startMarks()));
   check("With access off, there's no separate file-access banner", !(await visible(page, "#banner")), await text(page, "#banner"));
   await page.evaluate(() => {
     const dt = new DataTransfer();
@@ -991,6 +1002,24 @@ try {
   await againS.context.close();
   page = s.page;
   check("No script errors in the access session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+  // File access turned off while a video is open: a save that fails says why, and turning it back on saves the note.
+  s = await session("access-lost", { access: "granted" });
+  page = s.page;
+  await openVideo(page, CLIP);
+  await page.evaluate(() => window.__sf.setAccess("denied"));
+  await typedNote(page, "saved after access is back");
+  check("With file access turned off while the app runs, saving a note says so, with Turn on",
+    await until(async () => (await text(page, "#bannerText")) === "Spotframe's file access is off, so your notes can't be saved." && (await text(page, "#bannerBtn")) === "Turn on", 3000),
+    `${await text(page, "#bannerText")} / ${await text(page, "#bannerBtn")}`);
+  await page.evaluate(() => window.__sf.setAccess("granted"));
+  await page.click("#bannerBtn");
+  const lostDir = () => { const r = path.join(s.home, ".spotframe/reviews"); return fs.existsSync(r) ? fs.readdirSync(r).map((d) => path.join(r, d))[0] : null; };
+  check("Turned back on, the bar goes and the note and its frame picture are saved",
+    await until(async () => !(await visible(page, "#banner")) && readJSON(path.join(lostDir() || "/none", "review.json"))?.notes.length === 1
+      && fs.readdirSync(path.join(lostDir(), "frames")).length === 1, 3000),
+    `${await text(page, "#banner")} / ${lostDir() && fs.existsSync(path.join(lostDir(), "review.json")) ? fs.readFileSync(path.join(lostDir(), "review.json"), "utf8").slice(0, 200) : "no review"}`);
+  check("No script errors in the access-lost session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
   /* ================= 13b. Review copies ================= */
@@ -2312,7 +2341,7 @@ try {
   await openVideo(page, CLIP);
   await page.click("#routeBtn");
   check("Where Send goes, with no session attached, says Send copies a prompt to paste and how to send straight to Claude Code, in plain words",
-    await until(async () => /copies a prompt/.test(await text(page, "#routeText")) && /open Spotframe from/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+    await until(async () => /copies a prompt/.test(await text(page, "#routeText")) && /paste your Spotframe link into the session you want/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
   await page.click("#routeBtn");
   await typedNote(page, "a note");
   check("With no session attached, the button says it copies for Claude", await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (1 note)", 3000), await text(page, "#sendBtn"));
@@ -2652,6 +2681,7 @@ try {
   await page.click("#setupWrite");
   check("Setup that can't save its files says so in plain words, without an error code or a temporary path",
     await until(async () => /^Couldn't save the files Claude Code needs\./.test(await text(page, "#setupState")), 3000) && !/ENOTDIR|mkdir|\//.test(await text(page, "#setupState")), await text(page, "#setupState"));
+  check("After that, the sheet's button reads Try again, not Allow", (await text(page, "#setupWrite")) === "Try again", await text(page, "#setupWrite"));
   check("No script errors in the setup-can't-save session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

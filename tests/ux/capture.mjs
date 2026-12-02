@@ -64,7 +64,8 @@ await run("A", "reading the setup", async () => {
 await run("A", "access off", async () => {
   const s = await start({ access: "prompt" }, { setUp: false });
   await until(async () => (await stepsOf(s.page)).length === 3);
-  await A(s.page, "first-run-access-off", "First run, file access not given yet: three numbered steps, only the first one live.", "opening the installed app for the first time (access “prompt”, Claude Code never set up).");
+  await A(s.page, "first-run-access-off", "First run, file access not given yet: two numbered steps with the optional setup between them unnumbered; Turn on is the one filled button.", "opening the installed app for the first time (access “prompt”, Claude Code never set up).");
+  await small(s.page, () => shot("K", s.page, "small-first-run-access-off", "First run, file access not given yet, in the smallest window.", "resizing to 960×600."));
   await done(s, "access off");
 });
 
@@ -86,7 +87,8 @@ await run("A", "never set up → set up", async () => {
   const s = await start({ access: "granted" }, { setUp: false });
   const { page } = s;
   await until(async () => (await stepsOf(page)).length === 2);
-  await A(page, "access-on-claude-never-set-up", "File access on, Claude Code never set up: the setup step with Skip / Set up…, then Open a video.", "opening the app with access granted and no Spotframe rules or guide in ~/.claude.");
+  await A(page, "access-on-claude-never-set-up", "File access on, Claude Code never set up: the optional setup row, unnumbered, with Not now / Set up…, then step 1 Open a video, the one filled button.", "opening the app with access granted and no Spotframe rules or guide in ~/.claude.");
+  await small(page, () => shot("K", page, "small-access-on-claude-never-set-up", "File access on, Claude Code never set up, in the smallest window.", "resizing to 960×600."));
   await page.click('#startList button:has-text("Set up…")');
   await until(() => visible(page, "#setup"));
   await B(page, "setup-sheet", "The setup sheet as first opened.", "pressing Set up… on the start screen.");
@@ -131,7 +133,8 @@ await run("A", "one new permission", async () => {
   setUpHome(home, RULES.slice(0, 2));
   const s2 = await start({ access: "granted" }, { home, setUp: false });
   await until(async () => (await stepsOf(s2.page)).length === 2);
-  await A(s2.page, "one-new-permission", "A version that needs one permission the earlier setup didn't have.", "opening the app in a home whose Claude Code settings have two of the three Spotframe rules.");
+  await A(s2.page, "one-new-permission", "An update that needs one permission the earlier setup didn't have: an optional row with Review…, then Open video….", "opening the app in a home whose Claude Code settings have two of the three Spotframe rules.");
+  await small(s2.page, () => shot("K", s2.page, "small-one-new-permission", "One new permission, in the smallest window.", "resizing to 960×600."));
   await s2.page.click('#startList button:has-text("Review…")');
   await until(() => visible(s2.page, "#setup"));
   await B(s2.page, "setup-sheet-one-new", "The setup sheet when one permission is new: that card is outlined and tagged New.", "pressing Review… on the start screen.");
@@ -144,7 +147,8 @@ await run("A", "settings invalid", async () => {
   fs.writeFileSync(path.join(home, ".claude/settings.json"), "{ not json");
   const s = await start({ access: "granted" }, { home, setUp: false });
   await until(async () => (await stepsOf(s.page)).length === 2);
-  await A(s.page, "settings-invalid", "Claude Code's settings file is damaged (isn't valid JSON).", "opening the app in a home whose ~/.claude/settings.json is broken.");
+  await A(s.page, "settings-invalid", "Claude Code's settings file is damaged (isn't valid JSON): a notice marked “!”, saying to ask Claude Code to repair it, with OK.", "opening the app in a home whose ~/.claude/settings.json is broken.");
+  await small(s.page, () => shot("K", s.page, "small-settings-invalid", "The damaged settings notice, in the smallest window.", "resizing to 960×600."));
   await clickMenu(s.page, ["Help", "Set Up Claude Code…"]);
   await until(() => visible(s.page, "#setup"));
   await B(s.page, "setup-sheet-settings-invalid", "The setup sheet when the settings file can't be added to: no Allow, one OK.", "Help → Set Up Claude Code… (the start screen's row has only OK).");
@@ -161,8 +165,20 @@ await run("A", "setup can't write", async () => {
   await until(() => visible(s.page, "#setup"));
   await s.page.click("#setupWrite");
   await until(async () => (await text(s.page, "#setupState")).startsWith("Couldn't"), 3000);
-  await B(s.page, "setup-sheet-write-failed", "Setup couldn't write its files: the footer shows the raw error.", "pressing Allow in a home where ~/.claude/skills can't be written (a file is in the way).");
+  await B(s.page, "setup-sheet-write-failed", "Setup couldn't write its files: the footer says so in plain words and the button reads Try again.", "pressing Allow in a home where ~/.claude/skills can't be written (a file is in the way).");
   await done(s, "setup can't write");
+});
+
+await run("A", "file access lost", async () => {
+  // File access turned off while a video is open: the next save says so, with Turn on.
+  const s = await start({ access: "granted" }); const { page, home } = s;
+  await openVideo(page, filmAs(home, "harbor-launch.mp4", film("harbor-v1"))); await settle(page);
+  await page.evaluate(() => window.__sf.setAccess("denied"));
+  await page.click("#cText"); await page.keyboard.insertText("The logo sits too low here"); await page.keyboard.press("Enter");
+  await waitAlert(page, /file access is off/);
+  await A(page, "access-lost-bar", "File access was turned off while the app ran: the error bar says notes can't be saved, with Turn on.", "turning file access off with a video open, then adding a note.");
+  await small(page, () => shot("K", page, "small-access-lost-bar", "The file-access-off bar, in the smallest window.", "resizing to 960×600."));
+  await done(s, "file access lost");
 });
 
 await run("A", "browser tab", async () => {
