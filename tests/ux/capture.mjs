@@ -603,7 +603,7 @@ await run("I", "errors", async () => {
   const s = await start(); const { page, home, sf } = s;
   const V = filmAs(home, "harbor-launch.mp4", film("harbor-v1"));
   await openVideo(page, V); await settle(page);
-  writeOpen(sf, path.join(home, "Movies/harbor-launch-v2.mp4"), null); await waitAlert(page, /isn't at that path/);
+  writeOpen(sf, path.join(home, "Movies/harbor-launch-v2.mp4"), null); await waitAlert(page, /isn't where it was/);
   await I(page, "file-gone", "Claude asks to open a file that isn't there.", "Claude running the helper with a path that doesn't exist.");
   await hideToast(page);
   writeOpen(sf, path.join(home, "Movies"), null); await waitAlert(page, /folder/);
@@ -640,7 +640,7 @@ await run("I", "errors", async () => {
   const s2 = await start({ access: "granted", ffmpeg: "/opt/homebrew/bin/ffmpeg", copySource: film("harbor-v1") }, { extraInit: `(() => { const u = window.claude.use; window.claude.use = async (n) => { const c = await u(n); if (n === "desktop" && c.childProcess && !c.childProcess.__slow) { const sp = c.childProcess.spawn; c.childProcess.spawn = (...a) => { const p = sp(...a), on = p.on; p.on = (e, f) => on(e, (...x) => setTimeout(() => f(...x), 6000)); return p; }; c.childProcess.__slow = true; } return c; }; })();` });
   const odd2 = path.join(s2.home, "interview-prores.mov"); fs.writeFileSync(odd2, Buffer.alloc(4096, 7));
   await s2.page.evaluate((f) => { window.__sf.nextPick = f; }, odd2); await s2.page.click("#emptyOpen"); await until(async () => /playable copy.*%/.test(await text(s2.page, "#emptyTitle")), 8000);
-  await I(s2.page, "making-review-copy", "A ProRes file: ffmpeg makes a playable copy, with a percentage in the card in the middle.", "choosing a file the app can't play, with ffmpeg installed (the stand-in's ffmpeg is held 6 s).");
+  await I(s2.page, "making-review-copy", "A ProRes file: ffmpeg makes a playable copy, with a percentage and a Cancel in the card in the middle.", "choosing a file the app can't play, with ffmpeg installed (the stand-in's ffmpeg is held 6 s).");
   await done(s2, "review copy");
   // ffmpeg is there but can't read the file. The stand-in's ffmpeg prints what the real one prints for a broken file.
   const s3 = await start({ access: "granted", ffmpeg: "/opt/homebrew/bin/ffmpeg" }, { extraInit: `(() => { const u = window.claude.use; window.claude.use = async (n) => { const c = await u(n); if (n === "desktop" && c.childProcess && !c.childProcess.__bad) { c.childProcess.spawn = () => { const L = { err: [], close: [] }; setTimeout(() => { L.err.forEach((f) => f("/Users/sam/Movies/broken-export.mov: Invalid data found when processing input\\n")); L.close.forEach((f) => f(1, null)); }, 150); return { pid: Promise.resolve(1), stdout: { on() {} }, stderr: { on: (_e, f) => L.err.push(f) }, stdin: { write: async () => {}, end: async () => {} }, on: (e, f) => { if (e === "close" || e === "exit") L.close.push(f); }, kill: async () => {} }; }; c.childProcess.__bad = true; } return c; }; })();` });

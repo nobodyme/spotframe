@@ -983,6 +983,32 @@ try {
   section = "Review copy";
   s = await session("copy", { access: "granted", ffmpeg: "/opt/homebrew/bin/ffmpeg", copySource: CLIP });
   page = s.page;
+  // A copy can take minutes: the card says how far it's got, with a Cancel that stops it and leaves nothing behind.
+  const stopMov = path.join(s.home, "stop.mov");
+  fs.writeFileSync(stopMov, Buffer.alloc(4096, 5));
+  const stopCopy = path.join(s.home, ".spotframe/copies", reviewIdFor(stopMov) + ".mp4");
+  await page.evaluate((f) => window.__sf.hold(f), stopCopy);
+  await page.evaluate((f) => { window.__sf.nextPick = f; }, stopMov);
+  await page.click('#empty button:visible:has-text("Open video…")');
+  await until(() => page.evaluate((f) => window.__sf.waiting(f) > 0, stopCopy), 4000);
+  check("While a playable copy is made, the card offers Cancel", await visible(page, "#openStop") && (await text(page, "#openStop")) === "Cancel", await text(page, "#empty"));
+  await page.click("#openStop", { timeout: 3000 }).catch(() => {});
+  check("Cancel stops it: the start card is back, with no error",
+    await until(async () => (await visible(page, '#empty button:visible:has-text("Open video…")')) && (await text(page, "#emptyTitle")) === "Drop a video to review it" && !(await visible(page, "#banner")), 2000), `${await text(page, "#empty")} / ${await text(page, "#banner")}`);
+  await page.evaluate((f) => window.__sf.release(f), stopCopy);
+  await sleep(600);
+  check("…and the video doesn't open after all once the copy is read", !(await visible(page, "#frame")) && (await visible(page, '#empty button:visible:has-text("Open video…")')));
+  // One Claude sent, stopped while ffmpeg is still working: ffmpeg is stopped, and Claude hears the person stopped it.
+  const stopMov2 = path.join(s.home, "stop2.mov");
+  fs.writeFileSync(stopMov2, Buffer.alloc(4096, 6));
+  await page.evaluate(() => { window.__SF_CONFIG.copyDelay = 4000; });
+  await claudeRequest(s.home, { path: stopMov2, previous: null });
+  await until(() => visible(page, "#openStop"), 4000);
+  await page.click("#openStop", { timeout: 3000 }).catch(() => {});
+  await page.evaluate(() => { window.__SF_CONFIG.copyDelay = 0; });
+  const stopStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.path === stopMov2 && j.state === "error" ? j : null; }, 3000);
+  check("Cancel on a copy Claude asked for stops ffmpeg, and tells Claude the person stopped it",
+    stopStatus?.message === "declined: the person stopped making the playable copy" && (await sfState(page, "kills")) === 1 && await visible(page, '#empty button:visible:has-text("Open video…")'), JSON.stringify(stopStatus) + " / kills " + await sfState(page, "kills"));
   const odd = path.join(s.home, "talk.mov");
   fs.writeFileSync(odd, Buffer.alloc(4096, 7));
   // With nothing else on screen, the start card says what's happening while the copy is made (its reading is held here).
@@ -998,7 +1024,7 @@ try {
   check("A video Spotframe can't play opens as a review copy", await until(() => page.evaluate(() => { const v = document.getElementById("v"); return v.readyState >= 2 && !document.getElementById("frame").hidden; }), 8000), await text(page, "#toast"));
   const spawns = await sfState(page, "spawns");
   check("The copy is made by ffmpeg from the original, into ~/.spotframe/copies/",
-    spawns.length === 1 && spawns[0][0] === "/opt/homebrew/bin/ffmpeg" && spawns[0].includes(odd) && spawns[0].at(-1).startsWith(path.join(s.home, ".spotframe/copies/")), JSON.stringify(spawns));
+    spawns.length === 3 && spawns[2][0] === "/opt/homebrew/bin/ffmpeg" && spawns[2].includes(odd) && spawns[2].at(-1).startsWith(path.join(s.home, ".spotframe/copies/")), JSON.stringify(spawns));
   await typedNote(page, "copy note");
   const copyReview = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(odd), "review.json")), 3000);
   check("The review keeps the original's name and path, so Claude edits the source", copyReview?.video?.name === "talk.mov" && copyReview?.video?.path === odd, JSON.stringify(copyReview?.video));
@@ -1057,7 +1083,7 @@ try {
   await claudeRequest(s.home, { path: gone, previous: null });
   const goneStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.state === "error" ? j : null; }, 4000);
   check("A file that isn't there gets a plain answer, without error codes",
-    goneStatus?.message === "it isn't at that path any more. It may have been moved or deleted." && (await text(page, "#bannerText")) === "Couldn't open gone.mp4: it isn't at that path any more. It may have been moved or deleted.",
+    goneStatus?.message === "it isn't where it was. It may have been moved or deleted." && (await text(page, "#bannerText")) === "Couldn't open gone.mp4: it isn't where it was. It may have been moved or deleted. Ask Claude to render it again.",
     JSON.stringify(goneStatus) + " / " + await text(page, "#bannerText"));
   // Claude's new version names an earlier review that can't be found: it opens, and the person and Claude are told.
   const orphan = path.join(s.home, "orphan-v2.mp4");
@@ -1083,7 +1109,7 @@ try {
   await page.click("#swBtn");
   await page.click('#swPop .vrow:has-text("doomed.mp4")');
   check("A video under Yours whose file is gone says so, and leaves the switcher",
-    await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open doomed.mp4: it isn't at that path any more"), 3000)
+    await until(async () => (await text(page, "#bannerText")) === "Couldn't open doomed.mp4: it isn't where it was. It may have been moved or deleted.", 3000)
       && await until(async () => { await page.click("#swBtn"); const t = await text(page, "#swPop"); await page.keyboard.press("Escape"); return !t.includes("doomed.mp4"); }, 3000),
     await text(page, "#bannerText"));
   // The same from File → Open Recent: an entry whose file is gone says so, and leaves the list.
@@ -1098,7 +1124,7 @@ try {
   const recents = async () => (await menuItem(page, ["File", "Open Recent"]))?.sub || [];
   await clickMenu(page, ["File", "Open Recent", "lost.mp4"]);
   check("An Open Recent entry whose file is gone says so, and leaves the list",
-    await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open lost.mp4: it isn't at that path any more"), 3000) && await until(async () => !(await recents()).includes("lost.mp4"), 2000),
+    await until(async () => (await text(page, "#bannerText")) === "Couldn't open lost.mp4: it isn't where it was. It may have been moved or deleted.", 3000) && await until(async () => !(await recents()).includes("lost.mp4"), 2000),
     `${await text(page, "#bannerText")} / ${JSON.stringify(await recents())}`);
   // Claude sends a file that can't be played (and can't be copied without ffmpeg). The video on screen stays the
   // current one: Claude's new version of it then opens as a reply, not as "another video".
@@ -1122,7 +1148,7 @@ try {
   // Requests Claude could get wrong: a folder, and a request with no path. Both get a plain answer at once.
   const folderStatus = await statusOf({ path: path.join(s.home, "v2"), previous: null });
   check("A folder instead of a video gets a plain answer, and the app says Claude asked for it",
-    folderStatus?.state === "error" && folderStatus.message === "it's a folder, not a video file." && await until(async () => (await text(page, "#bannerText")) === "Claude tried to open the folder v2, not a video.", 2000),
+    folderStatus?.state === "error" && folderStatus.message === "it's a folder, not a video file." && await until(async () => (await text(page, "#bannerText")) === "Claude tried to open the folder v2, not a video. Ask Claude for the video file.", 2000),
     JSON.stringify(folderStatus) + " / " + await text(page, "#bannerText"));
   const noPath = await statusOf({ previous: null });
   check("A request with no video path is answered, so Claude isn't left waiting", noPath?.state === "error" && /needs "path"/.test(noPath.message || ""), JSON.stringify(noPath));
@@ -1441,7 +1467,7 @@ try {
     await until(async () => (await dropRow.count()) === 1 && (await dropRow.locator(".vsub").textContent()) === "Choose it with Open video… to continue", 3000),
     (await dropRow.count()) ? await dropRow.locator(".vsub").textContent() : JSON.stringify(await swRows()));
   const choseDrop = await choosers();
-  await dropRow.click();
+  await dropRow.click({ timeout: 3000 }).catch(() => {});
   check("Picking that row opens the file chooser", await until(async () => (await choosers()) === choseDrop + 1, 2000), `${(await choosers()) - choseDrop} file choosers`);
   // A new version is named the same way everywhere: for the video you reviewed, with its new number.
   const wave = path.join(s.home, "wave.mp4"), wave2 = path.join(s.home, "wave-v2.mp4");
@@ -2010,8 +2036,8 @@ try {
   await until(() => answer()?.state === "error", 3000);
   await sleep(300);
   const overToasts = await page.evaluate(() => [...new Set(window.__toasts)]);
-  check("An open overtaken by another video shows no error, and Claude still gets its answer",
-    !overToasts.some((t) => t.includes("another video opened")) && answer()?.state === "error" && /another video opened/.test(answer().message), `${JSON.stringify(overToasts)} / ${JSON.stringify(answer())}`);
+  check("An open overtaken by a video you open shows no error, and Claude hears you opened another video instead",
+    !overToasts.some((t) => t.includes("another video")) && answer()?.state === "error" && answer().message === "declined: the person opened another video instead", `${JSON.stringify(overToasts)} / ${JSON.stringify(answer())}`);
   await openVideo(page, o4);
   await onScreen(o4);
   check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:00:02:00", 3000), await text(page, "#tcNow"));

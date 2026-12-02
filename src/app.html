@@ -354,6 +354,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 #empty.opening > * { display: none; }
 #empty.opening > .glyph { display: grid; }
 #empty.opening > h1 { display: block; }
+/* A playable copy being made can be stopped from the card. */
+#empty.opening > .row:has(#openStop:not([hidden])) { display: flex; }
+#empty.opening .row > :not(#openStop) { display: none; }
 .start { list-style: none; margin: 0; padding: 0; display: grid; }
 .start li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; }
 .start li + li { box-shadow: inset 0 1px 0 var(--bd); }
@@ -431,7 +434,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <div class="glyph"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M6.8 6.2v3.6L10 8z" fill="currentColor"/></svg></div>
       <h1 id="emptyTitle">Drop a video to review it</h1>
       <p id="emptyText">Pause anywhere, box the part of the frame you mean, and write what should change. Claude gets every note with the exact frame.</p>
-      <div class="row"><button class="btn pri" id="emptyOpen">Open video…</button><button class="btn pri" id="emptyAccess" hidden>Turn on file access</button></div>
+      <div class="row"><button class="btn pri" id="emptyOpen">Open video…</button><button class="btn pri" id="emptyAccess" hidden>Turn on file access</button><button class="btn sec" id="openStop" hidden>Cancel</button></div>
       <ol class="start" id="startList" aria-label="Getting started"></ol>
     </div>
     <div class="banner" id="banner" hidden><span id="bannerText"></span><button class="btn" id="bannerBtn" hidden></button></div>
@@ -760,9 +763,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // open.json, are answered in status.json); and whether notes were sent first from the dialog that asked.
   // The order of intent decides: an open requested later overtakes one still loading, whichever file finishes first.
   // S.opening is the open in progress, { n, req }, or null. Resolves once Claude has been told it's loading.
-  let openN = 0;
+  let openN = 0, lastBy = null;
   function openVideo(req) {
     const n = ++openN, mine = () => n === openN;
+    lastBy = req.by;
+    // Cancel, while a playable copy is made: the open ends at once, and ffmpeg is stopped (reviewCopy).
+    let cancel; const cancelled = new Promise((res) => { cancel = res; });
+    req = { ...req, n, cancelled: false };
+    req.cancel = () => { req.cancelled = true; if (req.kill) req.kill(); cancel(); };
     // The file that waits in the bar is Claude's new version, however it's opened.
     const waiting = !req.previous && req.path && waitingRounds().find((r) => r.answer.path === req.path);
     if (waiting) req.previous = waiting.id;
@@ -777,7 +785,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     (async () => {
       let out = "loaded", err = null, next = null;
       try {
-        next = await buildScreen(req, (text) => { if (mine()) showOpening(text); });
+        // Only a playable copy says how it's going, and it can be stopped.
+        next = await Promise.race([buildScreen(req, (text) => { if (mine()) showOpening(text, req.cancel); }),
+          cancelled.then(() => { throw plainErr("the playable copy was stopped.", { code: "CANCELLED" }); })]);
         if (!mine()) out = "overtaken";
         else if (hasDraft() && $("cText").value !== req.draftSeen) {
           tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
@@ -794,7 +804,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           if (out === "kept" && hasDraft()) $("cText").focus();
         }
         if (out === "loaded") commitScreen(next);
-      } catch (e) { out = "error"; err = e; }
+      } catch (e) { out = !mine() ? "overtaken" : e && e.code === "CANCELLED" ? "cancelled" : "error"; err = e; }
       finishOpen(req, out, err, mine(), next);
     })();
     return told;
@@ -810,7 +820,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     body: "The note you're writing now will be lost.", add: "Add note first", ok: req.previous ? "Open new version" : "Open video", focus: $("confirm").firstElementChild,
   });
   // How an open ended, said once: on screen, to Claude if Claude asked for it, and in the lists. out is "loaded",
-  // "overtaken" (a later open took its place), "kept" (the person kept the video on screen) or "error".
+  // "overtaken" (a later open took its place), "kept" (the person kept the video on screen), "cancelled" (the person
+  // stopped its playable copy) or "error".
   function finishOpen(req, out, e, mine, next) {
     if (mine) { S.opening = null; showOpening(null); }
     if (out === "loaded") {
@@ -830,8 +841,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       return;
     }
     // Claude's new version that didn't open now isn't lost: it waits in the bar.
-    if (out !== "error" && req.previous) return offerReady(req, out === "kept" ? KEPT : null);
-    if (out === "overtaken") return tellClaude(req, { state: "error", path: req.path, message: "another video opened at the same moment." });
+    if (out !== "error" && req.previous) return offerReady(req, out === "kept" ? KEPT : out === "cancelled" ? "the person stopped making its playable copy for now; Spotframe offers it to open when they're ready" : null);
+    if (out === "cancelled") return tellClaude(req, { state: "error", path: req.path, message: "declined: the person stopped making the playable copy" });
+    if (out === "overtaken") return tellClaude(req, { state: "error", path: req.path, message: lastBy === "person" ? "declined: the person opened another video instead" : "another video opened at the same moment." });
     if (out === "kept") return tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" });
     tellClaude(req, { state: "error", path: req.path, message: errText(e) + (e && e.detail ? ` (${e.detail})` : "") });
     // A file that is gone leaves the lists that offer it: the switcher and File → Open Recent. Only the video's own
@@ -843,18 +855,23 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Errors read after "Couldn't open <name>: ", in plain words in the bar and in what Claude reads from status.json;
     // the technical side goes to the console. A folder is Claude's mistake, not yours, when Claude asked for it.
     if (!(e && e.plain) || e.detail) console.warn(e, (e && e.detail) || "");
-    alertMsg(req.by === "claude" && e && e.code === "FOLDER" ? `Claude tried to open the folder ${req.name}, not a video.`
-      : `Couldn't open ${req.name}: ${e && e.plain ? errText(e) : "Spotframe couldn't read the file."}`);
+    // What to do next: a file Claude sent that is gone, or a folder it sent, is Claude's to put right.
+    alertMsg(req.by === "claude" && e && e.code === "FOLDER" ? `Claude tried to open the folder ${req.name}, not a video. Ask Claude for the video file.`
+      : `Couldn't open ${req.name}: ${e && e.plain ? errText(e) : "Spotframe couldn't read the file."}` + (req.by === "claude" && e && e.code === "GONE" ? " Ask Claude to render it again." : ""));
   }
   // What an open in progress says, while it's the latest one: over a video in a toast, and with nothing on screen in the
   // card in the middle, in place of what it offers.
-  let openingText = "";
-  function showOpening(text) {
+  // A playable copy being made (stop) has a Cancel: in the card, or over a video in the bar above it.
+  let openingText = "", stopBar = false;
+  function showOpening(text, stop) {
     const card = !S.video && !!text;
     $("empty").classList.toggle("opening", card);
     $("emptyTitle").textContent = card ? text : EMPTY.title;
-    if (text && !card) toast(text, 600000);
-    else if (openingText && $("toast").textContent === openingText) $("toast").hidden = true;
+    $("openStop").hidden = !(card && stop); $("openStop").onclick = (card && stop) || null;
+    if (openingText && $("toast").textContent === openingText) $("toast").hidden = true;
+    if (stopBar && !(text && !card && stop)) { stopBar = false; if ($("bannerBtn").textContent === "Cancel") banner(null); }
+    if (text && !card && stop) { stopBar = true; banner(text, "Cancel", stop); }
+    else if (text && !card) toast(text, 600000);
     openingText = text || "";
   }
   // The video's bytes in a form the app can play: the file itself, or, for one too big to read here or in a format the app
@@ -863,7 +880,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function loadVideo(req, say) {
     const copied = async (src, id, name) => {
       tellClaude(req, { state: "copying", path: req.path, message: "making a playable review copy" });
-      const blob = new Blob([await S.fs.readFile(await reviewCopy(src, id, name, say))], { type: "video/mp4" });
+      const blob = new Blob([await S.fs.readFile(await reviewCopy(src, id, name, say, req))], { type: "video/mp4" });
       return { blob, dims: await playable(blob) };
     };
     if (req.file) {
@@ -879,7 +896,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     let st;
     try { st = await S.fs.stat(req.path); }
-    catch (e) { if (e.code !== "ENOENT" && !errText(e).startsWith("ENOENT")) throw e; throw plainErr("it isn't at that path any more. It may have been moved or deleted.", { code: "GONE" }); }
+    catch (e) { if (e.code !== "ENOENT" && !errText(e).startsWith("ENOENT")) throw e; throw plainErr("it isn't where it was. It may have been moved or deleted.", { code: "GONE" }); }
     if (st.isDirectory) throw plainErr("it's a folder, not a video file.", { code: "FOLDER" });
     const meta = { name: basename(req.path), size: st.size, path: req.path }, ext = (req.path.split(".").pop() || "").toLowerCase();
     let bytes = null;
@@ -1265,7 +1282,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const line = r && r.code === 0 ? r.stdout.trim().split("\n").pop().trim() : "";
     return (S.ffmpeg = line.startsWith("/") ? line : null);
   }
-  async function reviewCopy(src, id, name, say) {
+  // ffmpeg is stopped when the open it works for is cancelled or overtaken (req), and its unfinished copy removed.
+  async function reviewCopy(src, id, name, say, req) {
     const ff = await findFfmpeg();
     if (!ff) throw plainErr("it needs a playable copy, and Spotframe needs ffmpeg to make one. Ask Claude Code to install ffmpeg, then open the video again.");
     const out = (await S.desk.os.homedir()) + `/.spotframe/copies/${id}.mp4`;
@@ -1276,15 +1294,24 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     await new Promise((resolve, reject) => {
       const p = S.desk.childProcess.spawn(ff, ["-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out]);
       const secs = (h, m, sec) => +h * 3600 + +m * 60 + +sec;
-      let dur = 0, tail = "";
+      let dur = 0, tail = "", over = false;
+      const end = () => { over = true; req.kill = null; };
+      req.kill = () => {
+        if (over) return; end();
+        Promise.resolve(p.kill()).catch(() => {}).then(() => S.fs.rm(out, { force: true }).catch(() => {}));
+        reject(plainErr("the playable copy was stopped.", { code: "CANCELLED" }));
+      };
+      if (req.cancelled) return req.kill();
       p.stderr.on("data", (c) => {
+        if (over) return;
+        if (openN !== req.n) return req.kill();
         tail = (tail + c).slice(-1500);
         const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(c); if (d) dur = secs(d[1], d[2], d[3]);
         const t = [...c.matchAll(/time=(\d+):(\d+):([\d.]+)/g)].pop();
         if (t && dur) say(`Making a playable copy of ${name}… ${Math.min(99, Math.round(secs(t[1], t[2], t[3]) / dur * 100))}%`);
       });
-      p.on("error", (err) => reject(plainErr("ffmpeg, which makes a playable copy of it, couldn't start. Ask Claude Code to check that ffmpeg is installed, then open the video again.", { detail: errText(err) })));
-      p.on("close", (code) => (code === 0 ? resolve() : reject(plainErr("it looks damaged, so Spotframe can't play it, even as a playable copy.", { detail: `ffmpeg: ${tail.trim().split("\n").pop() || "exit " + code}` }))));
+      p.on("error", (err) => { if (over) return; end(); reject(plainErr("ffmpeg, which makes a playable copy of it, couldn't start. Ask Claude Code to check that ffmpeg is installed, then open the video again.", { detail: errText(err) })); });
+      p.on("close", (code) => { if (over) return; end(); code === 0 ? resolve() : reject(plainErr("it looks damaged, so Spotframe can't play it, even as a playable copy.", { detail: `ffmpeg: ${tail.trim().split("\n").pop() || "exit " + code}` })); });
     });
     return out;
   }

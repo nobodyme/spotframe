@@ -8,6 +8,8 @@
 //   pickPath       what the skill-file Finder dialog returns
 //   ffmpeg         the path `command -v ffmpeg` finds, or unset for none
 //   copySource     the playable file the stand-in ffmpeg "converts" to
+//   copyDelay      milliseconds the stand-in ffmpeg works before it "converts" (the test can set this mid-run); kill() stops it,
+//                  counted in `window.__sf.kills`, and it closes with code 255 as a killed ffmpeg does
 //   spawnError     an error code ffmpeg fails to start with, e.g. "ENOENT" once it has been removed (the test can set this mid-run)
 //   sendError      an error code every Send to Claude is refused with, e.g. "consent_required"
 //   sendDelay      milliseconds a Send to Claude takes to answer (the test can set this and sendError mid-run)
@@ -65,18 +67,21 @@
   function spawn(cmd, args = []) {
     sf.spawns.push([cmd, ...args]);
     const L = { out: [], err: [], close: [], error: [] };
+    let killed = false;
     const proc = {
       pid: Promise.resolve(4242),
       stdout: { on: (_e, f) => L.out.push(f) },
       stderr: { on: (_e, f) => L.err.push(f) },
       stdin: { write: async () => {}, end: async () => {} },
       on: (e, f) => (L[e === "exit" ? "close" : e] || []).push(f),
-      kill: async () => {},
+      kill: async () => { sf.kills = (sf.kills || 0) + 1; killed = true; L.close.forEach((f) => f(255, null)); },
     };
     setTimeout(async () => {
       if (cfg.spawnError) { L.error.forEach((f) => f(Object.assign(new Error(`spawn ${cmd} ${cfg.spawnError}`), { code: cfg.spawnError }))); return; }
       L.err.forEach((f) => f("  Duration: 00:00:04.00, start: 0.000000, bitrate: 900 kb/s\n"));
       L.err.forEach((f) => f("frame=   60 fps=0.0 q=-1.0 size=  256kB time=00:00:02.00 bitrate=1048.6kbits/s\n"));
+      if (cfg.copyDelay) await new Promise((res) => setTimeout(res, cfg.copyDelay));
+      if (killed) return;
       try { await call("copyFile", cfg.copySource, args[args.length - 1]); L.close.forEach((f) => f(0, null)); }
       catch (e) { L.err.forEach((f) => f(String(e))); L.close.forEach((f) => f(1, null)); }
     }, 100);
