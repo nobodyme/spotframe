@@ -2208,6 +2208,31 @@ try {
   check("A mark made while another video's notes are being read lands on the version it was made on, and the other video keeps its notes",
     await until(async () => (await noteCount(page)) === 2 && roundFile(t1)?.notes.length === 2 && roundFile(t3b)?.previous?.checks?.[lateId] === "still-wrong", 3000),
     `${await noteCount(page)} on screen, ${roundFile(t1)?.notes.length} in its file, mark ${roundFile(t3b)?.previous?.checks?.[lateId]}`);
+  // Last render on a new version lists what Claude was sent from the version before: a note added after that Send stays
+  // with that version (the switcher lists it as not sent), and a note changed since shows the words Claude has.
+  const [u1, u2] = ["held.mp4", "held-v2.mp4"].map((n, i) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(40 + i)); return f; });
+  await openVideo(page, u1);
+  await onScreen(u1);
+  await noteAt(0.5, "sent as it is");
+  await noteAt(1, "sent, then reworded");
+  const nHeld = (await comments(page)).length;
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length === nHeld + 1, 3000);
+  { const li = page.locator("#noteList > li", { hasText: "sent, then reworded" }); await li.hover(); await li.locator('button[aria-label="Edit note"]').click(); await page.fill("#noteList textarea", "reworded, not sent"); await page.keyboard.press("Enter"); }
+  await noteAt(2, "never sent");
+  await claudeRequest(s.home, { path: u2, previous: reviewIdFor(u1) });
+  await until(async () => (await text(page, "#readyText")).startsWith("New version of held.mp4"), 4000);
+  await page.click("#readyBtn");
+  if (await confirmDialog(page)) await page.click("#cfOk");
+  await onScreen(u2);
+  check("A new version's Last render lists only what Claude was sent: not a note added after the Send, and a note changed since in the words Claude has",
+    await until(async () => JSON.stringify(await lastRender()) === JSON.stringify(["sent as it is", "sent, then reworded"]), 3000)
+      && JSON.stringify(roundFile(u2)?.carried?.map((n) => n.text)) === JSON.stringify(["sent as it is", "sent, then reworded"]),
+    `${JSON.stringify(await lastRender())} / ${JSON.stringify(roundFile(u2)?.carried?.map((n) => n.text))}`);
+  await page.click("#swBtn");
+  check("The note never sent stays with the version it was written on, listed under Yours as not sent",
+    await until(async () => (await swRows()).includes("held.mp4 | 2 notes not sent"), 2000) && roundFile(u1)?.notes.some((n) => n.text === "never sent"), JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
   check("No script errors in the third-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -2419,14 +2444,15 @@ try {
       && !(await visible(page, "#confirm")) && (await page.inputValue("#cText")) === "my own thought", `${await text(page, "#readyText")} / ${JSON.stringify(answer())} / "${await page.inputValue("#cText")}" / ${await text(page, "#cfTitle")}`);
   await page.keyboard.press("Enter");
   await until(async () => (await noteCount(page)) === 1, 3000);
-  // That version, opened by hand (Open Video…) instead of from the bar: it's the same new version, with its Last render.
+  // That version, opened by hand (Open Video…) instead of from the bar: it's the same new version. Nothing was sent from
+  // the one before, so its Last render lists nothing.
   await openVideo(page, o4v2);
   await onScreen(o4v2);
   check("Opening by hand the file that waits in the bar opens it as that new version, and the bar stops offering it",
-    await until(async () => (await page.locator("#prevList > li").count()) === 1 && !(await text(page, "#readyText")).includes("after.mp4"), 3000),
-    `${await page.locator("#prevList > li").count()} earlier notes / bar: ${await text(page, "#readyText")}`);
+    await until(async () => (await text(page, "#roundChip")) === "v2" && (await page.locator("#prevList > li").count()) === 0 && !(await text(page, "#readyText")).includes("after.mp4"), 3000),
+    `${await text(page, "#roundChip")} / ${await page.locator("#prevList > li").count()} earlier notes / bar: ${await text(page, "#readyText")}`);
   // A note written while Claude's next version loads: it waits in the bar. Open there, then Add note first: that note
-  // is unsent on the version Claude is replacing, so you're asked again; and the new version lists it under Last render.
+  // is unsent on the version Claude is replacing, so you're asked again; it stays with that version, not under Last render.
   const o4v3 = path.join(s.home, "v3", "after.mp4");
   fs.mkdirSync(path.dirname(o4v3), { recursive: true }); fs.copyFileSync(CLIP, o4v3); fs.appendFileSync(o4v3, Buffer.alloc(24));
   await holdRead(o4v3);
@@ -2448,8 +2474,8 @@ try {
     addedDlg?.title === "Open Claude's new version?" && addedDlg.body === "You have 1 note you haven't sent. It stays saved with this version and comes back when you open it again. Not now leaves the new version in the bar."
       && JSON.stringify(addedDlg.buttons) === JSON.stringify(["Not now", addedFirst, "Open new version"]), `${addedFirst} / ${JSON.stringify(addedDlg)}`);
   if (addedDlg) await page.click("#cfOk");
-  check("Opened anyway, the new version lists the note just added under Last render; Claude's answer stays that it waited in the bar",
-    await onScreen(o4v3) && await until(async () => (await page.$$eval("#prevList > li p", (ps) => ps.map((p) => p.textContent))).includes("added at the last moment") && answer()?.state === "queued" && answer().path === o4v3, 3000),
+  check("Opened anyway, the new version doesn't list the note just added under Last render (Claude never had it); Claude's answer stays that it waited in the bar",
+    await onScreen(o4v3) && await until(async () => (await text(page, "#roundChip")) === "v3" && !(await page.$$eval("#prevList > li p", (ps) => ps.map((p) => p.textContent))).includes("added at the last moment") && answer()?.state === "queued" && answer().path === o4v3, 3000),
     `${JSON.stringify(await page.$$eval("#prevList > li p", (ps) => ps.map((p) => p.textContent)))} / ${JSON.stringify(answer())}`);
   // Two Claude sessions run the helper at the same moment: each request is opened or queued, and each helper prints its own answer.
   const [h1, h2] = ["first.mp4", "second.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length)); return f; });
@@ -2723,6 +2749,19 @@ try {
   const copy2 = await until(async () => (await copied(page))[nCopied], 3000);
   check("A second Copy for Claude says what changed since the first: the note withdrawn and the one that's new",
     !!copy2 && copy2.startsWith(prompt1 + "\n\n") && /\nWithdrawn since the last Send: 1 note [^\n]*:\n- .*: a note\n/.test(copy2) && /\n- \[new\] .*a later note\n/.test(copy2), String(copy2));
+  // A copied prompt counts as sent: the next version lists what it carried, and not a note written after it.
+  await typedNote(page, "copied never");
+  await until(async () => (await noteCount(page)) === 2, 3000);
+  const copiedV2 = path.join(s.home, "clip-v2.mp4");
+  fs.copyFileSync(CLIP, copiedV2); fs.appendFileSync(copiedV2, Buffer.alloc(12));
+  await claudeRequest(s.home, { path: copiedV2, previous: reviewIdFor(CLIP) });
+  await until(async () => (await text(page, "#readyText")).startsWith("New version of clip.mp4"), 4000);
+  await page.click("#readyBtn");
+  if (await confirmDialog(page)) await page.click("#cfOk");
+  await onScreen(copiedV2);
+  check("After Copy for Claude, the new version's Last render lists what was copied, and not a note written after it",
+    await until(async () => JSON.stringify(await page.$$eval("#prevList > li p", (ps) => ps.map((p) => p.textContent))) === JSON.stringify(["after pick up", "a later note"]), 3000),
+    JSON.stringify(await page.$$eval("#prevList > li p", (ps) => ps.map((p) => p.textContent))));
   check("No script errors in the no-session session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -2933,11 +2972,15 @@ try {
   await until(async () => (await text(page, "#readyText")).startsWith("New version of same.mp4"), 3000);
   await page.click("#readyBtn");
   if (await confirmDialog(page)) await page.click("#cfOk");
-  await until(async () => (await page.locator("#prevList > li").count()) === 2, 4000);
+  await until(async () => (await page.locator("#prevList > li").count()) === 1, 4000);
+  check("A re-render saved over the same file brings the note never sent along as a new note, with its picture, not under Last render",
+    await until(async () => JSON.stringify(await page.$$eval("#noteList > li p", (ps) => ps.map((p) => p.textContent))) === JSON.stringify(["written while Claude renders"])
+      && (await page.$eval("#noteList > li img", (i) => i.naturalWidth > 0)), 3000),
+    JSON.stringify(await page.$$eval("#noteList > li p", (ps) => ps.map((p) => p.textContent))));
   await page.click("#swBtn");
   const sameRows = async () => (await swRows()).filter((r) => r.startsWith("same.mp4"));
   check("A re-render saved over the same file doesn't leave the version it replaced in the switcher",
-    await until(async () => JSON.stringify(await sameRows()) === JSON.stringify(["same.mp4 | On screen · 2 notes to check"]), 2500), JSON.stringify(await swRows()));
+    await until(async () => JSON.stringify(await sameRows()) === JSON.stringify(["same.mp4 | On screen · 1 note not sent · 1 note to check"]), 2500), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
   // Claude's new version while a note is half written waits in the bar: Open there offers to keep the note, and its
   // Send says what Send says.
@@ -3097,7 +3140,7 @@ try {
   // Old reviews still in use: the one a new version on screen answers, one that holds the picture of a note carried
   // from an earlier round, and one whose video waits under Yours with a note not sent.
   const oldNote = (id) => ({ id, t: 1, tc: "00:00:01:00", rect: null, text: "note " + id, frame: `frames/${id}.jpg`, createdAt: "2026-01-01T00:00:00.000Z" });
-  mkReview("answered-old", 45, false, { notes: [oldNote("n1")], carried: [{ ...oldNote("n0"), from: "carried-old" }] });
+  mkReview("answered-old", 45, false, { notes: [oldNote("n1")], carried: [{ ...oldNote("n0"), from: "carried-old" }], lastSent: { notes: [{ id: "n1", tc: "00:00:01:00", text: "note n1", sig: JSON.stringify([1, null, "note n1"]) }], checks: {} } });
   mkReview("carried-old", 45, false); mkReview("waiting-old", 45, false);
   await page.evaluate(() => localStorage.setItem("fn:pending", JSON.stringify({ "waiting-old": { name: "waiting.mp4", path: "/nowhere/waiting.mp4", unsent: 1, check: 0, answers: null, at: Date.now() } })));
   const inUse = path.join(s.home, "in-use-v2.mp4");

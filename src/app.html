@@ -821,8 +821,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         else if (hasDraft() && $("cText").value !== seen) {
           const a = await ask(leaveQuestion(req));
           // Add note first: the note is saved on the video it was written on. Then the open starts again as one asked
-          // before it loads (askOpen): a note now unsent on a version being replaced is asked about, and the new
-          // version is read again, so it lists that note under Last render.
+          // before it loads (askOpen): a note now unsent on a version being replaced is asked about, and stays with that
+          // version; the new version is read again, and lists only what Claude was sent.
           if (a === "add" && mine()) {
             note({ type: "write" }); saveNote(); await saveQueue;
             if (mine()) { S.opening = null; showOpening(null); return reopen(req); }
@@ -964,6 +964,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       throw new Error("review.json isn't in the shape Spotframe writes");
     return d;
   }
+  // What Last render lists on the version after review p (rid): what Claude was sent from it. Its notes as its last Send
+  // had them (a note added since stays with that version, unsent; one changed since shows the words Claude has), and the
+  // notes it carried from renders before it: a note stays until it's marked fixed. Each has "from", the review whose
+  // folder holds its frame picture.
+  function sentNotes(p, rid) {
+    const told = new Map(((p.lastSent && Array.isArray(p.lastSent.notes) && p.lastSent.notes) || []).map((x) => [x.id, x]));
+    const words = (x) => { try { const w = JSON.parse(x.sig)[2]; return typeof w === "string" && w.trim() ? w : null; } catch { return null; } };
+    const own = (p.notes || []).filter((n) => told.has(n.id)).map((n) => ({ ...n, text: words(told.get(n.id)) || n.text, from: rid }));
+    return [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t);
+  }
   // Everything the screen shows for a video, read before anything on it changes: the file tried in a throwaway player,
   // its frame rate, its review and the review it answers. Writes nothing, so nothing is half open while it reads.
   async function buildScreen(req, say) {
@@ -976,17 +986,23 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     try { data = readReview(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
     catch (e) { if (!errText(e).startsWith("ENOENT")) { console.warn(e); unreadable = true; } }
     const previousId = req.previous || null;
-    let previous = (data && data.previous) || null, prev = null, prevError = null, lost = null;
+    let previous = (data && data.previous) || null, prev = null, prevError = null, lost = null, adopted = [];
     let skill = data && "skill" in data ? data.skill : defaultSkill();
     let linked = !!previousId && previousId !== id && (!previous || previous.review !== previousId);
     if (linked) previous = { review: previousId, checks: {} };
     if (previous) {
       try {
         const p = readReview(await S.fs.readFile(dirOf(previous.review) + "/review.json", "utf8"));
-        // Last render lists that review's notes and the ones it carried from renders before it: a note stays until
-        // it's marked fixed. Each has "from", the review whose folder holds its frame picture.
-        const own = (p.notes || []).map((n) => ({ ...n, from: previous.review }));
-        prev = { notes: [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t), video: p.video || null, version: p.version };
+        prev = { notes: sentNotes(p, previous.review), video: p.video || null, version: p.version };
+        // A re-render saved over the same file leaves no way back to the version it replaced: the notes never sent from
+        // that one come along as this version's own new notes, with their frame pictures, so nothing is lost.
+        if (linked && !data && !unreadable && p.video && p.video.path && p.video.path === meta.path) {
+          const told = new Set(((p.lastSent && p.lastSent.notes) || []).map((x) => x.id));
+          for (const n of (p.notes || []).filter((x) => !told.has(x.id))) {
+            const pic = await S.fs.readFile(dirOf(previous.review) + "/" + n.frame).catch(() => null);
+            adopted.push({ note: { ...n }, pic });
+          }
+        }
         if (!(data && "skill" in data) && p.skill) skill = p.skill;
       } catch (e) {
         // Claude named a review that isn't there: the video opens without a Last render list, and says so.
@@ -1003,7 +1019,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // and so does its version number.
       versionKeep: ((prevError || lost) && data && data.version) || null,
       video: { name: meta.name, size: meta.size, path: meta.path || null, duration: dims.duration, width: dims.width, height: dims.height, fps: +fps.toFixed(3) },
-      notes: (data && data.notes) || [], previous, prev, skill, message: (data && data.message) || null,
+      notes: (data && data.notes) || adopted.map((a) => a.note), adopted, previous, prev, skill, message: (data && data.message) || null,
       sentAt: (data && data.sentAt) || 0, lastSent: (data && data.lastSent) || null,
     };
   }
@@ -1040,6 +1056,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     const n = ++S.screenN;
     if (v.src) URL.revokeObjectURL(v.src);
+    // Notes brought along from a version this one was saved over: their frame pictures go in this review's folder.
+    for (const a of next.adopted) {
+      if (!a.pic) continue;
+      S.urls[next.id + "/" + a.note.id] = URL.createObjectURL(new Blob([a.pic], { type: "image/jpeg" }));
+      S.fs.mkdir(dirOf(next.id) + "/frames", { recursive: true }).then(() => S.fs.writeFile(dirOf(next.id) + "/" + a.note.frame, a.pic instanceof Uint8Array ? a.pic : new Uint8Array(a.pic))).catch((e) => console.warn(e));
+    }
     Object.assign(S, {
       fps: next.fps, fpsKnown: next.fpsKnown, video: next.video, id: next.id, notes: next.notes, previous: next.previous, prev: next.prev,
       skill: next.skill, message: next.message, sentAt: next.sentAt, lastSent: next.lastSent, sel: null,
@@ -1544,7 +1566,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     let p = null, lost = null;
     if (req.previous) p = await S.fs.readFile(dirOf(req.previous) + "/review.json", "utf8").then(JSON.parse).catch((e) => { if (errText(e).startsWith("ENOENT")) lost = req.previous; return null; });
     const of = req.previous && !lost ? (p && p.video ? p.video.name : basename(req.path)) : null;
-    roundEvent(of ? req.previous : req.path, { type: "answer", path: req.path, name: basename(req.path), of, version: p && p.version ? p.version + 1 : null, check: p ? (p.notes || []).length + (p.carried || []).length : 0, at: Date.now() });
+    roundEvent(of ? req.previous : req.path, { type: "answer", path: req.path, name: basename(req.path), of, version: p && p.version ? p.version + 1 : null, check: p ? sentNotes(p, req.previous).length : 0, at: Date.now() });
     message = message || "the person is on another video; Spotframe offers this one to open when they're ready";
     await tellClaude(req, { state: "queued", path: req.path, review: lost ? null : req.previous, message: lost ? `review ${lost} wasn't found, so it will open without the earlier notes; ${message}` : message });
   }
