@@ -1795,6 +1795,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
   };
   $("skillName").addEventListener("keydown", (e) => {
+    // Esc cancels: the box goes back to the skill that's attached, so closing it attaches nothing half typed.
+    if (e.key === "Escape") renderSkill();
     if (e.key === "Enter") { e.preventDefault(); const n = $("skillName").value.trim(); setSkill(n ? { name: n } : null); closeSkill(); if (n) toast("Claude will use the " + n + " skill."); }
   });
   $("skillName").addEventListener("change", () => { const n = $("skillName").value.trim(); if (n && (!S.skill || S.skill.name !== n)) setSkill({ name: n }); });

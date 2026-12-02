@@ -476,6 +476,12 @@ try {
   /* ================= 8. Attach a skill ================= */
   section = "Skill";
   await page.click("#skillBtn");
+  await page.keyboard.type("half-typ");
+  await page.keyboard.press("Escape");
+  await sleep(300);
+  check("Esc in the skill box cancels, without attaching what was half typed",
+    !(await visible(page, "#skillPop")) && (await text(page, "#skillLabel")) === "Attach skill" && !readJSON(path.join(rdir, "review.json"))?.skill, `${await text(page, "#skillLabel")} / ${JSON.stringify(readJSON(path.join(rdir, "review.json"))?.skill)}`);
+  await page.click("#skillBtn");
   await page.fill("#skillName", "video-review");
   await page.press("#skillName", "Enter");
   check("Attach skill by name updates the button", await until(async () => (await text(page, "#skillLabel")) === "Skill · video-review"), await text(page, "#skillLabel"));
