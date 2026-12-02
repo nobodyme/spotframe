@@ -1317,6 +1317,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.note = now;
     renderNote(was, ev);
   }
+  const AIM_HINT = "Drag a box over the part you mean, or click a spot. Return for the whole frame, Esc to cancel.";
   function renderNote(was, ev) {
     const now = S.note, ta = $("cText");
     if (ev.type === "dictate") return;
@@ -1332,11 +1333,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // A written note's box shows only while its own frame is on screen.
     else drawBox(onFrame(now.draft.t) ? now.draft.rect : undefined);
     updateTarget();
-    if (now.kind === "none" || now.kind === "dragging") $("toast").hidden = true;
-    if (now.kind === "aiming") {
-      ta.blur();
-      toast("Drag a box over the part you mean, or click a spot. Return for the whole frame, Esc to cancel.", 5000);
-    }
+    // The aiming hint goes once aiming ends; any other message stays.
+    if (now.kind !== "aiming" && $("toast").textContent === AIM_HINT) $("toast").hidden = true;
+    if (now.kind === "aiming") { ta.blur(); toast(AIM_HINT, 5000); }
     if (ev.focus === "field" && document.activeElement !== ta) ta.focus();
     if (ev.focus === "stage") stage.focus({ preventScroll: true });
   }

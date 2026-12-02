@@ -459,6 +459,10 @@ try {
   check("Delete asks to confirm", delDialog && /Delete/i.test(delDialog.title), JSON.stringify(delDialog));
   if (delDialog) await page.click("#cfOk");
   check("Confirming deletes the note", await until(async () => (await noteCount(page)) === 2), await noteCount(page));
+  // Starting and cancelling a note hides only note taking's own tips, not another message.
+  await page.click("#cText");
+  await page.keyboard.press("Escape");
+  check("Cancelling a note leaves another message on screen", (await visible(page, "#toast")) && (await text(page, "#toast")) === "Note deleted.", `${await visible(page, "#toast")} "${await text(page, "#toast")}"`);
   check("The note is removed from disk", readJSON(path.join(rdir, "review.json"))?.notes.length === 2);
   check("Its frame picture is removed from disk", await until(() => !fs.existsSync(path.join(rdir, thirdFrame)), 2000));
 
