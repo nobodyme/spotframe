@@ -19,7 +19,8 @@
 // File calls go to the runner's throwaway home folder through `window.__fsBridge`.
 // To catch an open half way, the test holds a file: `__sf.hold(path, ops)` makes those calls (default ["readFile"]) on
 // that path, named exactly as the app names it ("~/.spotframe/…" or absolute), wait until `__sf.release(path)`.
-// `__sf.waiting(path)` counts the calls waiting on it, and `__sf.reads[path]` every readFile of it.
+// `__sf.waiting(path)` counts the calls waiting on it, and `__sf.reads[path]` every readFile of it. The config's
+// `hold` (a list of paths) holds them from the start, to catch the app before it has read them at launch.
 // Everything the app asks of Claude is recorded on `window.__sf` for the checks.
 (() => {
   const cfg = window.__SF_CONFIG || {};
@@ -43,6 +44,7 @@
   sf.hold = (p, ops = ["readFile"]) => { let open; const until = new Promise((r) => { open = r; }); holds[p] = { ops, until, open, waiting: 0 }; };
   sf.release = (p) => { const h = holds[p]; delete holds[p]; if (h) h.open(); };
   sf.waiting = (p) => (holds[p] ? holds[p].waiting : 0);
+  for (const p of cfg.hold || []) sf.hold(p);
   const gate = async (op, p) => {
     if (op === "readFile") sf.reads[p] = (sf.reads[p] || 0) + 1;
     const h = holds[p];

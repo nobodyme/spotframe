@@ -85,6 +85,20 @@ Every open goes through `openVideo(req)`: `req` is `{ path | file, name, previou
 
 `write` with a box or `null` re-pins the draft to the frame on screen; without one it keeps the draft. The draft's box shows only while its frame is on screen. A blank cell leaves the state as it is.
 
+## File access and the start screen
+
+`S.access` says where the app stands before a video can be opened, `{ state }` plus, in a browser, `install`. `access(state, detail)` is the only writer and `renderStart()` the only painter of the start card (title, text, button, steps), from `S.access` and `S.setup`; an open in progress puts what it's doing in the title. Everything else reads it: `filesOn()` (`reading` or `ready`) says whether a video can be opened, so the drop guard, Open video and the Mac menu ask it, and the access check stops polling once it's true.
+
+| State | Means | Card |
+|---|---|---|
+| `starting` | nothing known yet | Starting… |
+| `browser` | no desktop app; `install` is `available`, `installed` (elsewhere) or `unavailable` | Install as app; open it from Applications; open it in the Claude desktop app |
+| `asking`, `denied` | file access not given yet (`prompt`, or `unavailable` while the window loads), or turned off | Turn on file access, then the setup to come and Open a video, waiting |
+| `reading` | file access on, the Claude Code setup not read yet | Starting…, so no step shows that might not apply |
+| `ready` | setup read | the setup step if it needs you, then Open video; with nothing to decide, the plain drop screen |
+
+`init` moves to `browser` or starts `setupAccess`, which asks for the access state now, every 3 s and on focus until it's on; Turn on (`turnOnAccess`) asks the desktop app. Access granted runs `startDesktop`: `reading`, then `ready` once `refreshSetup` has run. Access turned off while the app runs isn't noticed: the next save fails with the error bar.
+
 ## Testing
 
 ```bash

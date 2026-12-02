@@ -51,6 +51,16 @@ await run("A", "starting", async () => {
   await done(s, "starting");
 });
 
+await run("A", "reading the setup", async () => {
+  // File access is on and the Claude Code setup is being read: still the quiet Starting… card, no steps yet.
+  const SKILL_FILE = "~/.claude/skills/spotframe/SKILL.md";
+  const s = await start({ access: "granted", hold: [SKILL_FILE] }, { setUp: false });
+  await until(() => s.page.evaluate((p) => window.__sf.waiting(p) > 0, SKILL_FILE));
+  await A(s.page, "starting-reading-setup", "File access is on and the Claude Code setup is being read: the same quiet “Starting…”, no steps or buttons.", "opening the app with the read of the installed guide held back.");
+  await s.page.evaluate((p) => window.__sf.release(p), SKILL_FILE);
+  await done(s, "reading the setup");
+});
+
 await run("A", "access off", async () => {
   const s = await start({ access: "prompt" }, { setUp: false });
   await until(async () => (await stepsOf(s.page)).length === 3);
@@ -135,9 +145,9 @@ await run("A", "settings invalid", async () => {
   const s = await start({ access: "granted" }, { home, setUp: false });
   await until(async () => (await stepsOf(s.page)).length === 2);
   await A(s.page, "settings-invalid", "Claude Code's settings file is damaged (isn't valid JSON).", "opening the app in a home whose ~/.claude/settings.json is broken.");
-  await s.page.click('#startList button:has-text("Details…")');
+  await clickMenu(s.page, ["Help", "Set Up Claude Code…"]);
   await until(() => visible(s.page, "#setup"));
-  await B(s.page, "setup-sheet-settings-invalid", "The setup sheet when the settings file can't be added to: no Allow, one OK.", "pressing Details… on the start screen.");
+  await B(s.page, "setup-sheet-settings-invalid", "The setup sheet when the settings file can't be added to: no Allow, one OK.", "Help → Set Up Claude Code… (the start screen's row has only OK).");
   await done(s, "settings invalid");
 });
 

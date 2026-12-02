@@ -909,6 +909,20 @@ try {
 
   /* ================= 13. File access off at start ================= */
   section = "File access";
+  // At launch, until the Claude Code setup has been read, the card says only Starting…: no steps that might not apply.
+  const SKILL_FILE = "~/.claude/skills/spotframe/SKILL.md";
+  s = await session("launch-read", { access: "granted", hold: [SKILL_FILE] });
+  page = s.page;
+  const startingQuiet = async () => (await text(page, "#emptyTitle")) === "Starting…" && !(await visible(page, "#startList")) && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#emptyAccess"));
+  check("While the Claude Code setup is being read at launch, the start screen says only Starting…, with no steps or buttons",
+    await until(() => page.evaluate((p) => window.__sf.waiting(p) > 0, SKILL_FILE), 3000) && await startingQuiet() && (await sleep(300), await startingQuiet()),
+    `${await text(page, "#emptyTitle")} / steps ${JSON.stringify(await startSteps())} / open ${await visible(page, "#emptyOpen")}`);
+  await page.evaluate((p) => window.__sf.release(p), SKILL_FILE);
+  check("Once it's read, the start screen goes straight to the steps that need you",
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up…", "now | Open a video | Open video…"]), 3000),
+    JSON.stringify(await startSteps()));
+  check("No script errors in that session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
   s = await session("access", { access: "prompt" });
   page = s.page;
   const steps2 = () => page.$$eval("#startList li", (lis) => lis.map((li) => li.className + " | " + li.querySelector("b").textContent));

@@ -422,9 +422,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     </div>
     <div class="empty" id="empty">
       <div class="glyph"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M6.8 6.2v3.6L10 8z" fill="currentColor"/></svg></div>
-      <h1 id="emptyTitle">Drop a video to review it</h1>
-      <p id="emptyText">Pause anywhere, box the part of the frame you mean, and write what should change. Claude gets every note with the exact frame.</p>
-      <div class="row"><button class="btn pri" id="emptyOpen">Open video…</button><button class="btn pri" id="emptyAccess" hidden>Turn on file access</button></div>
+      <h1 id="emptyTitle">Starting…</h1>
+      <p id="emptyText"></p>
+      <div class="row"><button class="btn pri" id="emptyOpen" hidden>Open video…</button><button class="btn pri" id="emptyAccess" hidden>Turn on file access</button></div>
       <ol class="start" id="startList" aria-label="Getting started"></ol>
     </div>
     <div class="banner" id="banner" hidden><span id="bannerText"></span><button class="btn" id="bannerBtn" hidden></button></div>
@@ -597,6 +597,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     get mode() { return { none: "idle", aiming: "draw", dragging: "draw", writing: "compose" }[this.note.kind]; },
     strip: null, stripToken: 0, screenN: 0, playerN: 0, opening: null,
     overlay: null,
+    access: { state: "starting" },   // where the app stands before a video can be opened: see the start screen
     sendFail: null,   // { id, text }: the last Send of that review failed, said over the message box
   };
   const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
@@ -843,11 +844,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   let openingText = "";
   function showOpening(text) {
     const card = !S.video && !!text;
-    $("empty").classList.toggle("opening", card);
-    $("emptyTitle").textContent = card ? text : EMPTY.title;
     if (text && !card) toast(text, 600000);
     else if (openingText && $("toast").textContent === openingText) $("toast").hidden = true;
     openingText = text || "";
+    renderStart();
   }
   // The video's bytes in a form the app can play: the file itself, or, for one too big to read here or in a format the app
   // can't play, an H.264 review copy that ffmpeg makes in ~/.spotframe/copies/. The review keeps the original's name, size
@@ -2125,7 +2125,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   stage.addEventListener("dragleave", () => stage.classList.remove("dragover"));
   stage.addEventListener("drop", (e) => {
     e.preventDefault(); stage.classList.remove("dragover");
-    if (S.gated) { toast(S.gated + ", so your notes and frames reach Claude.", 5000); return; }
+    if (!filesOn()) { toast(startView().first + ", so your notes and frames reach Claude.", 5000); return; }
     openPicked(e.dataTransfer.files[0]);
   });
 
@@ -2532,28 +2532,45 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     } catch (e) { console.warn(e); $("setupState").textContent = "Couldn't save the files Claude Code needs. Try again, or report a bug from the Help menu."; }
   };
 
-  // The installed app's start screen lists only what still needs you (file access, the Claude Code setup), then
-  // a video. A step that's done isn't listed, and with nothing left to decide it's the plain drop screen.
+  // The start screen: what the window shows before a video is open, from S.access and S.setup alone. Starting… says
+  // nothing more until the setup has been read; a browser tab says where to open Spotframe; the installed app lists
+  // only what still needs you (file access, the Claude Code setup), then a video. A step that's done isn't listed, and
+  // with nothing left to decide it's the plain drop screen. An open in progress puts what it's doing in the title.
+  const WHY = "It saves your notes and frames where Claude can read them, and opens the new versions Claude renders.";
+  function startView() {
+    const a = S.access, quiet = { title: "Starting…", text: "", first: "Wait a moment" };
+    switch (a.state) {
+      case "starting": case "reading": return quiet;
+      case "browser": return a.install === "available" ? { title: "Install Spotframe as an app to start", text: WHY, first: "Install Spotframe as an app first",
+          label: "Install as app", onClick: () => S.desk.install.request().catch(() => {}) }
+        : a.install === "installed" ? { title: "Open Spotframe from your Applications", text: "It's installed. The app is where it can work with Claude: " + WHY[0].toLowerCase() + WHY.slice(1), first: "Open Spotframe from your Applications" }
+          : { title: "Open Spotframe in the Claude desktop app", text: "Install it as an app from there. " + WHY, first: "Open Spotframe in the Claude desktop app first" };
+      case "asking": case "denied": return { title: "", text: "", first: "Turn on file access first" }; // its step says the rest
+      default: return { title: "Drop a video to review it", text: "Pause anywhere, box the part of the frame you mean, and write what should change. Claude gets every note with the exact frame.", open: true };
+    }
+  }
   function renderStart() {
-    const card = $("empty"), list = $("startList");
-    if (!(S.desk && S.desk.fs)) { card.classList.remove("steps0"); return; }
-    const setup = S.setup, rows = [];
-    if (S.started && !setup) return; // the setup is being read
-    if (!S.started) {
-      rows.push(["now", "Turn on file access", shownAccess === "denied" ? "It's off. Spotframe needs it so your notes and frames reach Claude." : "So your notes and frames reach Claude.", [["Turn on", "pri", () => turnOnAccess(S.desk)]]]);
+    const card = $("empty"), list = $("startList"), view = startView(), now = S.access.state, setup = S.setup, rows = [];
+    if (now === "asking" || now === "denied") {
+      rows.push(["now", "Turn on file access", now === "denied" ? "It's off. Spotframe needs it so your notes and frames reach Claude." : "So your notes and frames reach Claude.", [["Turn on", "pri", turnOnAccess]]]);
       // The setup can't be read yet. It's listed as still to come unless it was set up or skipped here before.
       if (!lsGet("fn:setupAt") && !lsGet("fn:setupSkip")) rows.push(["later", "Let Claude Code pick up your reviews"]);
     }
-    else if (setup.state === "ready" || setupSkipped()) {}
+    else if (now !== "ready" || !setup || setup.state === "ready" || setupSkipped()) {}
     else if (setup.state === "new") rows.push(["now", "Allow one more thing for Claude Code",
       "New in this version: " + PERMS.filter(([, rules]) => rules.some((r) => setup.missing.includes(r))).map((x) => x[2]).join(", ") + ".",
       [["Not now", "", skipSetup], ["Review…", "pri", openSetup]]]);
     else if (setup.state === "bad") rows.push(["now", "Claude Code's settings file is damaged", "Spotframe can't add its permissions, so Claude Code will ask you each time instead.", [["OK", "", skipSetup]]]);
     else rows.push(["now", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Not now", "", skipSetup], ["Set up…", "pri", openSetup]]]);
+    if (rows.length) rows.push(now === "ready" ? ["now", "Open a video", "Or drop one on the window.", [["Open video…", "pri", pick]]] : ["later", "Open a video"]);
+    const opening = !S.video && !!openingText;
+    card.classList.toggle("opening", opening);
     card.classList.toggle("steps0", rows.length > 0);
+    $("emptyTitle").textContent = opening ? openingText : view.title;
+    $("emptyText").textContent = view.text;
+    $("emptyOpen").hidden = !view.open; $("openBtn").hidden = !filesOn();
+    $("emptyAccess").hidden = !view.label; $("emptyAccess").textContent = view.label || ""; $("emptyAccess").onclick = view.onClick || null;
     list.hidden = !rows.length; list.textContent = "";
-    if (!rows.length) return;
-    rows.push(S.started ? ["now", "Open a video", "Or drop one on the window.", [["Open video…", "pri", pick]]] : ["later", "Open a video"]);
     rows.forEach(([cls, title, sub, acts = []], i) => {
       const li = el("li", cls), w = el("span", "w"), a = el("span", "acts");
       w.append(el("b", null, title)); if (sub) w.append(el("span", null, sub));
@@ -2631,7 +2648,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   } });
   // The macOS menu bar. Claude adds the app menu (About, Permissions, Quit) in front of these.
   function buildMenu() {
-    if (!S.started || S.platform !== "darwin" || !S.desk.Menu) return;
+    if (!filesOn() || S.platform !== "darwin" || !S.desk.Menu) return;
     const recent = recentVideos(), view = $("side").dataset.view;
     S.desk.Menu.setApplicationMenu(underModal([
       { label: "File", submenu: [
@@ -2774,15 +2791,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   };
 
   /* ---------- start ---------- */
+  // File access is on: read the setup (Starting… meanwhile), then the start screen says what's true.
   async function startDesktop() {
-    if (S.started) return;
-    S.started = true;
+    if (filesOn()) return;
+    access("reading");
     S.fs = S.desk.fs;
     // A skill file can be chosen only in the installed app, with file access.
     $("skillPickLbl").hidden = $("skillPickRow").hidden = false;
-    gate(null);
     banner(null);
-    renderStart();
     window.addEventListener("focus", () => { refreshSetup().catch(() => {}); });
     S.platform = await S.desk.os.platform().catch(() => "");
     $("bugBtn").hidden = false;
@@ -2791,7 +2807,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     for (const r of S.rounds.filter((x) => x.phase === "sending")) roundEvent(r.id, { type: "sent", via: null });
     renderRounds();
     updateBadge();
-    await refreshSetup();
+    await refreshSetup().catch((e) => console.warn(e));
+    access("ready");
     setInterval(tick, 1000);
     tick();
   }
@@ -2812,70 +2829,51 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   $("bugBtn").onclick = () => reportBug();
 
   /* ---------- file access ---------- */
+  // Without file access (in a browser tab, or the installed app before it's allowed), notes would stay in the page and
+  // never reach Claude with their frames, and Claude couldn't open its renders here. S.access says where the app stands:
+  // { state } with state "starting" (nothing known yet), "browser" (no desktop app: `install` says whether this tab can
+  // install it, "available", "installed" elsewhere or "unavailable"), "asking" (file access not given yet), "denied"
+  // (turned off), "reading" (on, the setup not read yet) or "ready". access() is the only writer, renderStart() the
+  // only painter; everything else reads it, through filesOn() for whether a video can be opened.
+  function access(state, detail) {
+    const next = { state, ...detail };
+    if (JSON.stringify(next) === JSON.stringify(S.access)) return;
+    S.access = next;
+    renderStart();
+  }
+  function filesOn() { return S.access.state === "reading" || S.access.state === "ready"; }
   const ACCESS_HELP = "Use the menu bar: Spotframe → Permissions → Full access.";
   const accessState = (desk) => desk.permissions.state("full-access").catch(() => "unavailable");
-  async function turnOnAccess(desk) {
-    // Called from the banner button's click, so the app can show its own Allow dialog.
+  // The desktop app answers "prompt" before it has asked, and can answer "unavailable" while it is still loading this window.
+  const accessAnswer = (st) => (st === "granted" ? startDesktop() : access(st === "denied" ? "denied" : "asking"));
+  async function turnOnAccess() {
+    // Called from the Turn on button's click, so the app can show its own Allow dialog.
+    const desk = S.desk;
     let r = null;
     try { r = await desk.permissions.request(["full-access"]); }
     catch (e) { toast(ACCESS_HELP, 8000); return; }
     const st = r && r["full-access"];
-    if (st === "granted") return startDesktop();
     if (st === "denied") {
       try { await desk.permissions.manage(); }
       catch (e) { toast(ACCESS_HELP, 8000); }
-      if ((await accessState(desk)) === "granted") return startDesktop();
-      return showAccess(desk, "denied");
+      return (await accessState(desk)) === "granted" ? startDesktop() : access("denied");
     }
-    showAccess(desk, st || "unavailable");
-    toast(ACCESS_HELP, 8000);
-  }
-  // Without file access (in a browser tab, or the installed app before it's allowed), notes would stay in
-  // the page and never reach Claude with their frames, and Claude couldn't open its renders here. So the
-  // start screen says what's missing, with the one button that fixes it, before it offers a video.
-  const EMPTY = { title: $("emptyTitle").textContent, text: $("emptyText").textContent };
-  function gate(view) {
-    S.gated = view ? view.first : null;
-    $("emptyTitle").textContent = view ? view.title : EMPTY.title;
-    $("emptyText").textContent = view ? view.text : EMPTY.text;
-    $("emptyOpen").hidden = !!view; $("openBtn").hidden = !!view;
-    $("emptyAccess").hidden = !(view && view.label);
-    $("emptyAccess").textContent = (view && view.label) || "";
-    $("emptyAccess").onclick = (view && view.onClick) || null;
-  }
-  let shownAccess = null;
-  function showAccess(desk, st) {
-    if (shownAccess === st) return;
-    shownAccess = st;
-    renderStart();
-    gate({
-      title: "Turn on file access to start",
-      text: st === "denied" ? "File access is turned off. Spotframe needs it to save your notes and frames where Claude can read them, and to open the new versions Claude renders."
-        : st === "prompt" ? "Spotframe saves your notes and frames where Claude can read them, and opens the new versions Claude renders. It needs file access for both."
-          : "Waiting for the desktop app to confirm file access. You can also turn it on yourself.",
-      label: "Turn on file access", onClick: () => turnOnAccess(desk), first: "Turn on file access first",
-    });
+    accessAnswer(st || "unavailable");
+    if (st !== "granted") toast(ACCESS_HELP, 8000);
   }
   async function setupAccess(desk) {
-    // The desktop app can answer "unavailable" while it is still loading this window, so keep checking.
-    const check = async () => {
-      if (S.started) return;
-      const st = await accessState(desk);
-      if (st === "granted") return startDesktop();
-      showAccess(desk, st);
-    };
+    // Asked again every 3 s and when the window comes forward, until it's on.
+    const check = async () => { if (!filesOn()) accessAnswer(await accessState(desk)); };
     await check();
-    const timer = setInterval(() => { if (S.started) clearInterval(timer); else check(); }, 3000);
+    const timer = setInterval(() => { if (filesOn()) clearInterval(timer); else check(); }, 3000);
     window.addEventListener("focus", check);
   }
 
   async function init() {
     // Open video appears only once file access is confirmed (startDesktop), so every review is saved where Claude can read it.
-    gate({ title: "Starting…", text: "", first: "Wait a moment" });
-    renderSkill(); renderRoute();
+    renderStart(); renderSkill(); renderRoute();
     const claude = window.claude;
-    const why = "It saves your notes and frames where Claude can read them, and opens the new versions Claude renders.";
-    if (!claude || !claude.use) { gate({ title: "Open Spotframe in the Claude desktop app", text: "Install it as an app from there. " + why, first: "Open Spotframe in the Claude desktop app first" }); return; }
+    if (!claude || !claude.use) { access("browser", { install: "unavailable" }); return; }
     const [desk, dict, comments] = await Promise.all([
       claude.use("desktop").catch(() => null), claude.use("dictation").catch(() => null), claude.use("comments").catch(() => null),
     ]);
@@ -2902,10 +2900,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       await setupAccess(desk);
       return;
     }
-    const installState = desk && desk.install ? await desk.install.state().catch(() => "unavailable") : "unavailable";
-    if (installState === "available") gate({ title: "Install Spotframe as an app to start", text: why, label: "Install as app", onClick: () => desk.install.request().catch(() => {}), first: "Install Spotframe as an app first" });
-    else if (installState === "installed") gate({ title: "Open Spotframe from your Applications", text: "It's installed. The app is where it can work with Claude: " + why[0].toLowerCase() + why.slice(1), first: "Open Spotframe from your Applications" });
-    else gate({ title: "Open Spotframe in the Claude desktop app", text: "Install it as an app from there. " + why, first: "Open Spotframe in the Claude desktop app first" });
+    const install = desk && desk.install ? await desk.install.state().catch(() => "unavailable") : "unavailable";
+    access("browser", { install: ["available", "installed"].includes(install) ? install : "unavailable" });
   }
 
   init();
