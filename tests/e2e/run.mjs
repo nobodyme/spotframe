@@ -361,6 +361,29 @@ try {
       await until(async () => (await text(page, "#cTarget")) === "box · " + drawnAt, 2000) && (await page.inputValue("#cText")) === "keep me", `${await text(page, "#cTarget")} vs ${drawnAt}`);
     await page.keyboard.press("Escape");
     check("Esc in the note field still cancels it", await until(async () => { const d = await draft(); return d.text === "" && !d.active && d.boxes === 0; }, 2000) && (await noteCount(page)) === 3, JSON.stringify(await draft()));
+    // Stepping treats a draft as scrubbing does: an empty one goes; a written one stays, its box shown only on its own frame.
+    await page.evaluate(() => { document.getElementById("v").currentTime = 1; });
+    await sleep(200);
+    const dragBox = async () => {
+      await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
+      await page.mouse.down();
+      await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 6 });
+      await page.mouse.up();
+    };
+    await dragBox();
+    await page.click("#fwdFrame");
+    check("Forward one frame drops a box with nothing written", await until(async () => { const d = await draft(); return d.boxes === 0 && !d.active; }, 2000), JSON.stringify(await draft()));
+    await dragBox();
+    const boxedAt = await text(page, "#cTarget");
+    await page.keyboard.type("boxed");
+    await page.click("#fwdFrame");
+    const away = await draft();
+    await page.keyboard.press(",");
+    const back = await until(async () => { const d = await draft(); return d.boxes === 1 ? d : null; }, 2000);
+    check("Stepping off a written note's frame keeps the note but hides its box until you step back",
+      away.boxes === 0 && away.text === "boxed" && away.active && !!back && (await text(page, "#cTarget")) === boxedAt, `away ${JSON.stringify(away)}, back ${JSON.stringify(back)}, ${await text(page, "#cTarget")} vs ${boxedAt}`);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
     // Leaving the empty note field for another box: what you type lands there, not in the player's shortcuts.
     await page.click("#cText");
     await page.click("#msgText");
@@ -1362,6 +1385,15 @@ try {
   await sleep(300);
   await typedNote(page, "at the very end");
   check("A note at the very end of the video is stamped with its last frame", (await savedNote("at the very end"))?.tc === "00:00:03:29", JSON.stringify(await savedNote("at the very end")));
+  {
+    const fb = await frameBox(page);
+    await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 5 });
+    await page.mouse.up();
+    check("A box drawn at the very end stays on screen while you write its note", (await page.locator("#ov .box").count()) === 1, await page.locator("#ov .box").count());
+    await page.keyboard.press("Escape");
+  }
   // A drag that stays flat (a line under something) can't box an area: it marks the spot, as a click does.
   await page.evaluate(() => { document.getElementById("v").currentTime = 0.5; });
   await sleep(300);

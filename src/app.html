@@ -1285,6 +1285,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The moment a note marks is the frame on screen. Played to its very end, the video still shows its last frame,
   // so the note goes there and not one frame past it.
   const noteTime = () => Math.min(v.currentTime, (Math.round(v.duration * S.fps) - 0.5) / S.fps);
+  const onFrame = (t) => Math.floor(t * S.fps + 1e-6) === Math.floor(noteTime() * S.fps + 1e-6);
   function updateTarget() {
     const d = S.note.draft;
     $("cTarget").textContent = (d ? (d.rect ? "box · " : "frame · ") : "") + short(d ? d.t : v.currentTime);
@@ -1300,7 +1301,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       case "write": return { kind: "writing", draft: ev.rect === undefined ? draft : { t: ev.at, rect: ev.rect }, dict };
       case "aim": return was.kind === "aiming" || was.kind === "dragging" ? was : { kind: "aiming", draft, dict };
       case "drag": return was.kind === "dragging" ? was : { kind: "dragging", draft, dict, from: ev.from };
-      // Selecting a note or seeking drops a draft with nothing typed. One with text stays in the note field, pinned to its frame.
+      // Selecting a note, seeking or stepping drops a draft with nothing typed. One with text stays in the note field, pinned to its frame.
       case "aside": return was.kind === "none" ? was : ev.typed ? { kind: "writing", draft, dict } : NO_NOTE;
       case "cancel": return was.kind === "none" ? was : NO_NOTE;
       // What dictation hears belongs to the note it started in: once that note is saved or cancelled, it's dropped.
@@ -1328,7 +1329,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       ta.value = ""; autosize(); drawBox(undefined);
     } else if (now.kind === "aiming") drawBox(undefined);
     else if (now.kind === "dragging") drawBox({ x: now.from.x, y: now.from.y, w: 0, h: 0 });
-    else drawBox(now.draft.rect);
+    // A written note's box shows only while its own frame is on screen.
+    else drawBox(onFrame(now.draft.t) ? now.draft.rect : undefined);
     updateTarget();
     if (now.kind === "none" || now.kind === "dragging") $("toast").hidden = true;
     if (now.kind === "aiming") {
@@ -1453,13 +1455,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const selNote = () => !S.sel ? null : S.sel.startsWith("p:") ? (S.prev && S.prev.notes.find((n) => "p:" + n.id === S.sel)) : S.notes.find((n) => n.id === S.sel);
   function seek(t) {
     v.currentTime = clamp(t, 0, v.duration || 0); showTime();
+    note({ type: "aside" });
     if (S.sel && S.mode === "idle") {
       const n = selNote();
       if (!n || Math.abs(n.t - v.currentTime) > 0.5 / S.fps) { S.sel = null; drawBox(undefined); setCompare(false); render(); }
     }
   }
   function selectNote(n, isPrev) {
-    note({ type: "aside" });
     v.pause(); seek(n.t);
     S.sel = (isPrev ? "p:" : "") + n.id;
     setCompare(false);
@@ -1699,7 +1701,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const fracX = (e) => { const r = seekEl.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };
   seekEl.addEventListener("pointerdown", (e) => {
     if (!S.video) return;
-    note({ type: "aside" });
     seekEl.setPointerCapture(e.pointerId); seek(fracX(e) * v.duration);
     seekEl.onpointermove = (ev) => { seek(fracX(ev) * v.duration); hover(ev); };
   });
