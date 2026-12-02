@@ -686,6 +686,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const token = ++opening, latest = () => { if (token !== opening) throw overtaken(); };
     // The open before this one may be waiting for its video, which will never load now.
     if (openWait) openWait(overtaken());
+    // A dialog still open asks about the video that is leaving the screen: it closes, as Cancel would.
+    if (!$("confirm").hidden) $("cfCancel").click();
     if (S.mode !== "idle") cancelNote();
     if (commitEdit()) { await save(); latest(); }
     if (v.src) URL.revokeObjectURL(v.src);

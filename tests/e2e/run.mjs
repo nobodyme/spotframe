@@ -1038,7 +1038,13 @@ try {
   await noteAt(1, "wrong twice");
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length === 1, 3000);
+  // A dialog left open when Claude's new version arrives is about the video that was on screen: it closes with it.
+  await page.click("#clearBtn");
+  await confirmDialog(page);
   await nextVersion(t2, t1);
+  check("A dialog open when Claude's new version arrives closes, and nothing it asked about is done",
+    await until(async () => !(await visible(page, "#confirm")), 2000) && roundFile(t1)?.notes.length === 2, `${await text(page, "#cfTitle")} / ${roundFile(t1)?.notes.length} notes`);
+  if (await visible(page, "#confirm")) await page.click("#cfCancel");
   await until(async () => (await lastRender()).length === 2, 3000);
   check("A new version's review carries the earlier notes from the moment it opens", await until(() => roundFile(t2)?.carried?.length === 2, 2000), JSON.stringify(roundFile(t2)?.carried));
   await page.locator("#prevList > li").nth(0).locator("button.fix").click();
