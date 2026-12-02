@@ -250,6 +250,8 @@ try {
   const oneNew = await page.evaluate(() => ({ intro: document.getElementById("setupIntro").textContent, on: ["permNotes", "permOpen"].map((id) => !!document.querySelector(`#${id} .ontag`)?.offsetParent).join() }));
   check("With one permission new, the sheet says one more, not two, and marks the other On",
     /^Claude Code gets one more permission,/.test(oneNew.intro) && oneNew.on === "true,false", JSON.stringify(oneNew));
+  check("With one permission new, the sheet says what happens without it, not without them",
+    (await text(page, "#setupState")) === "Without it, Claude Code asks you each time.", await text(page, "#setupState"));
   await page.click("#scriptMore");
   check("What the script does opens a plain summary", await visible(page, "#scriptExplain") && (await text(page, "#scriptExplain")).includes("Wait for you"), await text(page, "#scriptExplain"));
   await page.click("#setupWrite");

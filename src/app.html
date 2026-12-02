@@ -2488,7 +2488,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("setupMain").hidden = !!st.bad; $("setupBad").hidden = !st.bad;
     $("setupState").textContent = st.bad ? ""
       : ready ? "Up to date" + (at ? " · guide updated " + new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "") + "."
-        : "Without them, Claude Code asks you each time.";
+        : newCards === 1 ? "Without it, Claude Code asks you each time." : "Without them, Claude Code asks you each time.";
     $("setupWrite").textContent = ready ? "Done" : st.bad ? "OK" : "Allow";
     $("guideWhat").textContent = guide === SKILL && helper === HELPER ? "The guide Claude reads is installed in" : "Also installs the guide Claude reads, in";
     $("setupClose").hidden = ready || !!st.bad;
