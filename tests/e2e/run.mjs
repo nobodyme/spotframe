@@ -2463,9 +2463,16 @@ try {
   await onScreen(rs);
   await noteAt(0.5, "sky too orange"); await noteAt(1.5, "logo too small");
   await sendNow();
+  // A Send that only withdraws a note, once Claude has the review: the note left is listed as one it already has.
+  fs.writeFileSync(path.join(s.home, ".spotframe/reviews", reviewIdFor(rs), "progress.json"), JSON.stringify({ step: "received", detail: "Read 2 notes" }));
+  await until(async () => (await stepsNow()) === "Claude has it | Read 2 notes", 3000);
+  await deleteNote(1);
+  const rsGone = await sendNow();
+  check("A Send that only withdraws a note says the notes left are unchanged and Claude has them already",
+    !!rsGone && /\nWithdrawn since the last Send: 1 note [^\n]*:\n- 00:00:01:15: logo too small\nNotes \(unchanged since the last Send: you have them already\):\n- 00:00:00:15 whole frame: sky too orange\n/.test(rsGone), String(rsGone));
   await claudeSends(rs2, reviewIdFor(rs));
   await onScreen(rs2);
-  await until(async () => (await page.locator("#prevList > li").count()) === 2, 3000);
+  await until(async () => (await page.locator("#prevList > li").count()) === 1, 3000);
   const card = (i) => page.locator("#prevList > li").nth(i);
   const why = (i) => card(i).locator("textarea.why");
   check("Before Still wrong is chosen, a Last render card has no reason field", (await page.locator("#prevList textarea.why").count()) === 0, await page.locator("#prevList textarea.why").count());
@@ -2485,7 +2492,7 @@ try {
     !!rsSent && /\nStill wrong, redo these[^\n]*:\n- 00:00:00:15 whole frame: sky too orange\n  Now: still orange near the horizon\n/.test(rsSent), String(rsSent));
   // A reason changed after that Send is unsent; leaving the field saves it.
   await why(0).fill("orange only in the last second");
-  await page.locator("#prevList > li").nth(1).locator("p").click();
+  await page.click("#prevCount");
   check("Leaving the field saves a changed reason, and Send turns back on for it",
     await until(async () => !(await page.isDisabled("#sendBtn")), 2000) && Object.values(rsReview()?.previous?.reasons || {})[0] === "orange only in the last second", `${await sendLabel()} / ${JSON.stringify(rsReview()?.previous)}`);
   rsSent = await sendNow();

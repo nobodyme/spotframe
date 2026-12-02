@@ -2360,7 +2360,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (known) return clipBytes(cleanText(t), max);
     const box = (x) => x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame";
     // The notes changed since the last Send go first, so a long review's cut never drops them while listing ones Claude has.
-    const changed = S.notes.filter((x) => isNew(x) || isEdited(x)), first = changed.length && changed.length < n ? ", the changed ones first" : "";
+    // With none of them changed, a Claude that reported on the last Send has them all already: say so.
+    const changed = S.notes.filter((x) => isNew(x) || isEdited(x));
+    const first = changed.length && changed.length < n ? ", the changed ones first" : again && acked && !changed.length ? " (unchanged since the last Send: you have them already)" : "";
     if (c.prevN) {
       const checks = S.previous.checks || {}, reasons = S.previous.reasons || {}, marked = (x) => again && u.checks.includes(x.id);
       // What the person says is still wrong goes under the note, and a mark changed since the last Send is [changed].
