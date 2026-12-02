@@ -1590,14 +1590,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const once = (k, f) => { const now = performance.now(); if (now - (lastAct[k] || 0) < 250) return; lastAct[k] = now; f(); };
 
   /* ---------- writing notes ---------- */
-  // The moment a note marks is the frame on screen. Played to its very end, the video still shows its last frame,
-  // so the note goes there and not one frame past it.
-  const noteTime = () => Math.min(v.currentTime, (Math.round(v.duration * S.fps) - 0.5) / S.fps);
+  // The moment on screen is a frame that exists. Played or jumped to its very end, the video still shows its last frame,
+  // so the transport, the note field and a note written there all say that frame, not one past it.
+  const lastFrameAt = () => (Math.round(v.duration * S.fps) - 0.5) / S.fps;
+  const noteTime = () => Math.min(v.currentTime, lastFrameAt());
   const onFrame = (t) => Math.floor(t * S.fps + 1e-6) === Math.floor(noteTime() * S.fps + 1e-6);
   function updateTarget() {
     // A box being dragged is a box from the moment the drag starts.
     const d = S.note.draft, kind = S.note.kind === "dragging" ? "box · " : d ? (!d.rect ? "frame · " : d.rect.spot ? "spot · " : "box · ") : "";
-    $("cTarget").textContent = kind + short(d ? d.t : v.currentTime);
+    $("cTarget").textContent = kind + short(d ? d.t : noteTime());
   }
   // S.note is where note taking stands: none, aiming (after N), dragging a box, or writing. Every state but none holds
   // the draft, { t, rect }: rect null is the whole frame, and, once you dictate into it, dict: { base }, the text before
@@ -1981,9 +1982,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   function showTime() {
     const d = v.duration || 0, t = v.currentTime || 0, p = d ? (t / d) * 100 : 0;
-    $("tcNow").textContent = short(t);
+    $("tcNow").textContent = short(d ? noteTime() : t);
     $("fill").style.width = p + "%"; $("past").style.width = p + "%"; $("head").style.left = p + "%";
-    seekEl.setAttribute("aria-valuenow", String(Math.round(t))); seekEl.setAttribute("aria-valuetext", short(t));
+    seekEl.setAttribute("aria-valuenow", String(Math.round(t))); seekEl.setAttribute("aria-valuetext", $("tcNow").textContent);
     if (S.mode === "idle") updateTarget();
   }
   (function loop() { if (!v.paused) showTime(); requestAnimationFrame(loop); })();
@@ -2008,7 +2009,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     note({ type: "cancel", focus: "stage" });
     if (v.paused) play(); else v.pause();
   }
-  const step = (n) => { if (!S.video) return; v.pause(); const f = Math.floor(v.currentTime * S.fps + 1e-6) + n; seek((f + 0.5) / S.fps); };
+  // One press, one picture: from the last frame, forward stays there and back is the frame before it.
+  const step = (n) => { if (!S.video) return; v.pause(); const f = clamp(Math.floor(noteTime() * S.fps + 1e-6) + n, 0, Math.floor(lastFrameAt() * S.fps)); seek((f + 0.5) / S.fps); };
   $("playBtn").onclick = togglePlay;
   $("backFrame").onclick = () => step(-1);
   $("fwdFrame").onclick = () => step(1);
@@ -2049,7 +2051,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!S.video) return;
     const f = fracX(e), tip = $("hoverTip");
     tip.hidden = false; tip.style.left = clamp(f * 100, 0, 100) + "%";
-    $("hoverTc").textContent = short(f * v.duration);
+    $("hoverTc").textContent = short(Math.min(f * v.duration, lastFrameAt()));
     const pic = $("hoverPic");
     const filmMode = !seekEl.classList.contains("bar");
     const ready = S.strip && S.strip.url;

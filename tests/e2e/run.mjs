@@ -301,6 +301,17 @@ try {
   await page.keyboard.press("Space");
   const paused = await until(() => page.evaluate(() => document.getElementById("v").paused), 2000);
   check("Space plays and pauses", playing && paused);
+  // The end of the video is its last frame: 00:03:29 on this 4 s clip at 30 fps, never a frame past it.
+  await page.keyboard.press("Shift+ArrowRight");
+  const atEnd = () => page.evaluate(() => `${document.getElementById("tcNow").textContent} / ${document.getElementById("cTarget").textContent}`);
+  check("Jumping to the end shows the last frame, in the transport and in the note field",
+    await until(async () => (await atEnd()) === "00:03:29 / 00:03:29", 2000), await atEnd());
+  await page.keyboard.press(".");
+  await sleep(200);
+  const stayed = await atEnd();
+  await page.keyboard.press(",");
+  check("At the last frame . stays there, and one , steps back one picture",
+    stayed === "00:03:29 / 00:03:29" && await until(async () => (await atEnd()) === "00:03:28 / 00:03:28", 2000), `${stayed}, then ${await atEnd()}`);
 
   /* ================= 4. Notes ================= */
   section = "Notes";
@@ -1217,6 +1228,14 @@ try {
     });
     check("At 960 wide a long file name keeps its end in sight and shortens its start", await until(async () => { const t = await title(); return t.shown && t.cut && t.end === "-export-v2.mp4"; }, 2000), JSON.stringify(await title()));
     await page.setViewportSize({ width: 1360, height: 860 });
+    // A note written at the end of the video is on the last frame, as the transport and the note field say.
+    await focusStage(page);
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Shift+ArrowRight");
+    await typedNote(page, "last frame note");
+    const endNote = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(LONG), "review.json"))?.notes?.[0], 3000);
+    check("A note written at the end is saved on the last frame, and listed there", endNote?.tc === "00:00:03:29" && (await text(page, "#noteList > li:first-child .meta > span:nth-child(2)")) === "00:03:29" && (await text(page, "#tcNow")) === "00:03:29",
+      `${endNote?.tc}, listed ${await text(page, "#noteList > li:first-child .meta > span:nth-child(2)")}, transport ${await text(page, "#tcNow")}`);
   }
   check("No script errors in the window session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
