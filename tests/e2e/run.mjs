@@ -806,7 +806,7 @@ try {
   await page.setViewportSize({ width: 1360, height: 860 });
   check("Send waits for checks", (await text(page, "#sendBtn")) === "Check the last render's notes", await text(page, "#sendBtn"));
   check("When the new version opens while you're in another app, a notification says how many notes to check",
-    await until(async () => (await sfState(page, "notifications")).includes("New version of clip-v2.mp4 is ready: 3 notes to check"), 3000), JSON.stringify(await sfState(page, "notifications")));
+    await until(async () => (await sfState(page, "notifications")).includes("New version of clip.mp4 is ready (v2): 3 notes to check"), 3000), JSON.stringify(await sfState(page, "notifications")));
   check("The Dock badge shows the notes left to check", await until(async () => (await sfState(page, "badge")) === "3", 2000), await sfState(page, "badge"));
   check("The menu bar item says the new version is ready until you come back", (await sfState(page, "tray"))?.title === "New version ready", JSON.stringify(await sfState(page, "tray")));
   await setFocus(page, true);

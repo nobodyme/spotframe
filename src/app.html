@@ -801,8 +801,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         lsSet("fn:pending", JSON.stringify(map)); refreshSwitch();
         // A video that answers a review is that review's new version, whatever was on screen before it.
         roundEvent(req.previous, { type: "answerOpened", late: req.late, name: req.name, path: req.path, at: Date.now() });
-        const u = checkCounts().unmarked;
-        notify(`New version of ${req.name} is ready` + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
+        // In the ready bar's words: the video the review was on, and this version's number.
+        const u = checkCounts().unmarked, of = S.prev && S.prev.video ? S.prev.video.name : req.name;
+        notify(`New version of ${of} is ready` + (S.prev ? ` (v${versionNow()})` : "") + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
       }
       return;
     }
