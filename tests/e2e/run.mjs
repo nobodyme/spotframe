@@ -836,9 +836,13 @@ try {
   // Written by a muxer that puts the header (moov) after the video data, as some do without faststart.
   await openVideo(page, path.join(ROOT, "tests/fixtures/clip-2997fps-moov-last.mp4"));
   check("A 29.97 fps video reads its frame rate, even with the header at the end of the file", await until(async () => (await text(page, "#hintMeta")).endsWith("29.97 fps"), 3000), await text(page, "#hintMeta"));
+  // The speed you chose stays when another video opens, and the button keeps saying what it plays at.
+  await page.click("#rateBtn");
   const clip24 = path.join(ROOT, "tests/fixtures/clip-24fps.mp4");
   await openVideo(page, clip24);
   check("A 24 fps video reads as 24 fps", await until(async () => (await text(page, "#hintMeta")).endsWith("24 fps"), 3000), await text(page, "#hintMeta"));
+  const speed = () => page.evaluate(() => `${document.getElementById("rateBtn").textContent} / plays at ${document.getElementById("v").playbackRate}`);
+  check("The playback speed you chose carries over to the next video you open", (await speed()) === "0.5× / plays at 0.5", await speed());
   await focusStage(page);
   for (let i = 0; i < 24; i++) await page.keyboard.press(".");
   check("Twenty-four presses of . step one second of a 24 fps video", await until(async () => (await text(page, "#tcNow")) === "00:00:01:00", 3000), await text(page, "#tcNow"));

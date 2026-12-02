@@ -1644,7 +1644,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   $("playBtn").onclick = togglePlay;
   $("backFrame").onclick = () => step(-1);
   $("fwdFrame").onclick = () => step(1);
-  $("rateBtn").onclick = () => { const i = (RATES.indexOf(v.playbackRate) + 1) % RATES.length; v.playbackRate = RATES[i]; $("rateBtn").textContent = RATES[i] + "×"; };
+  // The default rate too: a video that loads starts at it, so the next one you open plays at the speed the button says.
+  $("rateBtn").onclick = () => { const i = (RATES.indexOf(v.playbackRate) + 1) % RATES.length; v.defaultPlaybackRate = v.playbackRate = RATES[i]; $("rateBtn").textContent = RATES[i] + "×"; };
   $("compareBtn").onclick = () => setCompare(!S.compare);
   // In the installed app one ⌘B press can reach both this page and the View menu's item, so a toggle
   // from one of them right after a toggle from the other is the same press.
