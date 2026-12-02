@@ -636,7 +636,7 @@ try {
   check("When Claude is stuck and you're in another app, a notification says what it needs",
     await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on clip.mp4: Need your call on note 2"), 3000), JSON.stringify(await sfState(page, "notifications")));
   await setFocus(page, true);
-  check("When Claude needs you, the part turns red, the line says so and where to answer", await until(async () => { const g = await prog(); return g.state === "err" && g.name === "Claude needs you" && g.detail === "Need your call on note 2" && g.bars.includes("err") && /Reply in Claude Code to let it go on/.test(await text(page, "#steps")); }, 3000), JSON.stringify(await prog()));
+  check("When Claude needs you, the part turns red, the line says so and where to answer", await until(async () => { const g = await prog(); return g.state === "err" && g.name === "Claude needs you" && g.detail === "Need your call on note 2" && g.bars.includes("err") && /Answer here or in Claude Code\./.test(await text(page, "#steps")); }, 3000), JSON.stringify(await prog()));
   progress("working", "Back on it");
   await shot(page, "04-sent");
 
@@ -1798,6 +1798,31 @@ try {
   check("A Send that can't reach Claude Code copies the prompt to paste, and says so",
     await until(async () => (await text(page, "#toast")) === "Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude.", 3000)
       && JSON.stringify(await copied(page)) === JSON.stringify([`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`]), `${await text(page, "#toast")} / ${JSON.stringify(await copied(page))}`);
+  // Claude needs you: the message box answers it. The note still unsent goes too, after the answer.
+  await page.evaluate(() => { window.__SF_CONFIG.sendError = null; });
+  fs.writeFileSync(going, JSON.stringify({ step: "error", detail: "Which logo should I use?" }));
+  await until(async () => (await stepsNow()) === "Claude needs you | Which logo should I use?", 3000);
+  check("When Claude needs you, the message box becomes the reply box", await until(async () => (await page.getAttribute("#msgText", "placeholder")) === "Reply to Claude…", 2000), await page.getAttribute("#msgText", "placeholder"));
+  await page.fill("#msgText", "The blue one");
+  check("With a reply typed, Send reads Send reply", await until(async () => (await text(page, "#sendBtn")) === "Send reply + 1 new note" && !(await page.isDisabled("#sendBtn")), 2000), await text(page, "#sendBtn"));
+  const nReply = (await comments(page)).length;
+  await page.click("#sendBtn");
+  const reply = await until(async () => (await comments(page))[nReply], 3000);
+  check("The reply goes to Claude as your answer to its question on this review, quoting it and naming the review folder",
+    !!reply && reply.startsWith("Spotframe reply on the review of clip.mp4: the reviewer's answer to your question.") && reply.includes("\nYou asked: “Which logo should I use?”\n")
+      && reply.includes("\nTheir answer:\nThe blue one\n") && reply.includes(`~/.spotframe/reviews/${reviewIdFor(CLIP)}/`), String(reply));
+  check("The note that changed since the last Send goes with it, after the answer and apart from it",
+    !!reply && reply.indexOf("The blue one") < reply.indexOf("[new]") && /\nThe notes changed too since the last Send/.test(reply) && /- \[new\] .*one more/.test(reply), String(reply));
+  check("After the reply the round waits on Claude again, not on you",
+    await until(async () => (await stepsNow())?.startsWith("Sent | ") && (await page.getAttribute("#msgText", "placeholder")) !== "Reply to Claude…", 3000), String(await stepsNow()));
+  // A reply alone lists no notes.
+  fs.writeFileSync(going, JSON.stringify({ step: "error", detail: "And the font?" }));
+  await until(async () => (await stepsNow()) === "Claude needs you | And the font?", 3000);
+  await page.fill("#msgText", "Keep it");
+  check("A reply with nothing else changed reads Send reply", await until(async () => (await text(page, "#sendBtn")) === "Send reply", 2000), await text(page, "#sendBtn"));
+  await page.click("#sendBtn");
+  const reply2 = await until(async () => (await comments(page))[nReply + 1], 3000);
+  check("A reply alone lists no notes", !!reply2 && reply2.includes("Their answer:\nKeep it") && !reply2.split("\n").some((l) => l.startsWith("- ")), String(reply2));
   check("No script errors in the consent session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -1837,6 +1862,15 @@ try {
   check("Claude's first report turns the line into its progress, and marks the note sent",
     await until(async () => { const f = await copiedFoot(); return f.line === null && (await stepsNow()) === "Claude has it | Read 1 note" && (await page.locator("#noteList .sentmark").count()) === 1; }, 3000),
     JSON.stringify(await copiedFoot()) + " / " + await stepsNow());
+  // With no session attached, a reply is copied to paste, as a review is.
+  fs.writeFileSync(path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "progress.json"), JSON.stringify({ step: "error", detail: "Need your call" }));
+  await until(async () => (await stepsNow()) === "Claude needs you | Need your call", 3000);
+  await page.fill("#msgText", "Go with the first");
+  check("With no session attached, a reply reads Copy for Claude (reply)", await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (reply)", 2000), await text(page, "#sendBtn"));
+  await page.click("#sendBtn");
+  check("It copies the reply itself, and says to paste it",
+    await until(async () => ((await copied(page)).at(-1) || "").startsWith("Spotframe reply on the review of clip.mp4") && (await copiedFoot()).line === "Copied. Paste it into a Claude Code chat.", 3000),
+    JSON.stringify((await copied(page)).at(-1)) + " / " + JSON.stringify(await copiedFoot()));
   check("No script errors in the no-session session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

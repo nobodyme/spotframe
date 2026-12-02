@@ -476,7 +476,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <div class="prow"><span class="pname"></span><span class="ptime"></span></div>
         <div class="pdetail"></div>
-        <div class="pask" hidden>Reply in Claude Code to let it go on.</div>
+        <div class="pask" hidden></div>
       </div>
       <div class="claude" id="claudeLine" hidden><span class="dot"></span><span id="claudeText"></span><button class="btn" id="copyAgain">Copy again</button></div>
     </div>
@@ -922,6 +922,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Every earlier note marked Fixed, with nothing new or changed: there is nothing to send, and Send says so.
   const allFixed = (u = unsent()) => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !u.gone.length; };
   const hasUnsent = () => { const u = unsent(); return u.changed && !allFixed(u); };
+  // Claude's question on the review on screen, while the round waits on you: the message box answers it.
+  const replying = () => { const r = shownRound(); return r && r.phase === "blocked" && r.id === S.id ? r : null; };
   // The last Send from the video on screen has reached Claude: it isn't still on its way, and it isn't a copied
   // prompt Claude hasn't reported on yet.
   const delivered = () => { const r = roundOf(S.id); return !r || (r.phase !== "sending" && !(r.via === "copy" && !r.report)); };
@@ -1235,6 +1237,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (ev.type === "answer") notify(`New version of ${ev.name} is ready.`);
     // A copied prompt Claude has now reported on reached it: the notes it carried show as sent.
     if (ev.type === "report" && now && now.id === S.id && was && was.via === "copy" && !was.report && now.report) render();
+    // Claude needing you, or not any more, turns the message box into the reply box and back.
+    else if (now && now.id === S.id && (!was || was.phase !== now.phase)) renderSend();
   }
   async function pollRounds() {
     for (const r of S.rounds.filter((x) => x.phase !== "sending" && x.phase !== "waiting")) {
@@ -1620,6 +1624,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function renderSend() {
     const st = sendState(), btn = $("sendBtn");
     btn.disabled = !st.enabled; btn.textContent = st.label;
+    $("msgText").placeholder = replying() ? "Reply to Claude…" : "Message to Claude (optional): what these changes are about as a whole";
     $("compareBtn").disabled = !(S.sel && S.sel.startsWith("p:"));
   }
   // What Send would do now, from what is unsent: { enabled, label }.
@@ -1630,7 +1635,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Still wrong marks send those notes back: "1 note back", or "1 new note + 1 back" alongside new notes.
     if (fresh) parts.push(`${fresh} ${S.lastSent ? "new " : ""}note${fresh === 1 ? "" : "s"}`);
     if (wrong) parts.push(fresh ? `${wrong} back` : `${wrong} note${wrong === 1 ? "" : "s"} back`);
-    if (u.message) parts.push("message");
+    if (u.message && replying()) parts.unshift("reply");
+    else if (u.message) parts.push("message");
     // With no Claude Code session attached nothing is sent: the button copies a prompt to paste.
     const cp = routeKind() === "copy", idle = cp ? "Copy for Claude" : "Send to Claude";
     const st = (enabled, label) => ({ enabled, label, first: cp ? "Copy for Claude first" : label + " first" });
@@ -2054,7 +2060,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     box.querySelector(".pname").textContent = err ? "Claude needs you" : STEPS[cur][1];
     box.querySelector(".ptime").textContent = ago(since);
     const det = box.querySelector(".pdetail"); det.textContent = d; det.classList.toggle("warn", warn);
-    box.querySelector(".pask").hidden = !err;
+    // Claude's question on the review on screen can be answered in the message box.
+    const ask = box.querySelector(".pask"); ask.hidden = !err;
+    ask.textContent = r.id === S.id ? "Answer here or in Claude Code." : "Reply in Claude Code to let it go on.";
   }
   const skillPhrase = () => !S.skill ? "" : S.skill.path ? ` using the skill at ${S.skill.path}` : ` using the ${S.skill.name} skill`;
 
@@ -2064,7 +2072,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const cleanText = (s) => s.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "");
   const clipBytes = (s, max) => { if (bytes(s) <= max) return s; const cp = [...s]; while (cp.length && bytes(cp.join("")) > max - 3) cp.length = Math.floor(cp.length * 0.9); return cp.join("") + "…"; };
   // u is what differs from the Send before (unsent()), if there was one, and acked says Claude reported on that one.
-  function commentText(u, again, message, acked) {
+  function commentText(u, again, message, acked, max = 4000) {
     const n = S.notes.length, c = checkCounts();
     const pl = (k) => (k === 1 ? "" : "s");
     const head = [`${n} note${pl(n)}`];
@@ -2096,7 +2104,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       for (const x of gone.slice(0, 8)) t += `- ${x.tc}: ${x.text}\n`;
       if (gone.length > 8) t += `…and ${gone.length - 8} more: every earlier note that is no longer in review.json.\n`;
     }
-    if (known) return clipBytes(cleanText(t), 4000);
+    if (known) return clipBytes(cleanText(t), max);
     if (c.prevN) {
       const checks = S.previous.checks || {};
       const box = (x) => x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame";
@@ -2104,7 +2112,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         const items = S.prev.notes.filter(pick);
         if (!items.length) return;
         t += `${label} (in review.json under carried):\n`;
-        for (const x of items) { const line = `- ${x.tc}${box(x)}: ${said(x)}\n`; if (bytes(t + line) > 3000) { t += "- …more in the review folder\n"; break; } t += line; }
+        for (const x of items) { const line = `- ${x.tc}${box(x)}: ${said(x)}\n`; if (bytes(t + line) > max - 1000) { t += "- …more in the review folder\n"; break; } t += line; }
       };
       group("Still wrong, redo these", (x) => checks[x.id] === "still-wrong");
       group("Not checked yet", (x) => !checks[x.id]);
@@ -2113,10 +2121,22 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     let shown = 0;
     for (const x of S.notes) {
       const line = `- ${isNew(x) ? "[new] " : isEdited(x) ? "[edited] " : ""}${x.tc}${x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame"}: ${said(x)}\n`;
-      if (bytes(t + line) > 3600) break;
+      if (bytes(t + line) > max - 400) break;
       t += line; shown++;
     }
     if (shown < n) t += `…and ${n - shown} more in the review folder.\n`;
+    return clipBytes(cleanText(t), max);
+  }
+  // The person's answer to Claude's question on this review: not a new review. Notes changed since the last Send go
+  // after it, as a second Send would say them, in what room is left.
+  function replyText(question, u, again, message, acked) {
+    const m = cleanText(message), short = clipBytes(m, 2000);
+    let t = `Spotframe reply on the review of ${S.video.name}: the reviewer's answer to your question. It isn't a new review: carry on with the round you're on from where you stopped.`
+      + `\nYou asked: “${clipBytes(cleanText(question), 400)}”`
+      + `\nReview folder: ${dirOf(S.id)}/`
+      + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json with the Write tool as {"step":"working","detail":"under 80 chars"} when you go on.`
+      + `\nTheir answer:\n${short}${short !== m ? " (cut short)" : ""}\n`;
+    if (u.changed) t += "\nThe notes changed too since the last Send:\n\n" + commentText(u, again, "", acked, 4000 - bytes(t) - 40);
     return clipBytes(cleanText(t), 4000);
   }
 
@@ -2128,15 +2148,18 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // by the time the answer comes ("Send notes first", then Claude's new version).
     const rid = S.id, name = S.video.name, prevSent = S.sentAt || 0, prevMessage = S.message, prevList = S.lastSent, u = unsent();
     const was = shownRound(), acked = !!(prevList && was && was.report);
-    const message = $("msgText").value.trim();
+    const message = $("msgText").value.trim(), asked = replying();
+    // A message while Claude needs you is the answer to its question (null: not a reply).
+    const reply = asked && message ? asked.report.detail || "" : null;
     S.sentAt = Date.now();
     // The screen follows this review's round from now on: the one it followed for the review this version answers ends.
     if (was && was.id !== rid) roundEvent(was.id, { type: "end" });
     roundEvent(rid, { type: "send", name, path: S.video.path, at: S.sentAt, said: message });
-    S.message = message ? { text: message, at: new Date(S.sentAt).toISOString() } : null;
+    // review.json keeps the message for the whole round; a reply goes in its own comment.
+    if (reply === null) S.message = message ? { text: message, at: new Date(S.sentAt).toISOString() } : null;
     S.lastSent = sentSnapshot();
     const saved = save(); render();
-    const text = commentText(u, !!prevList, message, acked);
+    const text = reply !== null ? replyText(reply, u, !!prevList, message, acked) : commentText(u, !!prevList, message, acked);
     const done = JSON.stringify({ review: rid, dir: dirOf(rid), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() });
     const sent = (via, prompt) => {
       // Claude's reports on the Send before this one go only now that this one is out.
@@ -2162,7 +2185,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       roundEvent(rid, { type: "sendFailed", here }); render(); toast(msg, 7000);
     };
     // The prompt to paste is copied only when it's needed: with no session attached, or when the comment can't be sent.
-    const prompt = `Apply the Spotframe review in ${dirOf(rid)}/${skillPhrase()}`;
+    // A reply is copied whole: it is the answer itself.
+    const prompt = reply !== null ? text : `Apply the Spotframe review in ${dirOf(rid)}/${skillPhrase()}`;
     if (routeKind() === "code") {
       S.comments.anchorFor($("side"))
         .then((anchor) => S.comments.sendToClaude({ anchor, text }))
@@ -2180,7 +2204,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     (async () => {
       try {
         await saved;
-        await S.fs.writeFile(DONE, done, "utf8");
+        if (reply === null) await S.fs.writeFile(DONE, done, "utf8");
         sent("copy", prompt);
       } catch (e) { fail("Couldn't signal Claude: " + errText(e)); }
     })();

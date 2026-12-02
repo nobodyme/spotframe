@@ -79,6 +79,10 @@ Then:
 
 Either way, say so in the new comment thread, and resolve both threads when the last version is out.
 
+## A reply to your question
+
+After you report `error`, the person can answer in Spotframe. The answer comes like a review (a comment, or pasted), starting `Spotframe reply on the review of`: it quotes your question, gives their answer under "Their answer", and names the same review folder. It isn't a new review: report `working` and carry on with the round from where you stopped. If notes changed too, they follow the answer, worded as a second Send. The inbox passes a reply to the video's thread like a review.
+
 ## One session per video
 
 Each video gets its own Claude Code session (its thread), so one video's render never holds up another's review. The session Spotframe is attached to is the inbox: it passes each review on and goes straight back to waiting. Do this when you have the `start_session` and `SendMessage` tools (if they're only listed as deferred tools, load them first); otherwise, or if starting a session is refused, apply the review yourself.
@@ -104,6 +108,6 @@ Spotframe shows `reviews/<id>/progress.json` as a progress bar under Send. Write
 - `working` with the note you're on, e.g. "Note 2 of 3: shortening the 7:18 caption", updated at least every few minutes: the app warns the person after 5 minutes of silence.
 - `rendering` when the render starts, with an estimate if you have one, e.g. "Rendering 4:00 of video, about 6 min".
 - `ready` just before you open the new render.
-- `error` when you are blocked, with what you need from the person, e.g. "Need your call on note 2: what should change?".
+- `error` when you are blocked, with what you need from the person, e.g. "Need your call on note 2: what should change?" They can answer in Spotframe or in this chat.
 
 Keep `detail` under 80 characters, with no double quotes or backslashes.
