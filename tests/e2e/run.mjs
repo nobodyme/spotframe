@@ -744,7 +744,11 @@ try {
   await page.locator("#prevList > li").nth(0).locator("button.wrong").click();
   await page.locator("#prevList > li").nth(1).locator("button.fix").click();
   check("Last render counts the marks", await until(async () => (await text(page, "#prevCount")) === "1 fixed · 1 still wrong · 1 to check"), await text(page, "#prevCount"));
-  check("Send offers the still-wrong note", (await text(page, "#sendBtn")) === "Send 1 still wrong", await text(page, "#sendBtn"));
+  check("Send offers the still-wrong note back", (await text(page, "#sendBtn")) === "Send 1 note back", await text(page, "#sendBtn"));
+  await page.locator("#prevList > li").nth(2).locator("button.wrong").click();
+  check("Two Still wrong marks: Send 2 notes back", await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes back", 2000), await text(page, "#sendBtn"));
+  await page.locator("#prevList > li").nth(2).locator("button.wrong").click();
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 note back", 2000);
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length >= 4, 3000);
   sent = await comments(page);
@@ -1515,7 +1519,7 @@ try {
   check("The note carried from round one shows its frame picture", await until(() => page.$eval("#prevList > li img", (i) => i.naturalWidth > 0), 3000));
   await page.locator("#prevList > li").nth(0).locator("button.wrong").click();
   await page.locator("#prevList > li").nth(1).locator("button.fix").click();
-  await until(async () => (await text(page, "#sendBtn")) === "Send 1 still wrong", 3000);
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 note back", 3000);
   await page.click("#sendBtn");
   const round3 = await until(async () => (await comments(page))[2], 3000);
   check("Round three's send names the note that is still wrong, and the review carries it on",
@@ -1950,6 +1954,7 @@ try {
   await noteAt(1.5, "lv new");
   await until(async () => !(await page.isDisabled("#sendBtn")), 2000);
   const lvLabel = await text(page, "#sendBtn");
+  check("A new note and a Still wrong mark: Send 1 note + 1 back", lvLabel === "Send 1 note + 1 back", lvLabel);
   await page.click("#cText");
   await page.keyboard.type("half kept");
   claudeSends(lv3, reviewIdFor(lv2));

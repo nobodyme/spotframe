@@ -1622,8 +1622,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const u = unsent(), cc = checkCounts(), checks = (S.previous && S.previous.checks) || {};
     const fresh = u.fresh.length, wrong = u.checks.filter((id) => checks[id] === "still-wrong").length;
     const parts = [];
+    // Still wrong marks send those notes back: "1 note back", or "1 new note + 1 back" alongside new notes.
     if (fresh) parts.push(`${fresh} ${S.lastSent ? "new " : ""}note${fresh === 1 ? "" : "s"}`);
-    if (wrong) parts.push(`${wrong} still wrong`);
+    if (wrong) parts.push(fresh ? `${wrong} back` : `${wrong} note${wrong === 1 ? "" : "s"} back`);
     if (u.message) parts.push("message");
     const st = (enabled, label) => ({ enabled, label });
     if (sendingHere()) return st(false, "Sending…");
