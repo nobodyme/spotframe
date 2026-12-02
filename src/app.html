@@ -2454,16 +2454,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Rounds: the one on screen (until you're back for its new version), the others in the background,
     // and new versions waiting in the bar.
     const r = shownRound(), ready = r && r.report && r.report.step === "ready";
-    const here = tracked(r) && !(ready && document.hasFocus()) ? [{ name: S.video ? S.video.name : "", report: r.report, here: true }] : [];
+    const here = tracked(r) && !(ready && document.hasFocus()) ? [{ name: S.video ? S.video.name : "", report: r.report, phase: r.phase, here: true }] : [];
     const bar = waitingRounds(), all = [...here, ...awayRounds()], waiting = bar.length;
     if (!all.length && !waiting) {
       if (trayKey) { trayKey = ""; S.desk.tray.remove().catch(() => {}); }
       return;
     }
-    const title = all.length + waiting > 1 ? `${all.length + waiting} reviews in progress`
+    // With more than one, the title counts the rounds still going; a new version that has arrived is finished.
+    const going = all.filter((x) => x.phase !== "opened"), blocked = going.filter((x) => x.phase === "blocked").length, done = all.length - going.length + waiting;
+    const title = all.length + waiting > 1
+      ? (going.length ? [going.length > blocked && `${going.length - blocked} working`, blocked && `${blocked} need${blocked === 1 ? "s" : ""} you`].filter(Boolean).join(" · ") : `${done} new versions ready`)
       : waiting ? "New version ready"
         : all[0].here ? stageText(all[0].report) : `${clip(all[0].name, 14)} · ${stageText(all[0].report)}`;
-    const lines = [...all.map((r) => `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => `${x.answer.name}: new version ready`)];
+    const lines = [...all.map((r) => r.phase === "blocked" ? `Needs you: ${r.name} · ${r.report.detail || "open Spotframe to see"}` : `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => `${x.answer.name}: new version ready`)];
     const key = title + "|" + lines.join("|");
     if (key === trayKey) return;
     trayKey = key;

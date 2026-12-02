@@ -1256,6 +1256,9 @@ try {
   await page.reload();
   check("After a reload, a round sent from the video that was on screen is still followed: the menu bar lists it",
     await until(async () => (await trayLines()).includes("kc.mp4: Waiting for Claude"), 4000), JSON.stringify(await trayLines()));
+  check("With one round going and one waiting on you, the menu bar item counts each, and the blocked one's row starts with Needs you",
+    await until(async () => (await sfState(page, "tray"))?.title === "1 working · 1 needs you" && (await trayLines()).includes("Needs you: ka.mp4 · Which logo?"), 4000),
+    (await sfState(page, "tray"))?.title + " " + JSON.stringify(await trayLines()));
   await openVideo(page, kC);
   await onScreen(kC);
   check("Reopening that video shows its review as sent", await until(async () => (await stepsNow())?.startsWith("Sent | "), 3000), String(await stepsNow()));
