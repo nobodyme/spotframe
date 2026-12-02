@@ -1333,7 +1333,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (rect !== undefined) Object.assign(S.draft, { t: noteTime(), rect });
     drawBox(S.draft.rect);
     $("composer").classList.add("active"); updateTarget();
-    const ta = $("cText"); if (document.activeElement !== ta) ta.focus();
+    // Not under a dialog: the field is behind it, and focus there would take the keys meant for its buttons.
+    const ta = $("cText"); if (document.activeElement !== ta && !(S.overlay && MODAL.includes(S.overlay.kind))) ta.focus();
   }
   function startDraw() {
     if (!S.video || S.mode === "draw") return;

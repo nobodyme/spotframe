@@ -1300,6 +1300,21 @@ try {
   await page.keyboard.press("Escape");
   check("Esc closes the dialog and nothing else, and keeps the half-written note",
     (await openOnes()) === "dialog false, switcher false, shortcuts false, setup false" && (await page.inputValue("#cText")) === "under a dialog", `${await openOnes()} / "${await page.inputValue("#cText")}"`);
+  // Boxing a spot with the mouse still down when Claude's question appears: letting go finishes the box, but must not
+  // put the cursor in the note field behind the dialog.
+  await focusStage(page);
+  await page.keyboard.press("n");
+  const fb = await frameBox(page);
+  await page.mouse.move(fb.x + fb.width * 0.3, fb.y + fb.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 4 });
+  claudeAsks(q3, q2);
+  await confirmDialog(page);
+  await page.mouse.up();
+  await sleep(200);
+  check("Letting go of a box under Claude's question leaves the focus off the note field behind it",
+    (await visible(page, "#confirm")) && (await page.evaluate(() => document.activeElement.id)) !== "cText", await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
+  await page.click("#cfCancel");
   check("No script errors in the dialogs session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
