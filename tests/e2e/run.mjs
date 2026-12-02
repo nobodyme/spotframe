@@ -2457,6 +2457,57 @@ try {
   check("When even the changed notes don't fit, the comment says how many more changed and where review.json lists them",
     !!allChanged && Buffer.byteLength(allChanged) <= 4096 && /\n…and \d+ more edited notes? not listed here: review\.json lists every changed note under lastSent\.changes\.\n/.test(allChanged)
       && readJSON(path.join(manyAllDir, "review.json"))?.lastSent?.changes?.edited.length === 45, String(allChanged));
+  // Still wrong, and why: an optional line on the card once Still wrong is chosen, sent with the note and carried on.
+  const [rs, rs2, rs3] = ["rs.mp4", "rs-v2.mp4", "rs-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 11)); return f; });
+  await openVideo(page, rs);
+  await onScreen(rs);
+  await noteAt(0.5, "sky too orange"); await noteAt(1.5, "logo too small");
+  await sendNow();
+  await claudeSends(rs2, reviewIdFor(rs));
+  await onScreen(rs2);
+  await until(async () => (await page.locator("#prevList > li").count()) === 2, 3000);
+  const card = (i) => page.locator("#prevList > li").nth(i);
+  const why = (i) => card(i).locator("textarea.why");
+  check("Before Still wrong is chosen, a Last render card has no reason field", (await page.locator("#prevList textarea.why").count()) === 0, await page.locator("#prevList textarea.why").count());
+  await card(0).locator("button.wrong").click();
+  check("Choosing Still wrong shows one optional line for what's still wrong",
+    await until(async () => (await why(0).count()) === 1 && (await why(0).getAttribute("placeholder")) === "What's still wrong?", 2000) && (await page.locator("#prevList textarea.why").count()) === 1,
+    await page.locator("#prevList textarea.why").count());
+  await why(0).click();
+  await page.keyboard.type("still orange near the horizon");
+  await page.keyboard.press("Enter");
+  const rsReview = () => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(rs2), "review.json"));
+  check("Return saves the reason with the mark, and the card shows it",
+    await until(() => Object.values(rsReview()?.previous?.reasons || {})[0] === "still orange near the horizon", 2000)
+      && (await why(0).inputValue()) === "still orange near the horizon" && !(await why(0).evaluate((e) => e === document.activeElement)), JSON.stringify(rsReview()?.previous));
+  let rsSent = await sendNow();
+  check("The note goes back to Claude with what is still wrong now",
+    !!rsSent && /\nStill wrong, redo these[^\n]*:\n- 00:00:00:15 whole frame: sky too orange\n  Now: still orange near the horizon\n/.test(rsSent), String(rsSent));
+  // A reason changed after that Send is unsent; leaving the field saves it.
+  await why(0).fill("orange only in the last second");
+  await page.locator("#prevList > li").nth(1).locator("p").click();
+  check("Leaving the field saves a changed reason, and Send turns back on for it",
+    await until(async () => !(await page.isDisabled("#sendBtn")), 2000) && Object.values(rsReview()?.previous?.reasons || {})[0] === "orange only in the last second", `${await sendLabel()} / ${JSON.stringify(rsReview()?.previous)}`);
+  rsSent = await sendNow();
+  check("That Send gives the new reason, marked as changed since the last Send",
+    !!rsSent && /\n- \[changed\] 00:00:00:15 whole frame: sky too orange\n  Now: orange only in the last second\n/.test(rsSent), String(rsSent));
+  // Fixed takes the reason away.
+  await card(0).locator("button.fix").click();
+  check("Choosing Fixed removes the reason field and the saved reason",
+    await until(async () => (await page.locator("#prevList textarea.why").count()) === 0 && !Object.keys(rsReview()?.previous?.reasons || {}).length, 2000), JSON.stringify(rsReview()?.previous));
+  await card(0).locator("button.wrong").click();
+  await until(async () => (await why(0).count()) === 1, 2000);
+  await why(0).fill("still orange");
+  await why(0).press("Enter");
+  await until(() => Object.values(rsReview()?.previous?.reasons || {})[0] === "still orange", 2000);
+  await sendNow();
+  // The next version lists the note as still wrong in v2, with the reason under it.
+  await claudeSends(rs3, reviewIdFor(rs2));
+  await onScreen(rs3);
+  const carriedCard = () => page.evaluate(() => [...document.querySelectorAll("#prevList > li")].map((l) => l.innerText.replace(/\s+/g, " ")).find((t) => t.includes("sky too orange")) || "");
+  check("On the next version the note says it was still wrong in v2, and what was wrong",
+    await until(async () => /Still wrong in v2 still orange/.test(await carriedCard()), 3000)
+      && rsReview()?.carried?.find((n) => n.text === "sky too orange")?.seen?.reason === "still orange", await carriedCard());
   check("No script errors in the send-changes session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

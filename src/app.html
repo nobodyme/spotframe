@@ -277,6 +277,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; }
 .note textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; background: var(--well); border: 0; box-shadow: inset 0 0 0 1px var(--ice); border-radius: 6px; padding: 6px 8px; outline: none; font-size: 13px; line-height: 1.4; }
 .note .editrow { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
+.note textarea.why { min-height: 0; resize: none; field-sizing: content; margin-top: 2px; padding: 3px 8px; background: transparent; box-shadow: none; font-size: 12px; color: var(--t2); }
+.note textarea.why::placeholder { color: var(--t3); }
+.note textarea.why:hover { background: rgba(255,255,255,.04); }
+.note textarea.why:focus { background: var(--well); box-shadow: inset 0 0 0 1px var(--ice); color: var(--t1); }
+.note .seenwhy { font-size: 12px; line-height: 1.4; color: var(--t2); overflow-wrap: anywhere; }
 .note .ctag { justify-self: start; font-size: 11px; font-weight: 500; color: var(--warn); background: rgba(255,138,76,.12); padding: 2px 6px; border-radius: 5px; }
 .checks { display: flex; gap: 4px; margin-top: 4px; }
 .checks button { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 500; color: var(--t2); background: var(--raised); }
@@ -912,7 +917,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       }
     }
     // A second render of the same round keeps the marks made on the render before it, for the notes it still lists.
-    if (linked && prev) previous.checks = keepMarks(await earlierMarks(previousId, id), prev);
+    if (linked && prev) { const m = await earlierMarks(previousId, id); previous.checks = keepMarks(m.checks, prev); previous.reasons = keepMarks(m.reasons, prev); }
     return {
       blob, id, fps, fpsKnown: !!rate, linked, prevError, unreadable, lost,
       // With the review it answers unreadable, the notes this one carries stay as its file has them.
@@ -932,7 +937,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (st && !st.isDirectory) ids.push(reviewId(basename(r.path), st.size));
     for (const k of ids.filter((k) => k !== id)) {
       const d = await S.fs.readFile(dirOf(k) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
-      if (d && d.previous && d.previous.review === pid && d.previous.checks) return d.previous.checks;
+      if (d && d.previous && d.previous.review === pid && d.previous.checks) return d.previous;
     }
     return {};
   }
@@ -951,7 +956,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Leaving a video leaves its round as it is: it goes on being followed in the background until its new version
     // arrives (Claude saying it's ready doesn't end it), and a new version goes on watching the review it answers.
     // The render on screen answers the same review as the next one: its marks, as they are now, carry on.
-    if (next.linked && next.prev && S.previous && S.previous.review === next.previous.review) next.previous.checks = { ...next.previous.checks, ...keepMarks(S.previous.checks, next.prev) };
+    if (next.linked && next.prev && S.previous && S.previous.review === next.previous.review) {
+      next.previous.checks = { ...next.previous.checks, ...keepMarks(S.previous.checks, next.prev) };
+      next.previous.reasons = { ...next.previous.reasons, ...keepMarks(S.previous.reasons, next.prev) };
+    }
     const n = ++S.screenN;
     if (v.src) URL.revokeObjectURL(v.src);
     Object.assign(S, {
@@ -1014,8 +1022,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // The folder is fixed now too: another video can be on screen by the time the writes run.
     // Each note carried on says where it stood on this version: still wrong, or not checked (seen.check null). With the
     // review it answers unreadable, the notes this one carries stay as its file has them.
-    const checks = (S.previous && S.previous.checks) || {}, version = versionNow();
-    const carried = S.prev ? S.prev.notes.filter((n) => checks[n.id] !== "fixed").map((n) => ({ ...n, seen: { version, check: checks[n.id] || null } })) : S.carriedKeep || [];
+    const checks = (S.previous && S.previous.checks) || {}, reasons = (S.previous && S.previous.reasons) || {}, version = versionNow();
+    const carried = S.prev ? S.prev.notes.filter((n) => checks[n.id] !== "fixed").map((n) => ({ ...n, seen: { version, check: checks[n.id] || null, ...(reasons[n.id] && { reason: reasons[n.id] }) } })) : S.carriedKeep || [];
     const aside = S.unreadable, screen = S.screenN; S.unreadable = false;
     const dir = dirOf(S.id), data = { version, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, sentAt: S.sentAt, lastSent: S.lastSent, updatedAt: new Date().toISOString() };
     try {
@@ -1112,24 +1120,25 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // changes is what a Send after the first changed (u, from unsent()): the ids of the notes it added and reworded, and the
   // notes it withdrew, so Claude can find them in review.json when the comment can't list them all.
   const sentSnapshot = (u) => ({
-    notes: S.notes.map((x) => ({ id: x.id, tc: x.tc, text: excerpt(x.text), sig: sig(x) })), checks: { ...((S.previous && S.previous.checks) || {}) },
-    changes: u ? { new: u.fresh.map((x) => x.id), edited: u.edited.map((x) => x.id), withdrawn: u.gone.map(({ id, tc, text }) => ({ id, tc, text })) } : null,
+    notes: S.notes.map((x) => ({ id: x.id, tc: x.tc, text: excerpt(x.text), sig: sig(x) })),
+    checks: { ...((S.previous && S.previous.checks) || {}) }, reasons: { ...((S.previous && S.previous.reasons) || {}) },
+    changes: u ? { new: u.fresh.map((x) => x.id), edited: u.edited.map((x) => x.id), withdrawn: u.gone.map(({ id, tc, text }) => ({ id, tc, text })), marks: u.checks } : null,
   });
   // What differs from what Claude was last told: notes new since, notes edited since (by an open edit box too, whose
-  // text Send saves and sends), notes deleted since, and changed checks. Pure.
-  function diffSent(notes, checks, last, edit) {
-    const was = new Map(((last && last.notes) || []).map((x) => [x.id, x])), told = (last && last.checks) || {};
+  // text Send saves and sends), notes deleted since, and changed checks (a mark, or what is still wrong). Pure.
+  function diffSent(notes, checks, last, edit, reasons = {}) {
+    const was = new Map(((last && last.notes) || []).map((x) => [x.id, x])), told = (last && last.checks) || {}, toldWhy = (last && last.reasons) || {};
     const now = (n) => sig(n, edit && edit.n === n ? edit.val : n.text);
     return {
       fresh: notes.filter((n) => !was.has(n.id)),
       edited: notes.filter((n) => was.has(n.id) && was.get(n.id).sig !== now(n)),
       gone: [...was.values()].filter((x) => !notes.some((n) => n.id === x.id)),
-      checks: [...new Set([...Object.keys(checks), ...Object.keys(told)])].filter((id) => checks[id] !== told[id]),
+      checks: [...new Set([...Object.keys(checks), ...Object.keys(told), ...Object.keys(reasons)])].filter((id) => checks[id] !== told[id] || (reasons[id] || "") !== (toldWhy[id] || "")),
     };
   }
   // What a Send from the video on screen would tell Claude that it hasn't been told, the message typed included.
   function unsent() {
-    const checks = (S.previous && S.previous.checks) || {}, u = diffSent(S.notes, checks, S.lastSent, pendingEdit());
+    const checks = (S.previous && S.previous.checks) || {}, u = diffSent(S.notes, checks, S.lastSent, pendingEdit(), (S.previous && S.previous.reasons) || {});
     u.message = $("msgText").value.trim();
     u.changed = !!(u.fresh.length || u.edited.length || u.gone.length || u.checks.length);
     return u;
@@ -1799,7 +1808,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.notes.forEach((n, i) => list.appendChild(noteItem(n, false, i + 1, pics)));
     const ta = caret && list.querySelector("textarea");
     if (ta) { ta.focus(); ta.setSelectionRange(caret[0], caret[1]); }
-    const prevList = $("prevList"); prevList.textContent = "";
+    const prevList = $("prevList"), whyWas = document.activeElement && document.activeElement.matches("#prevList textarea.why") ? document.activeElement : null;
+    const why = whyWas && { id: whyWas.closest("li").dataset.id, value: whyWas.value, at: [whyWas.selectionStart, whyWas.selectionEnd] };
+    prevList.textContent = "";
     $("prevSec").hidden = !(S.prev && S.prev.notes.length);
     // The shortcut bar offers Compare only where there's a last render to compare with.
     $("hkCompare").hidden = $("prevSec").hidden;
@@ -1808,6 +1819,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const c = checkCounts();
       $("prevCount").textContent = [c.fixed && `${c.fixed} fixed`, c.wrong && `${c.wrong} still wrong`, c.unmarked && `${c.unmarked} to check`].filter(Boolean).join(" · ");
       S.prev.notes.forEach((n, i) => prevList.appendChild(noteItem(n, true, i + 1, pics)));
+      const back = why && [...prevList.querySelectorAll("textarea.why")].find((t) => t.closest("li").dataset.id === why.id);
+      if (back) { back.value = why.value; back.focus(); back.setSelectionRange(why.at[0], why.at[1]); }
     }
     const rc = $("roundChip");
     const ver = versionNow(), nth = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"][ver - 2] || `${ver - 1}th`;
@@ -1900,19 +1913,40 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     nt.append(meta, p);
     // A note carried from an earlier version says where it stood on the version before this one.
     if (isPrev && n.seen) nt.appendChild(el("span", "ctag", `${n.seen.check === "still-wrong" ? "Still wrong" : "Not checked"} in v${n.seen.version}`));
+    if (isPrev && n.seen && n.seen.reason) nt.appendChild(el("span", "seenwhy", n.seen.reason));
     li.append(th, nt);
     li.addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) selectNote(n, isPrev); });
 
     if (isPrev) {
-      const checks = S.previous.checks || (S.previous.checks = {});
+      const checks = S.previous.checks || (S.previous.checks = {}), reasons = S.previous.reasons || (S.previous.reasons = {});
       const row = el("div", "checks");
       const mk = (label, val, cls) => {
         const b = el("button", cls, label); b.setAttribute("aria-pressed", String(checks[n.id] === val));
-        b.onclick = async () => { if (checks[n.id] === val) delete checks[n.id]; else checks[n.id] = val; await save(); render(); };
+        b.onclick = async () => {
+          if (checks[n.id] === val) delete checks[n.id]; else checks[n.id] = val;
+          // What's still wrong goes with the Still wrong mark.
+          if (checks[n.id] !== "still-wrong") delete reasons[n.id];
+          await save(); render();
+        };
         return b;
       };
       row.append(mk("Fixed", "fixed", "fix"), mk("Still wrong", "still-wrong", "wrong"));
       nt.appendChild(row);
+      // Once Still wrong is chosen, one optional line says what is still wrong: Return or leaving it saves, Esc puts it back.
+      if (checks[n.id] === "still-wrong") {
+        const why = el("textarea", "why"); why.rows = 1; why.value = reasons[n.id] || "";
+        why.placeholder = "What's still wrong?"; why.title = "Optional: what's still wrong, for Claude"; why.setAttribute("aria-label", "What's still wrong (optional)");
+        why.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") { e.preventDefault(); why.blur(); }
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); why.value = reasons[n.id] || ""; why.blur(); }
+        });
+        why.addEventListener("change", async () => {
+          const val = cleanText(why.value).replace(/\s+/g, " ").trim();
+          if (val) reasons[n.id] = val; else delete reasons[n.id];
+          await save(); render();
+        });
+        nt.appendChild(why);
+      }
       noteMenu(li, () => [
         { label: "Copy Timecode", click: () => copyTimecode(n.tc) },
         { label: "Show Frame in Finder", click: () => showFrame(n.from, n) },
@@ -2312,6 +2346,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       + (quiet ? `\nNothing else changed since the last Send.${known ? " You already have the notes: this message is about the round you're on." : ""}` : "")
       + (since.length && fresh < n ? `\n${since.join(" and ")} since the last Send, marked ${[fresh && "[new]", edited && "[edited]"].filter(Boolean).join(" and ")}.`
         + (acked && fresh + edited < n ? ` You already have the rest: ${edited ? "make these changes in" : `add the new one${pl(fresh)} to`} the round you're on.` : "") : "")
+      + (again && u.checks.length ? `\n${u.checks.length} mark${pl(u.checks.length)} on the last render's notes changed since the last Send, marked [changed].` : "")
       // A session started before the guide changed may not have read it; this makes it load the current one.
       + "\nLoad the spotframe skill first if you have it: it says how to apply this review, and when to pass it to this video's own session."
       + `\nThe reviewer sees your progress: write ${dirOf(S.id)}/progress.json with the Write tool as {"step":"received|working|rendering|ready|error","detail":"under 80 chars"}, starting with received now.` + "\n";
@@ -2327,15 +2362,21 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // The notes changed since the last Send go first, so a long review's cut never drops them while listing ones Claude has.
     const changed = S.notes.filter((x) => isNew(x) || isEdited(x)), first = changed.length && changed.length < n ? ", the changed ones first" : "";
     if (c.prevN) {
-      const checks = S.previous.checks || {};
+      const checks = S.previous.checks || {}, reasons = S.previous.reasons || {}, marked = (x) => again && u.checks.includes(x.id);
+      // What the person says is still wrong goes under the note, and a mark changed since the last Send is [changed].
       const group = (label, pick) => {
         const items = S.prev.notes.filter(pick);
         if (!items.length) return;
         t += `${label} (in review.json under carried):\n`;
-        for (const x of items) { const line = `- ${x.tc}${box(x)}: ${said(x)}\n`; if (bytes(t + line) > max - 1000) { t += "- …more in the review folder\n"; break; } t += line; }
+        for (const x of items) {
+          const line = `- ${marked(x) ? "[changed] " : ""}${x.tc}${box(x)}: ${said(x)}\n` + (reasons[x.id] ? `  Now: ${clipBytes(cleanText(reasons[x.id]), 300)}\n` : "");
+          if (bytes(t + line) > max - 1000) { t += "- …more in the review folder\n"; break; }
+          t += line;
+        }
       };
       group("Still wrong, redo these", (x) => checks[x.id] === "still-wrong");
       group("Not checked yet", (x) => !checks[x.id]);
+      group("Marked Fixed since the last Send, no need to redo these", (x) => checks[x.id] === "fixed" && marked(x));
       if (n) t += `New notes on this render${first}:\n`;
     } else if (n) t += `Notes${first}:\n`;
     const left = { new: 0, edited: 0, rest: 0 };

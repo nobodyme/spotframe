@@ -472,7 +472,13 @@ await run("F", "rounds", async () => {
   await page.locator("#prevList > li").nth(1).locator("button.wrong").click();
   await page.locator("#prevList > li").nth(2).locator("button.fix").click();
   await sleep(250); await settle(page);
-  await F1(page, "last-render-checks-mixed", "One Fixed, one Still wrong, one not checked: the heading counts them and Send reads “Send 1 note back”.", "marking the second Still wrong and clearing the third.");
+  await F1(page, "last-render-checks-mixed", "One Fixed, one Still wrong, one not checked: the heading counts them, Send reads “Send 1 note back”, and the Still wrong card has one quiet optional line, “What's still wrong?”.", "marking the second Still wrong and clearing the third.");
+  await small(page, async () => { await settle(page); await F1(page, "small-last-render-checks-mixed", "The same in the smallest window.", "resizing to 960×600."); });
+  await page.locator("#prevList textarea.why").fill("The cut is still hard: fade over half a second");
+  await page.locator("#prevList textarea.why").press("Enter");
+  await sleep(250); await settle(page);
+  await F1(page, "last-render-still-wrong-reason", "What's still wrong, saved: it reads as a line of text under the marks, and a click edits it.", "typing what's still wrong on the Still wrong card and pressing Return.");
+  await small(page, async () => { await settle(page); await F1(page, "small-last-render-still-wrong-reason", "The same in the smallest window.", "resizing to 960×600."); });
   // Claude renders again while only checks are unsent.
   writeOpen(sf, V3, id2); await waitStatus(sf, ["asking"]); await until(() => visible(page, "#confirm")); await sleep(200);
   await F2(page, "ask-new-version-unsent-checks", "Claude's next version arrives while checks are unsent: the app asks first.", "Claude opening another version while Fixed / Still wrong marks haven't been sent.");
@@ -495,7 +501,8 @@ await run("F", "rounds", async () => {
   await sendAndWait(page);
   writeProgress(sf, id2, "rendering", "Rendering 180 frames"); await progressShown(page, "Rendering a new version");
   writeOpen(sf, V3, id2); await waitStatus(sf, ["loaded"]); await sleep(600); await hideToast(page); await settle(page);
-  await F3(page, "round-three-carried", "Round three: Last render lists round two's new note and the two notes carried from round one (not marked Fixed). The chip reads “v3”; the note carried from round one says “Still wrong in v2”.", "Claude opening harbor-launch-v3.mp4 as the answer to round two.");
+  await F3(page, "round-three-carried", "Round three: Last render lists round two's new note and the two notes carried from round one (not marked Fixed). The chip reads “v3”; the note carried from round one says “Still wrong in v2”, with what was still wrong under it.", "Claude opening harbor-launch-v3.mp4 as the answer to round two.");
+  await small(page, async () => { await settle(page); await F3(page, "small-round-three-carried", "The same in the smallest window.", "resizing to 960×600."); });
   await done(s, "rounds");
 });
 
