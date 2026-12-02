@@ -17,6 +17,9 @@
 //                  start() reports "listening" and stop() "idle", as the runtime does
 // The Open Video dialog returns `window.__sf.nextPick`, which the test sets before clicking.
 // File calls go to the runner's throwaway home folder through `window.__fsBridge`.
+// To catch an open half way, the test holds a file: `__sf.hold(path, ops)` makes those calls (default ["readFile"]) on
+// that path, named exactly as the app names it ("~/.spotframe/…" or absolute), wait until `__sf.release(path)`.
+// `__sf.waiting(path)` counts the calls waiting on it, and `__sf.reads[path]` every readFile of it.
 // Everything the app asks of Claude is recorded on `window.__sf` for the checks.
 (() => {
   const cfg = window.__SF_CONFIG || {};
@@ -35,12 +38,22 @@
     if (r && r.error) throw new Error(r.error);
     return r ? r.value : undefined;
   };
+  const holds = {};
+  sf.reads = {};
+  sf.hold = (p, ops = ["readFile"]) => { let open; const until = new Promise((r) => { open = r; }); holds[p] = { ops, until, open, waiting: 0 }; };
+  sf.release = (p) => { const h = holds[p]; delete holds[p]; if (h) h.open(); };
+  sf.waiting = (p) => (holds[p] ? holds[p].waiting : 0);
+  const gate = async (op, p) => {
+    if (op === "readFile") sf.reads[p] = (sf.reads[p] || 0) + 1;
+    const h = holds[p];
+    if (h && h.ops.includes(op)) { h.waiting++; await h.until; }
+  };
   const fs = {
-    readFile: async (p, enc) => (enc ? call("readFile", p, enc) : fromB64(await call("readFile", p, null))),
+    readFile: async (p, enc) => { await gate("readFile", p); return enc ? call("readFile", p, enc) : fromB64(await call("readFile", p, null)); },
     writeFile: (p, data) => call("writeFile", p, typeof data === "string" ? { text: data } : { b64: toB64(data) }),
     appendFile: (p, data) => call("appendFile", p, { text: String(data) }),
     mkdir: (p, o) => call("mkdir", p, o || {}),
-    stat: (p) => call("stat", p),
+    stat: async (p) => { await gate("stat", p); return call("stat", p); },
     exists: (p) => call("exists", p),
     rm: (p, o) => call("rm", p, o || {}),
     readdir: (p) => call("readdir", p),
