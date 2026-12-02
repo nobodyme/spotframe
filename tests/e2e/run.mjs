@@ -747,17 +747,17 @@ try {
   fs.writeFileSync(path.join(setHome, ".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Read(~/.spotframe/**)", "Edit(~/.spotframe/**)", "Bash(sh ~/.claude/skills/spotframe/spotframe.sh *)"] } }));
   fs.writeFileSync(path.join(setHome, ".claude/skills/spotframe/SKILL.md"), fs.readFileSync(path.join(BUILD, "SKILL.md"), "utf8"));
   fs.writeFileSync(path.join(setHome, ".claude/skills/spotframe/spotframe.sh"), fs.readFileSync(path.join(BUILD, "spotframe.sh"), "utf8"));
-  const again = await session("access-again", { access: "prompt" }, setHome);
-  await again.page.evaluate(() => localStorage.setItem("fn:setupAt", "1"));
-  await again.page.reload();
-  page = again.page;
+  const againS = await session("access-again", { access: "prompt" }, setHome);
+  await againS.page.evaluate(() => localStorage.setItem("fn:setupAt", "1"));
+  await againS.page.reload();
+  page = againS.page;
   check("With Claude Code set up before, a new version that needs file access again lists only that, and Open video",
     await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["now | Turn on file access", "later | Open a video"]), 4000), JSON.stringify(await steps2()));
   await page.click('#startList li:first-child button:has-text("Turn on")');
   check("Once it's on, with nothing else to decide, the start screen is the plain drop screen",
     await until(async () => !(await visible(page, "#startList")) && (await visible(page, "#emptyOpen")), 4000), JSON.stringify(await steps2()));
-  check("No script errors in that session", again.errors.length === 0, again.errors.join(" | "));
-  await again.context.close();
+  check("No script errors in that session", againS.errors.length === 0, againS.errors.join(" | "));
+  await againS.context.close();
   page = s.page;
   check("No script errors in the access session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
