@@ -192,6 +192,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .ib { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; color: var(--t2); }
 .ib:not(:disabled):hover { background: var(--raised); color: var(--t1); }
 .ib[aria-pressed="true"] { background: var(--raised); color: var(--t1); }
+/* With the notes hidden, a dot on their button says what waits there: orange Claude needs you or a new version waits, violet something unsent. */
+#focusBtn { position: relative; }
+.pdot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 2px var(--base); }
+.pdot.need { background: var(--warn); }
+.pdot.unsent { background: var(--vio); }
 .ib.play { width: 34px; height: 34px; border-radius: 50%; background: var(--t1); color: var(--base); }
 .ib.play:not(:disabled):hover { background: #fff; color: var(--base); }
 /* The frame on screen reads large; the length beside it, smaller, so both full timecodes fit the smallest window. */
@@ -442,6 +447,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         </button>
         <button class="ib" id="focusBtn" aria-pressed="true" title="Hide notes (⌘B)" aria-label="Notes panel">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 2.5v11" stroke="currentColor" stroke-width="1.3"/></svg>
+          <span class="pdot" id="panelDot" hidden></span>
         </button>
       </div>
       <div class="c">
@@ -1400,6 +1406,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   function roundEffects(was, now, ev) {
     if (ev.type === "report" && now && now.phase === "blocked" && now !== was) notify(`Claude needs you on ${now.name}: ${now.report.detail || "open Spotframe to see what it needs"}`);
+    // Claude starts needing you on the video on screen while its notes are hidden: they open, with the question in them.
+    if (ev.type === "report" && now && now.phase === "blocked" && (!was || was.phase !== "blocked") && now === shownRound() && $("app").classList.contains("focus")) toggleNotes();
     if (ev.type === "answer") notify(`New version of ${ev.of} is ready` + (ev.version ? ` (v${ev.version}).` : "."));
     // A copied prompt Claude has now reported on reached it: the notes it carried show as sent.
     if (ev.type === "report" && now && now.id === S.id && copiedOnly(was) && now.report) render();
@@ -1829,7 +1837,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     btn.disabled = !st.enabled; btn.textContent = st.label;
     $("msgText").placeholder = replying() ? "Reply to Claude…" : "Message to Claude (optional): what these changes are about as a whole";
     $("compareBtn").disabled = !(S.sel && S.sel.startsWith("p:"));
-    renderRouteFail();
+    renderRouteFail(); renderPanelDot();
   }
   // The last Send from the video on screen failed: the line over the message box says so until the next one.
   function renderRouteFail() {
@@ -2017,8 +2025,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (from in lastToggle) lastToggle[from] = now;
     // The notes panel button looks on while the panel shows.
     const on = $("app").classList.toggle("focus"); $("focusBtn").setAttribute("aria-pressed", String(!on)); requestAnimationFrame(fit); buildMenu();
-    const word = on ? "Show notes" : "Hide notes";
-    $("hkNotes").lastChild.textContent = word; $("focusBtn").title = word + " (⌘B)";
+    $("hkNotes").lastChild.textContent = on ? "Show notes" : "Hide notes";
+    renderPanelDot();
   }
   $("focusBtn").onclick = () => toggleNotes("button");
 
@@ -2225,8 +2233,18 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   };
 
   /* ---------- sending to Claude ---------- */
-  // Everything the rounds show: the progress under Send, the bar, the menu bar item and the switcher.
-  function renderRounds() { renderFoot(); renderReady(); updateTray(); refreshSwitch(); updateBadge(); }
+  // Everything the rounds show: the progress under Send, the bar, the menu bar item, the switcher and the notes panel's dot.
+  function renderRounds() { renderFoot(); renderReady(); updateTray(); refreshSwitch(); updateBadge(); renderPanelDot(); }
+  // While the notes are hidden, their button says what is waiting in them: Claude's question or a new version of this
+  // video (orange), or something not sent yet (violet).
+  function renderPanelDot() {
+    const hidden = $("app").classList.contains("focus"), r = S.video && shownRound();
+    const need = !!S.video && ((!!r && r.phase === "blocked") || waitingRounds().some((w) => w.id === S.id || answersScreen(w.id)));
+    const left = !!S.video && (hasUnsent() || !!$("msgText").value.trim());
+    const d = $("panelDot"); d.hidden = !hidden || !(need || left); d.className = "pdot " + (need ? "need" : "unsent");
+    const word = hidden ? "Show notes" : "Hide notes";
+    $("focusBtn").title = word + (d.hidden ? "" : need ? " · Claude needs you" : " · not sent yet") + " (⌘B)";
+  }
   // How the round on screen went out decides what shows: a comment reached Claude Code ("sent"), so its progress
   // shows; a copied prompt reached nobody yet ("copied") until Claude's first report on it, so one line says where to paste it.
   function renderFoot() {

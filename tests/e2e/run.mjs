@@ -718,12 +718,23 @@ try {
   progress("encoding", "Encoding the audio");
   check("A step the app doesn't know keeps the bar on the last stage it knew, and shows what Claude says",
     await until(async () => { const g = await prog(); return g.name === "Rendering a new version" && g.detail === "Encoding the audio" && g.bars[3] === "cur"; }, 3000), JSON.stringify(await prog()));
+  // The notes hidden (⌘B) when Claude starts needing you: the panel opens, so the question is in sight.
+  await page.keyboard.press("Meta+b");
+  await until(async () => !(await visible(page, "#side")), 2000);
   await setFocus(page, false);
   progress("error", "Need your call on note 2");
   check("When Claude is stuck and you're in another app, a notification says what it needs",
     await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on clip.mp4: Need your call on note 2"), 3000), JSON.stringify(await sfState(page, "notifications")));
   await setFocus(page, true);
+  check("When Claude starts needing you while the notes are hidden, the notes panel opens", await until(() => visible(page, "#side"), 3000));
+  const notesShown = async (want) => { if ((await visible(page, "#side")) !== want) await page.keyboard.press("Meta+b"); await until(async () => (await visible(page, "#side")) === want, 2000); };
+  await notesShown(true);
   check("When Claude needs you, the part turns red, the line says so and where to answer", await until(async () => { const g = await prog(); return g.state === "err" && g.name === "Claude needs you" && g.detail === "Need your call on note 2" && g.bars.includes("err") && /Answer here or in Claude Code\./.test(await text(page, "#steps")); }, 3000), JSON.stringify(await prog()));
+  const panelDot = () => page.evaluate(() => { const d = document.getElementById("panelDot"); return d && d.getClientRects().length ? d.className : "none"; });
+  await notesShown(false);
+  check("Hidden again while Claude needs you, the notes panel button carries an orange dot", await until(async () => (await panelDot()) === "pdot need", 2000), await panelDot());
+  await notesShown(true);
+  check("With the notes shown, the button has no dot", await until(async () => (await visible(page, "#side")) && (await panelDot()) === "none", 2000), await panelDot());
   progress("working", "Back on it");
   await shot(page, "04-sent");
 
@@ -734,6 +745,9 @@ try {
   check("Typing a note never redraws the note list (no thumbnail blink)", noteChurn === 0, `${noteChurn} changes`);
   await page.keyboard.press("Enter");
   check("Adding a note re-enables Send and says one new note", await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note"), await text(page, "#sendBtn"));
+  await notesShown(false);
+  check("With the notes hidden and a note not sent, the notes panel button carries a violet dot", await until(async () => (await panelDot()) === "pdot unsent", 2000), await panelDot());
+  await notesShown(true);
   check("The new note has no sent mark until it is sent", (await page.locator("#noteList .sentmark").count()) === 2 && (await noteCount(page)) === 3);
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length >= 2, 3000);

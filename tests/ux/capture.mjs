@@ -235,7 +235,7 @@ await run("C", "notes", async () => {
   await deselect(page);
   await page.click('.seg [data-view="frames"]'); await sleep(400);
   await page.keyboard.press("Meta+b"); await sleep(400); await settle(page);
-  await C(page, "notes-hidden", "The notes panel hidden: the Send button and Claude's progress go with it.", "pressing ⌘B.");
+  await C(page, "notes-hidden", "The notes panel hidden: the Send button and Claude's progress go with it, and the notes button at the bottom left carries a violet dot (notes not sent).", "pressing ⌘B.");
   await page.keyboard.press("Meta+b"); await sleep(400);
   { const b = await page.locator("#seek").boundingBox(); await page.mouse.move(b.x + b.width * 0.62, b.y + b.height / 2); }
   await sleep(200);
