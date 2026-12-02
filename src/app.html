@@ -608,6 +608,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("banner").hidden = !text; $("bannerText").textContent = text || "";
     const b = $("bannerBtn"); b.hidden = !label; b.textContent = label || ""; b.onclick = onClick || null;
   }
+  // A failure the person has to act on stays on screen until they press OK, or until the next video opens.
+  const alertMsg = (text) => banner(text, "OK", () => banner(null));
+  // An error whose message is written for the person, shown as it is. Its technical side (ffmpeg's output, say) goes in
+  // detail: the console has it, and so does what Claude reads in status.json.
+  const plainErr = (msg, more) => Object.assign(new Error(msg), { plain: true }, more);
   function copy(text) {
     try { return navigator.clipboard.writeText(text).then(() => true, () => false); }
     catch { return Promise.resolve(false); }
@@ -693,7 +698,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     try {
       await new Promise((res, rej) => {
         probe.onloadedmetadata = () => res();
-        probe.onerror = () => { const e = new Error("This file can't be played here. Try an H.264 MP4."); e.code = "UNPLAYABLE"; rej(e); };
+        probe.onerror = () => rej(plainErr("This file can't be played here. Try an H.264 MP4.", { code: "UNPLAYABLE" }));
         probe.src = url;
       });
     } finally { probe.removeAttribute("src"); probe.load(); URL.revokeObjectURL(url); }
@@ -730,10 +735,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     await new Promise((res, rej) => {
       openWait = rej;
       v.onloadedmetadata = () => res();
-      v.onerror = () => { const e = new Error("This file can't be played here. Try an H.264 MP4."); e.code = "UNPLAYABLE"; rej(e); };
+      v.onerror = () => rej(plainErr("This file can't be played here. Try an H.264 MP4.", { code: "UNPLAYABLE" }));
     });
     Object.assign(S.video, { duration: v.duration, width: v.videoWidth, height: v.videoHeight });
-    $("empty").hidden = true; frame.hidden = false; $("composer").hidden = false; $("app").classList.remove("nofile");
+    $("empty").hidden = true; frame.hidden = false; $("composer").hidden = false; $("app").classList.remove("nofile"); banner(null);
     const name = meta.name.replace(/\.[^.]+$/, ""), ext = meta.name.slice(name.length);
     $("fileBox").hidden = false;
     const label = $("fileLabel"); label.textContent = "";
@@ -795,7 +800,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         const own = (p.notes || []).map((n) => ({ ...n, from: S.previous.review }));
         S.prev = { notes: [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t), video: p.video || null };
         if (!(data && "skill" in data) && p.skill) S.skill = p.skill;
-      } catch (e) { S.prev = null; toast("The last render's notes could not be read: " + errText(e)); }
+      } catch (e) { S.prev = null; console.warn(e); alertMsg("Couldn't read your notes on the last render. Open this version again to try once more."); }
     }
     if (linked) await save();
     renderSkill();
@@ -816,7 +821,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     try {
       await S.fs.mkdir(dir + "/frames", { recursive: true });
       await S.fs.writeFile(dir + "/review.json", JSON.stringify(data, null, 2), "utf8");
-    } catch (e) { toast("Couldn't save notes: " + errText(e), 6000); }
+    } catch (e) { console.warn(e); alertMsg("Couldn't save your notes. They stay on screen, and Spotframe tries again with your next change."); }
     notePending();
   }
 
@@ -999,13 +1004,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const map = loadMap("fn:pending"); for (const [id, u] of Object.entries(map)) if (u.path === path) delete map[id]; lsSet("fn:pending", JSON.stringify(map)); refreshSwitch();
       lsSet("fn:recent", JSON.stringify(recentVideos().filter((r) => r.path !== path))); buildMenu();
     }
-    toast(`Couldn't open ${name}: ${errText(e)}`, 7000);
+    if (!e.plain || e.detail) console.warn(e, e.detail || "");
+    $("toast").hidden = true; // "Opening…" or the copy's progress, which this answers
+    alertMsg(`Couldn't open ${name}: ${e.plain ? errText(e) : "Spotframe couldn't read the file."}`);
   };
   async function openLocal(path, previous, onCopy) {
     let st;
     try { st = await S.fs.stat(path); }
-    catch (e) { if (e.code !== "ENOENT" && !errText(e).startsWith("ENOENT")) throw e; throw Object.assign(new Error("it isn't at that path any more. It may have been moved or deleted."), { code: "GONE" }); }
-    if (st.isDirectory) throw new Error("it's a folder, not a video file.");
+    catch (e) { if (e.code !== "ENOENT" && !errText(e).startsWith("ENOENT")) throw e; throw plainErr("it isn't at that path any more. It may have been moved or deleted.", { code: "GONE" }); }
+    if (st.isDirectory) throw plainErr("it's a folder, not a video file.");
     const meta = { name: basename(path), size: st.size, path, previous };
     const ext = (path.split(".").pop() || "").toLowerCase();
     let bytes = null;
@@ -1027,7 +1034,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   async function reviewCopy(src, id, name) {
     const ff = await findFfmpeg();
-    if (!ff) throw new Error("Spotframe needs a playable review copy of it, and that needs ffmpeg. Install it with brew install ffmpeg, then open the video again.");
+    if (!ff) throw plainErr("it needs a playable copy, and Spotframe needs ffmpeg to make one. Ask Claude Code to install ffmpeg, then open the video again.");
     const out = (await S.desk.os.homedir()) + `/.spotframe/copies/${id}.mp4`;
     await S.fs.mkdir(COPIES, { recursive: true });
     const [made, orig] = await Promise.all([S.fs.stat(out).catch(() => null), S.fs.stat(src).catch(() => null)]);
@@ -1043,8 +1050,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         const t = [...c.matchAll(/time=(\d+):(\d+):([\d.]+)/g)].pop();
         if (t && dur) toast(`Making a playable copy of ${name}… ${Math.min(99, Math.round(secs(t[1], t[2], t[3]) / dur * 100))}%`, 600000);
       });
-      p.on("error", reject);
-      p.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`it isn't a video Spotframe can play, even as a review copy (ffmpeg: ${tail.trim().split("\n").pop() || "exit " + code})`))));
+      p.on("error", (err) => reject(plainErr("ffmpeg, which makes a playable copy of it, couldn't start. Ask Claude Code to check that ffmpeg is installed, then open the video again.", { detail: errText(err) })));
+      p.on("close", (code) => (code === 0 ? resolve() : reject(plainErr("it looks damaged, so Spotframe can't play it, even as a playable copy.", { detail: `ffmpeg: ${tail.trim().split("\n").pop() || "exit " + code}` }))));
     });
     $("toast").hidden = true;
     return out;
@@ -1074,7 +1081,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     } catch (e) {
       // Overtaken by a video the person opened at the same moment: a new version isn't lost, it waits in the bar.
       if (e.code === "OVERTAKEN" && previous) return offerReady(path, previous);
-      await writeStatus({ state: "error", path, message: errText(e) });
+      await writeStatus({ state: "error", path, message: errText(e) + (e.detail ? ` (${e.detail})` : "") });
       openFailed(basename(path), path)(e);
     }
   }
@@ -1435,12 +1442,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       try {
         await S.fs.mkdir(dirOf(rid) + "/frames", { recursive: true });
         await S.fs.writeFile(dirOf(rid) + "/" + note.frame, new Uint8Array(await blob.arrayBuffer()));
-      } catch (e) { toast("Couldn't save the frame: " + errText(e), 6000); }
+      } catch (e) { console.warn(e); alertMsg("Couldn't save this note's frame picture. The note is kept, but Claude won't see the picture."); }
       if (S.id !== rid) return;
       S.notes.push(note); S.notes.sort((a, b) => a.t - b.t);
       await save(); render();
       const li = $("noteList").querySelector(`[data-id="${id}"]`); if (li) li.scrollIntoView({ block: "nearest" });
-    }).catch((e) => toast("Couldn't save the note: " + errText(e), 6000));
+    }).catch((e) => { console.warn(e); alertMsg("Couldn't save that note. Try adding it again."); });
   }
 
   async function thumbUrl(rid, note) {
@@ -1779,7 +1786,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const path = (r.stdout || "").trim();
       if (r.code !== 0 || !path) return;
       await openLocal(path, null).catch(openFailed(basename(path), path));
-    } catch (e) { toast(errText(e), 7000); }
+    } catch (e) { console.warn(e); alertMsg("Couldn't open the file chooser. Try again, or drop the video on the window."); }
   }
   const pick = () => (S.desk && S.desk.childProcess ? chooseVideo() : $("filePick").click());
   // With unsent work, ask before the file picker opens rather than after a file is chosen.
@@ -1839,7 +1846,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const path = (r.stdout || "").trim();
       if (r.code !== 0 || !path) return;
       await setSkill({ path }); closeSkill(); toast("Claude will use " + skillText(S.skill) + ".");
-    } catch (e) { if (!/-128|cancel/i.test(errText(e))) toast("Couldn't open the file picker: " + errText(e), 6000); }
+    } catch (e) { if (!/-128|cancel/i.test(errText(e))) { console.warn(e); alertMsg("Couldn't open the file chooser. Try again, or type the skill's name."); } }
   };
   document.addEventListener("pointerdown", (e) => { if (!$("skillPop").hidden && !e.target.closest("#skillPop, #skillBtn")) closeSkill(); });
 
@@ -2046,7 +2053,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         await saved;
         await S.fs.writeFile(DONE, done, "utf8");
         sent("waiting");
-      } catch (e) { fail("Couldn't signal Claude: " + errText(e)); }
+      } catch (e) { console.warn(e); fail("Couldn't hand your notes to Claude. Press Send to try again."); }
     })();
   };
 
@@ -2152,7 +2159,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         await S.fs.writeFile(SETTINGS_PATH, JSON.stringify(settings, null, 2) + "\n", "utf8");
       }
       await refreshSetup(); $("setup").hidden = true; toast("Claude Code is set up for Spotframe. Sessions you start from now on use it.");
-    } catch (e) { $("setupState").textContent = "Couldn't write it: " + errText(e); }
+    } catch (e) { console.warn(e); $("setupState").textContent = "Couldn't save the files Claude Code needs. Try again, or report a bug from the Help menu."; }
   };
 
   // The installed app's start screen lists only what still needs you (file access, the Claude Code setup), then
@@ -2230,7 +2237,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       let moved = 0;
       for (const r of old) {
         try { for (const p of r.paths) await S.desk.shell.trashItem(p); moved++; }
-        catch (e) { toast("Couldn't move a review to the Trash: " + errText(e), 7000); break; }
+        catch (e) { console.warn(e); alertMsg("Couldn't move an old review to the Trash. Try again later."); break; }
       }
       if (moved) toast(`Moved ${moved} old review${moved === 1 ? "" : "s"} to the Trash.`);
     };
@@ -2244,8 +2251,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     lsSet("fn:recent", JSON.stringify([{ name: video.name, path: video.path }, ...recentVideos().filter((r) => r.path !== video.path)].slice(0, 10)));
   }
   const openRecent = (path) => askOpen(basename(path), () => openLocal(path, null).catch(openFailed(basename(path), path)));
-  const showFolder = () => { if (!S.id) return; S.fs.mkdir(dirOf(S.id), { recursive: true }).then(() => S.desk.shell.showItemInFolder(dirOf(S.id))).catch((e) => toast(errText(e))); };
-  const showFrame = (rid, n) => S.desk.shell.showItemInFolder(dirOf(rid) + "/" + n.frame).catch((e) => toast("Couldn't show the frame: " + errText(e)));
+  const showFolder = () => { if (!S.id) return; S.fs.mkdir(dirOf(S.id), { recursive: true }).then(() => S.desk.shell.showItemInFolder(dirOf(S.id))).catch((e) => { console.warn(e); toast("Couldn't show the review folder."); }); };
+  const showFrame = (rid, n) => S.desk.shell.showItemInFolder(dirOf(rid) + "/" + n.frame).catch((e) => { console.warn(e); toast("Couldn't show the frame picture."); });
   // A menu pick isn't a click in the page, so the browser clipboard may refuse it; pbcopy doesn't.
   const copyTimecode = (tc) => S.desk.childProcess.exec("pbcopy", { input: tc }).then((r) => toast(r.code === 0 ? "Timecode copied." : "Couldn't copy the timecode.")).catch(() => toast("Couldn't copy the timecode."));
   function noteMenu(li, items) {
@@ -2265,7 +2272,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         { label: "Open Recent", submenu: recent.length ? recent.map((r) => ({ label: r.name, click: () => openRecent(r.path) })) : [{ label: "No recent videos", enabled: false }] },
         { type: "separator" },
         { label: "Show Review Folder", enabled: !!S.id, click: showFolder },
-        { label: "Show Video in Finder", enabled: !!(S.video && S.video.path), click: () => S.desk.shell.showItemInFolder(S.video.path).catch((e) => toast(errText(e))) },
+        { label: "Show Video in Finder", enabled: !!(S.video && S.video.path), click: () => S.desk.shell.showItemInFolder(S.video.path).catch((e) => { console.warn(e); toast("Couldn't show the video in Finder."); }) },
         { type: "separator" },
         { label: "Clear Old Reviews…", click: () => clearOldReviews() },
       ] },

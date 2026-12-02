@@ -829,7 +829,21 @@ try {
   await page.click('#swPop .vrow:has-text("talk.mov")', { timeout: 3000 }).catch(() => {});
   const stillListed = async () => { await page.click("#swBtn"); const ok = await until(async () => (await text(page, "#swPop")).includes("talk.mov"), 1500); await page.keyboard.press("Escape"); return ok; };
   check("A video that can't open because ffmpeg has gone stays under Yours: only a video whose own file is gone leaves the list",
-    await until(async () => (await text(page, "#toast")).startsWith("Couldn't open talk.mov: "), 4000) && await stillListed(), await text(page, "#toast"));
+    await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open talk.mov: "), 4000) && await stillListed(), await text(page, "#bannerText"));
+  check("ffmpeg failing to start is said in plain words, without its error code", /^Couldn't open talk\.mov: ffmpeg, which makes a playable copy of it, couldn't start\./.test(await text(page, "#bannerText")) && !/ENOENT|spawn/.test(await text(page, "#bannerText")), await text(page, "#bannerText"));
+  // ffmpeg starts but can't read the file: the person hears it looks damaged; ffmpeg's own output stays in the console.
+  await page.click("#bannerBtn");
+  check("OK puts an error away", await until(async () => !(await visible(page, "#banner")), 2000));
+  await page.evaluate(() => { window.__SF_CONFIG.spawnError = ""; window.__SF_CONFIG.copySource = "/no/such/source.mp4"; });
+  const broken = path.join(s.home, "broken.mov");
+  fs.writeFileSync(broken, Buffer.alloc(4096, 9));
+  await page.evaluate((f) => { window.__sf.nextPick = f; }, broken);
+  await page.click("#openBtn");
+  check("A file ffmpeg can't read either says it looks damaged, without ffmpeg's output or a path",
+    await until(async () => /^Couldn't open broken\.mov: it looks damaged/.test(await text(page, "#bannerText")), 4000) && !/ffmpeg:|ENOENT|\/no\/such/.test(await text(page, "#bannerText")), await text(page, "#bannerText"));
+  await sleep(3500);
+  check("An error you have to act on stays on screen, with OK, rather than going after a few seconds",
+    (await visible(page, "#banner")) && (await text(page, "#bannerBtn")) === "OK", await text(page, "#banner"));
   check("No script errors in the review-copy session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
   s = await session("nocopy", { access: "granted" });
@@ -838,22 +852,22 @@ try {
   fs.writeFileSync(odd2, Buffer.alloc(4096, 7));
   await openVideo(page, odd2);
   check("Without ffmpeg, the app says how to get it, naming the video once",
-    await until(async () => /^Couldn't open talk\.mov: .*brew install ffmpeg/.test(await text(page, "#toast")) && (await text(page, "#toast")).split("talk.mov").length === 2, 4000), await text(page, "#toast"));
+    await until(async () => /^Couldn't open talk\.mov: .*install ffmpeg/.test(await text(page, "#bannerText")) && (await text(page, "#bannerText")).split("talk.mov").length === 2, 4000), await text(page, "#bannerText"));
   // A file dropped on the window that can't be opened: the message names it, as it does for one opened from disk.
   await page.evaluate(() => {
     const dt = new DataTransfer();
     dt.items.add(new File([new Uint8Array(2048).fill(5)], "dropped.mp4", { type: "video/mp4" }));
     document.getElementById("stage").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
-  check("A dropped file that can't be opened says which file", await until(async () => (await text(page, "#toast")).startsWith("Couldn't open dropped.mp4: "), 4000), await text(page, "#toast"));
+  check("A dropped file that can't be opened says which file", await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open dropped.mp4: "), 4000), await text(page, "#bannerText"));
   // Claude asks for a file that has since gone: a plain answer for Claude and for the person, no error codes.
   const gone = path.join(s.home, "gone.mp4");
   fs.mkdirSync(path.join(s.home, ".spotframe"), { recursive: true });
   fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: gone, previous: null }));
   const goneStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.state === "error" ? j : null; }, 4000);
   check("A file that isn't there gets a plain answer, without error codes",
-    goneStatus?.message === "it isn't at that path any more. It may have been moved or deleted." && (await text(page, "#toast")) === "Couldn't open gone.mp4: it isn't at that path any more. It may have been moved or deleted.",
-    JSON.stringify(goneStatus) + " / " + await text(page, "#toast"));
+    goneStatus?.message === "it isn't at that path any more. It may have been moved or deleted." && (await text(page, "#bannerText")) === "Couldn't open gone.mp4: it isn't at that path any more. It may have been moved or deleted.",
+    JSON.stringify(goneStatus) + " / " + await text(page, "#bannerText"));
   // A video left with an unsent note, then deleted: picking it in the switcher says so and drops it from the list.
   const doomed = path.join(s.home, "doomed.mp4");
   fs.copyFileSync(CLIP, doomed);
@@ -864,9 +878,9 @@ try {
   await page.click("#swBtn");
   await page.click('#swPop .vrow:has-text("doomed.mp4")');
   check("A video under Yours whose file is gone says so, and leaves the switcher",
-    await until(async () => (await text(page, "#toast")).startsWith("Couldn't open doomed.mp4: it isn't at that path any more"), 3000)
+    await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open doomed.mp4: it isn't at that path any more"), 3000)
       && await until(async () => { await page.click("#swBtn"); const t = await text(page, "#swPop"); await page.keyboard.press("Escape"); return !t.includes("doomed.mp4"); }, 3000),
-    await text(page, "#toast"));
+    await text(page, "#bannerText"));
   // The same from File → Open Recent: an entry whose file is gone says so, and leaves the list.
   const lost = path.join(s.home, "lost.mp4");
   fs.copyFileSync(CLIP, lost);
@@ -879,8 +893,8 @@ try {
   const recents = async () => (await menuItem(page, ["File", "Open Recent"]))?.sub || [];
   await clickMenu(page, ["File", "Open Recent", "lost.mp4"]);
   check("An Open Recent entry whose file is gone says so, and leaves the list",
-    await until(async () => (await text(page, "#toast")).startsWith("Couldn't open lost.mp4: it isn't at that path any more"), 3000) && await until(async () => !(await recents()).includes("lost.mp4"), 2000),
-    `${await text(page, "#toast")} / ${JSON.stringify(await recents())}`);
+    await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open lost.mp4: it isn't at that path any more"), 3000) && await until(async () => !(await recents()).includes("lost.mp4"), 2000),
+    `${await text(page, "#bannerText")} / ${JSON.stringify(await recents())}`);
   // Claude sends a file that can't be played (and can't be copied without ffmpeg). The video on screen stays the
   // current one: Claude's new version of it then opens as a reply, not as "another video".
   await until(async () => (await text(page, "#fileLabel")).includes("clip"), 3000);
@@ -1598,6 +1612,21 @@ try {
   await page.click("#skillBtn");
   check("Remove skill takes it off, and the menu no longer offers it", (await text(page, "#skillLabel")) === "Attach skill" && !(await visible(page, "#skillNone")), await text(page, "#skillLabel"));
   check("No script errors in the skill-file session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  /* ================= 14b. Setup that can't save its files ================= */
+  section = "Setup can't save";
+  const blocked = makeHome();
+  fs.mkdirSync(path.join(blocked, ".claude"), { recursive: true });
+  fs.writeFileSync(path.join(blocked, ".claude/skills"), "a file where the skills folder should be");
+  s = await session("setupfail", { access: "granted" }, blocked);
+  page = s.page;
+  await until(async () => (await page.locator("#startList li").count()) === 2, 4000);
+  await page.click('#startList button:has-text("Set up…")');
+  await page.click("#setupWrite");
+  check("Setup that can't save its files says so in plain words, without an error code or a temporary path",
+    await until(async () => /^Couldn't save the files Claude Code needs\./.test(await text(page, "#setupState")), 3000) && !/ENOTDIR|mkdir|\//.test(await text(page, "#setupState")), await text(page, "#setupState"));
+  check("No script errors in the setup-can't-save session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
   /* ================= 15. In a browser tab ================= */
