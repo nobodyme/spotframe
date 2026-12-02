@@ -203,7 +203,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .seek .line .fill { height: 100%; width: 0; background: var(--t2); }
 .seek.bar .strip { display: none; }
 .seek.bar .line { display: block; }
-.seek .head { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--t1); border-radius: 1px; box-shadow: 0 0 0 1px rgba(0,0,0,.5); pointer-events: none; }
+/* The playhead draws over the note markers (z-index 2), so many markers can't hide it; clicks still reach them. */
+.seek .head { position: absolute; z-index: 3; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--t1); border-radius: 1px; box-shadow: 0 0 0 1px rgba(0,0,0,.5); pointer-events: none; }
 .seek.bar .head { top: 3px; bottom: auto; height: 16px; width: 12px; margin-left: -6px; border-radius: 50%; height: 12px; top: 5px; box-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .mark { position: absolute; top: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--vio); box-shadow: 0 0 0 2px var(--base); padding: 0; z-index: 2; transition: transform .2s cubic-bezier(.3,1.4,.5,1); }
 .seek.bar .mark { top: 6px; }
