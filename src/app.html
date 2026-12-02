@@ -61,7 +61,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .sw { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px 0 9px; border-radius: 7px; color: var(--t2); font-weight: 500; min-width: 0; -webkit-app-region: no-drag; app-region: no-drag; }
 .sw:hover, .sw[aria-expanded="true"] { background: var(--raised); }
 .sw svg { flex: none; }
-.need { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--warn); color: #1a0b03; font: 600 10.5px/1 var(--sans); }
+/* The count of videos that need you sits on the chevron that opens their list, not beside the name of the one on screen. */
+.sw .chev { position: relative; display: grid; }
+.sw:has(.need:not([hidden])) { padding-right: 17px; }
+.need { position: absolute; left: 8px; top: -10px; display: inline-grid; place-items: center; min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--warn); color: #1a0b03; font: 600 10px/1 var(--sans); box-shadow: 0 0 0 2px var(--base); }
 .pop.swpop { left: -2px; right: auto; top: 40px; width: 430px; padding: 6px; gap: 2px; }
 .swpop .vgroup { font: 600 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--t3); padding: 9px 10px 5px; margin: 0; }
 .swpop .vrow { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; text-align: left; width: 100%; box-sizing: border-box; }
@@ -82,8 +85,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .d-need { background: var(--warn); box-shadow: 0 0 0 3px rgba(255,138,76,.18); }
 .d-work { background: var(--ice); box-shadow: 0 0 0 3px rgba(110,168,255,.18); }
 .d-unsent { box-shadow: inset 0 0 0 2px var(--vio); }
+.d-sent { box-shadow: inset 0 0 0 2px var(--ice); }
 .d-idle { background: var(--t3); }
-.chip { font: 500 11px/1 var(--mono); color: var(--t2); background: var(--raised); padding: 4px 7px; border-radius: 6px; white-space: nowrap; }
+.chip { font: 500 11.5px/1 var(--sans); color: var(--t2); background: var(--raised); padding: 4px 7px; border-radius: 6px; white-space: nowrap; }
 .top .r { justify-self: end; display: flex; align-items: center; gap: 6px; position: relative; }
 .btn { height: 28px; padding: 0 11px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--t2); white-space: nowrap; }
 .btn:not(:disabled):hover { background: var(--raised); color: var(--t1); }
@@ -175,6 +179,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .banner:not([hidden]) ~ .toast, .banner.ready:not([hidden]) ~ .toast { top: 58px; }
 .banner:not([hidden]) ~ .banner.ready:not([hidden]) ~ .toast { top: 116px; }
 .banner.ready { color: var(--t1); }
+.banner.ready .more { font-size: inherit; }
 .banner { order: -1; align-self: stretch; flex: none; z-index: 19; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(42,42,46,.96); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--bd2); border-radius: 9px; padding: 8px 8px 8px 12px; font-size: 12px; color: var(--t2); }
 
 /* Deck */
@@ -271,6 +276,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; }
 .note textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; background: var(--well); border: 0; box-shadow: inset 0 0 0 1px var(--ice); border-radius: 6px; padding: 6px 8px; outline: none; font-size: 13px; line-height: 1.4; }
 .note .editrow { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
+.note .ctag { justify-self: start; font-size: 11px; font-weight: 500; color: var(--warn); background: rgba(255,138,76,.12); padding: 2px 6px; border-radius: 5px; }
 .checks { display: flex; gap: 4px; margin-top: 4px; }
 .checks button { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 500; color: var(--t2); background: var(--raised); }
 .checks button:hover { color: var(--t1); }
@@ -367,7 +373,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   <header class="top">
     <div class="l"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M1.6 5.6V3.2a1.6 1.6 0 0 1 1.6-1.6h2.4M12.4 1.6h2.4a1.6 1.6 0 0 1 1.6 1.6v2.4M16.4 12.4v2.4a1.6 1.6 0 0 1-1.6 1.6h-2.4M5.6 16.4H3.2a1.6 1.6 0 0 1-1.6-1.6v-2.4" stroke="#9b6bff" stroke-width="1.7" stroke-linecap="round"/><path d="M7 5.9v6.2a.5.5 0 0 0 .76.43l5.06-3.1a.5.5 0 0 0 0-.86L7.76 5.47A.5.5 0 0 0 7 5.9z" fill="#f2f2f3"/></svg>Spotframe</div>
     <div class="mid" id="fileBox" hidden>
-      <button class="sw" id="swBtn" aria-haspopup="menu" aria-expanded="false" title="Switch video (⌘P)"><span class="name" id="fileLabel"></span><span class="need" id="needBadge" hidden></span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="sw" id="swBtn" aria-haspopup="menu" aria-expanded="false" title="Switch video (⌘P)"><span class="name" id="fileLabel"></span><span class="chev"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="need" id="needBadge" hidden></span></span></button>
       <span class="chip" id="roundChip" hidden></span>
       <div class="pop swpop" id="swPop" hidden role="menu" aria-label="Your videos"></div>
     </div>
@@ -461,14 +467,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       </div>
     </div>
     <div class="scroll" id="scroll">
-      <div>
-        <p class="empty-notes" id="noNotes">Pause, drag a box over the part of the frame you mean, and write what should change. Or just type in the field under the video.</p>
-        <ol class="notes" id="noteList"></ol>
-      </div>
       <div id="prevSec" hidden>
         <div class="cap">Last render <span id="prevCount"></span></div>
         <p class="cap-hint">Check each earlier note on this version. Still wrong goes back to Claude when you send; Fixed is done.</p>
         <ol class="notes" id="prevList"></ol>
+      </div>
+      <div>
+        <p class="empty-notes" id="noNotes">Pause, drag a box over the part of the frame you mean, and write what should change. Or just type in the field under the video.</p>
+        <ol class="notes" id="noteList"></ol>
       </div>
     </div>
     <div class="sendbar">
@@ -821,7 +827,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         // Last render lists that review's notes and the ones it carried from renders before it: a note stays until
         // it's marked fixed. Each has "from", the review whose folder holds its frame picture.
         const own = (p.notes || []).map((n) => ({ ...n, from: S.previous.review }));
-        S.prev = { notes: [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t), video: p.video || null };
+        S.prev = { notes: [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t), video: p.video || null, version: p.version };
         if (!(data && "skill" in data) && p.skill) S.skill = p.skill;
       } catch (e) { S.prev = null; console.warn(e); alertMsg("Couldn't read your notes on the last render. Open this version again to try once more."); }
     }
@@ -829,11 +835,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     renderSkill();
   }
 
+  // The version on screen: 1 for a first video, one more than the review it answers for each new version.
+  const versionNow = () => (S.prev ? S.prev.version + 1 : 1);
   async function save() {
     if (!S.id) return;
     // The folder is fixed now too: another video can be on screen by the time the writes run.
-    const carried = S.prev ? S.prev.notes.filter((n) => (S.previous.checks || {})[n.id] !== "fixed") : [];
-    const dir = dirOf(S.id), data = { version: 1, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, sentAt: S.sentAt, lastSent: S.lastSent, updatedAt: new Date().toISOString() };
+    // Each note carried on says where it stood on this version: still wrong, or not checked (seen.check null).
+    const checks = (S.previous && S.previous.checks) || {}, version = versionNow();
+    const carried = S.prev ? S.prev.notes.filter((n) => checks[n.id] !== "fixed").map((n) => ({ ...n, seen: { version, check: checks[n.id] || null } })) : [];
+    const dir = dirOf(S.id), data = { version, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, sentAt: S.sentAt, lastSent: S.lastSent, updatedAt: new Date().toISOString() };
     try {
       await S.fs.mkdir(dir + "/frames", { recursive: true });
       await S.fs.writeFile(dir + "/review.json", JSON.stringify(data, null, 2), "utf8");
@@ -1253,7 +1263,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       case "watch":
         return was || { id: ev.id, name: ev.name, path: ev.path, phase: "opened", via: "code", since: ev.at, report: null, stage: 0, answer: null, before: null };
       // Claude's new version, for a review that isn't on screen: it waits in the bar. A newer one replaces it.
-      case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, at: ev.at } };
+      // "of" is the name of the video the review was on.
+      case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, of: ev.of, version: ev.version, check: ev.check, at: ev.at } };
       // Claude's new version of the review opened: the round is over, and nothing waits in the bar for it. A late Send (notes sent from the dialog that
       // asked first) went after Claude rendered it, so that round goes on, shown under the new version.
       case "answerOpened":
@@ -1275,7 +1286,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   function roundEffects(was, now, ev) {
     if (ev.type === "report" && now && now.phase === "blocked" && now !== was) notify(`Claude needs you on ${now.name}: ${now.report.detail || "open Spotframe to see what it needs"}`);
-    if (ev.type === "answer") notify(`New version of ${ev.name} is ready.`);
+    if (ev.type === "answer") notify(`New version of ${ev.of} is ready` + (ev.version ? ` (v${ev.version}).` : "."));
     // A copied prompt Claude has now reported on reached it: the notes it carried show as sent.
     if (ev.type === "report" && now && now.id === S.id && was && was.via === "copy" && !was.report && now.report) render();
     // Claude needing you, or not any more, turns the message box into the reply box and back.
@@ -1292,15 +1303,27 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     renderRounds();
   }
   async function offerReady(path, prev) {
-    roundEvent(prev, { type: "answer", path, name: basename(path), at: Date.now() });
+    // The bar says which video this is a new version of: the one the review was on.
+    const p = await S.fs.readFile(dirOf(prev) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
+    roundEvent(prev, { type: "answer", path, name: basename(path), of: p && p.video ? p.video.name : basename(path), version: p ? p.version + 1 : null, check: p ? (p.notes || []).length + (p.carried || []).length : 0, at: Date.now() });
     await writeStatus({ state: "queued", path, review: prev, message: "the person is on another video; Spotframe offers this one to open when they're ready" });
   }
+  // The latest new version waiting, and how many others wait: that count opens the switcher, which lists them.
+  let readySig = "";
   function renderReady() {
     const all = waitingRounds(), r = all[all.length - 1];
     $("readyBar").hidden = !r;
     if (!r) return;
-    $("readyText").textContent = `Claude's new version of ${r.answer.name} is ready.` + (all.length > 1 ? ` (${all.length - 1} more)` : "");
     $("readyBtn").onclick = () => openReady(r);
+    const sig = r.answer.of + "|" + r.answer.version + "|" + all.length;
+    if (sig === readySig) return;
+    readySig = sig;
+    const t = $("readyText"); t.textContent = `New version of ${r.answer.of} is ready` + (r.answer.version ? ` (v${r.answer.version}` + (all.length > 1 ? "" : ")") : "");
+    if (all.length > 1) {
+      const more = el("button", "more", `${all.length - 1} more`); more.title = "Show them all";
+      more.onclick = () => toggleSwitch();
+      t.append(r.answer.version ? ", " : " (", more, ")");
+    }
   }
   // A version answers the video on screen when it replies to that video's review, or is a newer answer to the
   // review the version on screen answers (a second render of the same round, after a late note).
@@ -1353,22 +1376,21 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const n = needsYou().length;
     $("needBadge").hidden = !n; $("needBadge").textContent = n ? String(n) : "";
     $("hkNext").hidden = !n;
+    $("needBadge").title = n ? `${plural(n, "video")} need${n === 1 ? "s" : ""} you` : "";
     if (S.overlay && S.overlay.kind === "switch") renderSwitch();
   }
+  // Each dot colour means one thing, and the row's words say it too: green a new version, orange Claude's question,
+  // blue Claude working, a blue ring sent and not picked up yet, a violet ring notes not sent, grey the video on screen.
   async function switchRows() {
-    const threads = S.fs ? await S.fs.readFile(ROOT + "/threads.json", "utf8").then(JSON.parse).catch(() => ({})) : {};
     const rows = [];
-    for (const r of waitingRounds()) {
-      const prev = await S.fs.readFile(dirOf(r.id) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
-      const k = prev ? (prev.notes || []).length + (prev.carried || []).length : 0;
-      rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.name, sub: "New version ready" + (k ? ` · ${plural(k, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
-    }
+    for (const r of waitingRounds())
+      rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.name, sub: "New version ready" + (r.answer.check ? ` · ${plural(r.answer.check, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
     for (const r of awayRounds().filter((x) => x.phase === "blocked"))
-      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: `Claude needs you: “${r.report.detail || "open it to see"}”`, end: ago(Date.parse(r.report.at)), go: () => openRound(r) });
-    for (const r of awayRounds().filter((x) => x.phase !== "blocked")) {
-      const t = r.path && threads[r.path];
-      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: ((r.report && r.report.detail) || stageText(r.report)) + (t && t.name ? ` · ${t.name}` : ""), end: r.report ? ago(Date.parse(r.report.at)) : "", go: () => openRound(r) });
-    }
+      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: `Claude needs you: “${r.report.detail || "open it to see"}”`, act: "Answer", go: () => openRound(r) });
+    for (const r of awayRounds().filter((x) => x.phase !== "blocked" && x.report))
+      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: r.report.detail || stageText(r.report), end: ago(Date.parse(r.report.at)), go: () => openRound(r) });
+    for (const r of awayRounds().filter((x) => !x.report))
+      rows.push({ group: "Sent", dot: "d-sent", name: r.name, sub: "Sent, not picked up yet", end: ago(r.since), go: () => openRound(r) });
     if (S.video) {
       const c = checkCounts(), u = unsentOf(), bits = ["On screen"];
       if (u) bits.push(`${plural(u, "note")} not sent`);
@@ -1434,7 +1456,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const onFrame = (t) => Math.floor(t * S.fps + 1e-6) === Math.floor(noteTime() * S.fps + 1e-6);
   function updateTarget() {
     const d = S.note.draft;
-    $("cTarget").textContent = (d ? (d.rect ? "box · " : "frame · ") : "") + short(d ? d.t : v.currentTime);
+    $("cTarget").textContent = (d ? (!d.rect ? "frame · " : d.rect.spot ? "spot · " : "box · ") : "") + short(d ? d.t : v.currentTime);
   }
   // S.note is where note taking stands: none, aiming (after N), dragging a box, or writing. Every state but none holds
   // the draft, { t, rect }: rect null is the whole frame, and, once you dictate into it, dict: { base }, the text before
@@ -1463,7 +1485,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.note = now;
     renderNote(was, ev);
   }
-  const AIM_HINT = "Drag a box over the part you mean, or click a spot. Return for the whole frame, Esc to cancel.";
+  // The note field says what to do next: how to aim after N, what to write once a box or spot is drawn.
+  const NOTE_HINT = $("cText").placeholder;
   function renderNote(was, ev) {
     const now = S.note, ta = $("cText");
     if (ev.type === "dictate") return;
@@ -1479,9 +1502,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // A written note's box shows only while its own frame is on screen.
     else drawBox(onFrame(now.draft.t) ? now.draft.rect : undefined);
     updateTarget();
-    // The aiming hint goes once aiming ends; any other message stays.
-    if (now.kind !== "aiming" && $("toast").textContent === AIM_HINT) $("toast").hidden = true;
-    if (now.kind === "aiming") { ta.blur(); toast(AIM_HINT, 5000); }
+    ta.placeholder = now.kind === "aiming" ? "Drag a box or click a spot. Return: whole frame" : now.kind === "writing" && now.draft.rect ? "What should change here?" : NOTE_HINT;
+    if (now.kind === "aiming") ta.blur();
     // Not under a dialog: the field is behind it, and focus there would take the keys meant for its buttons.
     if (ev.focus === "field" && document.activeElement !== ta && !(S.overlay && MODAL.includes(S.overlay.kind))) ta.focus();
     if (ev.focus === "stage") stage.focus({ preventScroll: true });
@@ -1519,7 +1541,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (Math.min(rect.w, rect.h) < 0.01) {
       const ar = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
       const w = 0.1, h = 0.1 * ar, cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
-      rect = { x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h };
+      rect = { x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h, spot: true };
     }
     note({ type: "write", rect, focus: "field" });
   });
@@ -1642,7 +1664,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     list.textContent = "";
     $("noteCount").textContent = String(S.notes.length);
     $("clearBtn").hidden = !S.notes.length;
-    $("noNotes").hidden = S.notes.length > 0;
+    // On a new version, Last render comes first and is what to do: the hint on how to write a note doesn't go above it.
+    $("noNotes").hidden = S.notes.length > 0 || !!(S.prev && S.prev.notes.length);
     S.notes.forEach((n, i) => list.appendChild(noteItem(n, false, i + 1)));
     const ta = caret && list.querySelector("textarea");
     if (ta) { ta.focus(); ta.setSelectionRange(caret[0], caret[1]); }
@@ -1657,7 +1680,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       S.prev.notes.forEach((n, i) => prevList.appendChild(noteItem(n, true, i + 1)));
     }
     const rc = $("roundChip");
-    rc.hidden = !S.video; rc.textContent = S.prev ? "round 2+" : "round 1";
+    const ver = versionNow(), nth = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"][ver - 2] || `${ver - 1}th`;
+    rc.hidden = !S.video; rc.textContent = "v" + ver;
+    rc.title = ver === 1 ? "Version 1: the first version you reviewed" : `Version ${ver}: Claude's ${nth} revision of your notes`;
     renderMarks();
     renderSend();
     updateBadge();
@@ -1725,7 +1750,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (ready) img.src = ready; else thumbUrl(rid, n).then((u) => { if (u) img.src = u; });
     const nt = el("div", "nt");
     const meta = el("div", "meta");
-    meta.append(el("span", "n", isPrev ? "·" : String(num)), el("span", null, short(n.t)));
+    if (!isPrev) meta.append(el("span", "n", String(num)));
+    meta.append(el("span", null, short(n.t)));
     if (!n.rect) meta.append(el("span", "kind", "· frame"));
     // A note is sent when Claude was last told it as it is now, and that Send has gone out.
     const u = !isPrev && S.lastSent && delivered() ? unsent() : null;
@@ -1738,6 +1764,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     meta.appendChild(el("span", "grow"));
     const p = el("p", null, n.text);
     nt.append(meta, p);
+    // A note carried from an earlier version says where it stood on the version before this one.
+    if (isPrev && n.seen) nt.appendChild(el("span", "ctag", `${n.seen.check === "still-wrong" ? "Still wrong" : "Not checked"} in v${n.seen.version}`));
     li.append(th, nt);
     li.addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) selectNote(n, isPrev); });
 
@@ -2063,14 +2091,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   /* ---------- sending to Claude ---------- */
   // Everything the rounds show: the progress under Send, the bar, the menu bar item and the switcher.
-  function renderRounds() { renderFoot(); renderReady(); updateTray(); refreshSwitch(); }
+  function renderRounds() { renderFoot(); renderReady(); updateTray(); refreshSwitch(); updateBadge(); }
   // How the round on screen went out decides what shows: a comment reached Claude Code ("sent"), so its progress
   // shows; a copied prompt reached nobody yet ("copied") until Claude's first report on it, so one line says where to paste it.
   function renderFoot() {
     let r = shownRound();
     // While a Send is on its way, what Claude is doing is still the round before it, if there was one.
     if (r && r.phase === "sending") r = r.before && r.before.phase !== "waiting" ? r.before : null;
-    const on = tracked(r);
+    // Once Claude's new version has opened, the toast and Last render say so: the progress gives its room back.
+    const on = tracked(r) && !(r.phase === "opened" && r.report.step === "ready");
     const copied = on && r.via === "copy" && !r.report;
     $("foot").dataset.state = !on ? "idle" : copied ? "copied" : "sent";
     const text = copied ? "Copied. Paste it into a Claude Code chat." : "";
@@ -2095,21 +2124,23 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // "error", or a step the app doesn't know, stays on the last stage it knew: Claude has the review, at least.
       if (i >= 0) cur = i; else { cur = Math.max(1, r.stage || 1); err = pr.step === "error"; }
     }
+    // Claude says its new version is ready, and it hasn't opened yet (once it opens, nothing shows here): the last
+    // stage is still going. What Claude wrote (often a file path) isn't shown.
     const ready = STEPS[cur][0] === "ready";
     const since = pr ? Date.parse(pr.at) || r.since : r.since;
     const age = Date.now() - since;
-    box.dataset.state = ready ? "done" : err ? "err" : "cur";
+    box.dataset.state = err ? "err" : "cur";
     box.querySelectorAll(".bars i").forEach((b, i) => {
-      b.className = i < cur || (i === cur && ready) ? "done" : i === cur ? (err ? "err" : "cur") : "";
+      b.className = i < cur ? "done" : i === cur ? (err ? "err" : "cur") : "";
       b.title = STEPS[i][1];
     });
-    let d = pr && pr.detail ? pr.detail : !pr ? "Waiting for Claude Code to pick it up" : "";
+    let d = ready ? "Waiting for the new version to open." : pr && pr.detail ? pr.detail : !pr ? "Waiting for Claude Code to pick it up" : "";
     let warn = false;
     // A comment that went out was handed to a session, so silence there means it hasn't reported yet (no guide, busy, or waiting on a prompt), not that it is closed.
     if (!pr && age > 60000) { d = "Delivered to Claude Code, no update yet. Check that session: it may be busy or waiting for your OK"; warn = true; }
     // The warning goes first: a long report is cut after three lines, and would take it out of sight.
     else if (pr && !err && !ready && age > 300000) { d = `No update for ${Math.round(age / 60000)} min` + (d ? " · " + d : ""); warn = true; }
-    box.querySelector(".pname").textContent = err ? "Claude needs you" : STEPS[cur][1];
+    box.querySelector(".pname").textContent = err ? "Claude needs you" : ready ? "Claude says it's done" : STEPS[cur][1];
     box.querySelector(".ptime").textContent = ago(since);
     const det = box.querySelector(".pdetail"); det.textContent = d; det.classList.toggle("warn", warn);
     // Claude's question on the review on screen can be answered in the message box.
@@ -2527,11 +2558,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.askedAlerts = true;
     S.desk.permissions.request(["notifications", "menu-bar"]).catch(() => {});
   }
-  // The Dock badge counts the last render's notes still to check.
+  // The Dock badge counts the earlier notes still to check on every video that needs you: the version on screen, new
+  // versions waiting in the bar, and versions left with checks to make. Notes from one review count once.
   // null until the first update: the Dock keeps a badge across reloads, so the first update always sets it.
   let badgeText = null;
   function updateBadge() {
-    const n = S.prev ? checkCounts().unmarked : 0, t = n ? String(n) : "";
+    const by = {};
+    for (const [id, u] of Object.entries(loadMap("fn:pending"))) if (id !== S.id && u.check) by[u.answers || id] = u.check;
+    for (const r of waitingRounds()) by[r.id] = r.answer.check || 0;
+    if (S.prev) by[S.previous.review] = checkCounts().unmarked;
+    const n = Object.values(by).reduce((a, b) => a + b, 0), t = n ? String(n) : "";
     if (!(S.desk && S.desk.app) || t === badgeText) return;
     badgeText = t; S.desk.app.dock.setBadge(t).catch(() => {});
   }
@@ -2559,16 +2595,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Rounds: the one on screen (until you're back for its new version), the others in the background,
     // and new versions waiting in the bar.
     const r = shownRound(), ready = r && r.report && r.report.step === "ready";
-    const here = tracked(r) && !(ready && document.hasFocus()) ? [{ name: S.video ? S.video.name : "", report: r.report, here: true }] : [];
+    const here = tracked(r) && !(ready && document.hasFocus()) ? [{ name: S.video ? S.video.name : "", report: r.report, phase: r.phase, here: true }] : [];
     const bar = waitingRounds(), all = [...here, ...awayRounds()], waiting = bar.length;
     if (!all.length && !waiting) {
       if (trayKey) { trayKey = ""; S.desk.tray.remove().catch(() => {}); }
       return;
     }
-    const title = all.length + waiting > 1 ? `${all.length + waiting} reviews in progress`
+    // With more than one, the title counts the rounds still going; a new version that has arrived is finished.
+    const going = all.filter((x) => x.phase !== "opened"), blocked = going.filter((x) => x.phase === "blocked").length, done = all.length - going.length + waiting;
+    const title = all.length + waiting > 1
+      ? (going.length ? [going.length > blocked && `${going.length - blocked} working`, blocked && `${blocked} need${blocked === 1 ? "s" : ""} you`].filter(Boolean).join(" · ") : `${done} new versions ready`)
       : waiting ? "New version ready"
         : all[0].here ? stageText(all[0].report) : `${clip(all[0].name, 14)} · ${stageText(all[0].report)}`;
-    const lines = [...all.map((r) => `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => `${x.answer.name}: new version ready`)];
+    const lines = [...all.map((r) => r.phase === "blocked" ? `Needs you: ${r.name} · ${r.report.detail || "open Spotframe to see"}` : `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => `${x.answer.name}: new version ready`)];
     const key = title + "|" + lines.join("|");
     if (key === trayKey) return;
     trayKey = key;
