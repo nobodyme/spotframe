@@ -1407,7 +1407,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   });
   $("cText").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveNote(); }
-    if (e.key === "Escape") { e.preventDefault(); cancelNote(); }
+    // With a dialog or popover open, Esc is for that: it closes it and leaves the note.
+    if (e.key === "Escape" && !S.overlay) { e.preventDefault(); cancelNote(); }
   });
   $("cSave").addEventListener("click", () => { if (S.mode === "compose") saveNote(); else if (S.video) startDraft(); });
 

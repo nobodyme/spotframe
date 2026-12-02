@@ -1209,6 +1209,34 @@ try {
   check("No script errors in the third-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
+  /* ================= 13d1. Dialogs and Claude's questions ================= */
+  section = "Dialogs";
+  s = await session("dialogs", { access: "granted" });
+  page = s.page;
+  const [q1, q2, q3] = ["ask.mp4", "ask-v2.mp4", "ask-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); return f; });
+  const asked = () => readJSON(path.join(s.home, ".spotframe/status.json"));
+  const claudeAsks = (file, of) => fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: file, previous: reviewIdFor(of) }));
+  await openVideo(page, q1);
+  await page.evaluate(() => { document.getElementById("v").currentTime = 0.5; });
+  await sleep(300);
+  await typedNote(page, "first");
+  await until(async () => (await noteCount(page)) === 1, 3000);
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length === 1, 3000);
+  // Claude's new version arrives while a note is half written. Focus can reach the field behind the dialog (Tab,
+  // or a click that lands there as it opens): one Esc then answers the dialog, and does not also throw the note away.
+  await page.click("#cText");
+  await page.keyboard.type("half a thought");
+  claudeAsks(q2, q1);
+  await confirmDialog(page);
+  await page.focus("#cText");
+  await page.keyboard.press("Escape");
+  check("With a note half written, one Esc closes Claude's question and keeps the note",
+    await until(async () => !(await visible(page, "#confirm")), 2000) && (await page.inputValue("#cText")) === "half a thought" && await until(() => /^declined/.test(asked()?.message || ""), 2000),
+    `dialog ${await visible(page, "#confirm")}, note "${await page.inputValue("#cText")}", ${JSON.stringify(asked())}`);
+  check("No script errors in the dialogs session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
   /* ================= 13d3. Two opens at once ================= */
   section = "Two opens at once";
   s = await session("overlap", { access: "granted" });
