@@ -89,6 +89,9 @@ const clickMenu = (page, labels, from = "appMenu") => page.evaluate(([labels, fr
   it.click({});
 }, [labels, from]);
 const setFocus = (page, on) => page.evaluate((on) => { document.hasFocus = () => on; }, on);
+// Records what the page copies to the clipboard, in window.__clip, instead of copying it.
+const watchClipboard = (page) => page.evaluate(() => { window.__clip = []; Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: async (t) => { window.__clip.push(t); } }); });
+const copied = (page) => page.evaluate(() => window.__clip.slice());
 // Types into a field while watching the note lists, and returns how many times anything
 // in them was added, removed or replaced. Typing should never redraw them: a redraw
 // re-creates the thumbnails, which blink blank for a frame.
@@ -492,12 +495,14 @@ try {
   await second.hover();
   await second.locator('button[aria-label="Edit note"]').click();
   await second.locator("textarea").fill("Whole frame note two, edited as I sent");
+  await watchClipboard(page);
   await page.click("#sendBtn");
   await page.click("#sendBtn", { force: true }).catch(() => {});
   await until(async () => (await comments(page)).length >= 1, 3000);
   await sleep(500);
   let sent = await comments(page);
   check("A double click sends the review once", sent.length === 1, `${sent.length} sends`);
+  check("A Send that goes to Claude Code leaves your clipboard alone", (await copied(page)).length === 0, JSON.stringify(await copied(page)));
   check("The first Send asks to allow notifications and the menu bar item", await until(async () => { const r = await sfState(page, "requested"); return r.includes("notifications") && r.includes("menu-bar"); }, 2000), JSON.stringify(await sfState(page, "requested")));
   check("The review names the video, the notes and the skill", sent[0] && sent[0].startsWith("Spotframe review of clip.mp4: 2 notes") && sent[0].includes("using the video-review skill") && sent[0].includes("Box note one, edited"), sent[0]);
   check("Send with a note's edit box open sends and saves the text typed in it",
@@ -1239,10 +1244,12 @@ try {
   page = s.page;
   await openVideo(page, CLIP);
   await typedNote(page, "a note");
+  await watchClipboard(page);
   await page.click("#sendBtn");
   check("Declining the comment prompt says so and how to fix it, and the note stays unsent",
     await until(async () => /needs your OK to send comments/.test(await text(page, "#toast")), 3000) && !(await page.isDisabled("#sendBtn")) && (await page.locator("#noteList .sentmark").count()) === 0,
     `${await text(page, "#toast")} / ${await text(page, "#sendBtn")}`);
+  check("It leaves your clipboard alone too: you're asked to press Send again, not to paste anything", (await copied(page)).length === 0, JSON.stringify(await copied(page)));
   // Allowed the next time, the note goes. A later Send that is refused leaves the round that's going as it was.
   await page.evaluate(() => { window.__SF_CONFIG.sendError = null; });
   await page.click("#sendBtn");
@@ -1259,7 +1266,28 @@ try {
   check("A refused second Send leaves Claude's progress on the first as it was", fs.existsSync(going) && (await stepsNow()) === "Working on your notes | Note 1 of 1", `file ${fs.existsSync(going)} / ${await stepsNow()}`);
   fs.writeFileSync(going, JSON.stringify({ step: "rendering", detail: "Rendering 0:04" }));
   check("Claude's next report on that round still shows", await until(async () => (await stepsNow()) === "Rendering a new version | Rendering 0:04", 3000), String(await stepsNow()));
+  // A Send that can't reach Claude Code for another reason falls back to the prompt you paste.
+  await page.evaluate(() => { window.__SF_CONFIG.sendError = "unavailable"; });
+  await watchClipboard(page);
+  await page.click("#sendBtn");
+  check("A Send that can't reach Claude Code copies the prompt to paste, and says so",
+    await until(async () => (await text(page, "#toast")) === "Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude.", 3000)
+      && JSON.stringify(await copied(page)) === JSON.stringify([`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`]), `${await text(page, "#toast")} / ${JSON.stringify(await copied(page))}`);
   check("No script errors in the consent session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  // No Claude Code session attached: Send copies the prompt to paste, and leaves done.json for a session that is waiting.
+  s = await session("nosession", { access: "granted", route: "no_session" });
+  page = s.page;
+  await openVideo(page, CLIP);
+  await typedNote(page, "a note");
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 note", 3000);
+  await watchClipboard(page);
+  await page.click("#sendBtn");
+  check("With no session attached, Send copies the prompt to paste and writes done.json",
+    await until(() => readJSON(path.join(s.home, ".spotframe/done.json"))?.review === reviewIdFor(CLIP), 3000)
+      && JSON.stringify(await copied(page)) === JSON.stringify([`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`]), JSON.stringify(await copied(page)));
+  check("No script errors in the no-session session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
   /* ================= 13d4. Sending again after a change ================= */

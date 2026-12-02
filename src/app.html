@@ -1993,7 +1993,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       }
       settle(here && was.since ? was.claude : "idle", followed); toast(msg, 7000);
     };
-    copy(`Apply the Spotframe review in ${dirOf(rid)}/${skillPhrase()}`);
+    // The prompt to paste is copied only when it's needed: with no session attached, or when the comment can't be sent.
+    const prompt = `Apply the Spotframe review in ${dirOf(rid)}/${skillPhrase()}`;
     if (routeKind() === "code") {
       S.comments.anchorFor($("side"))
         .then((anchor) => S.comments.sendToClaude({ anchor, text }))
@@ -2001,12 +2002,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         .catch((e) => {
           // Declining the desktop app's "comment as you" prompt isn't a connection problem: say what to do instead.
           const why = `${(e && e.code) || ""} ${errText(e)}`;
-          fail(/consent_required/.test(why) ? "Not sent: Spotframe needs your OK to send comments to Claude. Press Send again and choose Allow."
-            : "Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude.");
+          if (/consent_required/.test(why)) fail("Not sent: Spotframe needs your OK to send comments to Claude. Press Send again and choose Allow.");
+          else { copy(prompt); fail("Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude."); }
           checkRoutes();
         });
       return;
     }
+    copy(prompt);
     (async () => {
       try {
         await saved;
