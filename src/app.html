@@ -760,17 +760,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("msgText").value = lsGet("fn:msg:" + S.id) || "";
     S.changedAt = (data && data.changedAt) || 0; S.sentAt = (data && data.sentAt) || 0;
     S.skill = data && "skill" in data ? data.skill : defaultSkill();
-    if (previousId && previousId !== S.id && (!S.previous || S.previous.review !== previousId)) {
-      S.previous = { review: previousId, checks: {} };
-      await save();
-    }
+    const linked = previousId && previousId !== S.id && (!S.previous || S.previous.review !== previousId);
+    if (linked) S.previous = { review: previousId, checks: {} };
     if (S.previous) {
       try {
         const p = JSON.parse(await S.fs.readFile(dirOf(S.previous.review) + "/review.json", "utf8"));
-        S.prev = { id: S.previous.review, notes: p.notes || [], video: p.video || null };
+        // Last render lists that review's notes and the ones it carried from renders before it: a note stays until
+        // it's marked fixed. Each has "from", the review whose folder holds its frame picture.
+        const own = (p.notes || []).map((n) => ({ ...n, from: S.previous.review }));
+        S.prev = { notes: [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t), video: p.video || null };
         if (!(data && "skill" in data) && p.skill) S.skill = p.skill;
       } catch (e) { S.prev = null; toast("The last render's notes could not be read: " + errText(e)); }
     }
+    if (linked) await save();
     renderSkill();
     // A round still in progress (for example after the app reloads) keeps showing its steps.
     // With its new version already waiting in the bar, the round is over.
@@ -784,7 +786,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!S.id) return;
     if (!(opts && opts.sent)) S.changedAt = Date.now();
     // The folder is fixed now too: another video can be on screen by the time the writes run.
-    const dir = dirOf(S.id), data = { version: 1, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, changedAt: S.changedAt, sentAt: S.sentAt, updatedAt: new Date().toISOString() };
+    const carried = S.prev ? S.prev.notes.filter((n) => (S.previous.checks || {})[n.id] !== "fixed") : [];
+    const dir = dirOf(S.id), data = { version: 1, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, changedAt: S.changedAt, sentAt: S.sentAt, updatedAt: new Date().toISOString() };
     try {
       await S.fs.mkdir(dir + "/frames", { recursive: true });
       await S.fs.writeFile(dir + "/review.json", JSON.stringify(data, null, 2), "utf8");
@@ -1160,7 +1163,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const rows = [];
     for (const r of S.ready) {
       const prev = await S.fs.readFile(dirOf(r.prev) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
-      const k = prev && prev.notes ? prev.notes.length : 0;
+      const k = prev ? (prev.notes || []).length + (prev.carried || []).length : 0;
       rows.push({ group: "Needs you", dot: "d-ready", name: r.name, sub: "New version ready" + (k ? ` · ${plural(k, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
     }
     for (const r of S.rounds.filter((x) => x.progress && x.progress.step === "error"))
@@ -1408,7 +1411,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const img = $("abImg");
     ov.querySelectorAll(".ab-tag").forEach((t) => t.remove());
     if (S.compare) {
-      img.src = await thumbUrl(S.prev.id, prevNote); img.hidden = !img.src;
+      img.src = await thumbUrl(prevNote.from, prevNote); img.hidden = !img.src;
       ov.appendChild(el("div", "ab-tag", "LAST RENDER"));
     } else { img.hidden = true; }
     $("compareBtn").setAttribute("aria-pressed", String(S.compare));
@@ -1481,7 +1484,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const key = (isPrev ? "p:" : "") + n.id;
     const li = el("li", "note" + (S.sel === key ? " sel" : "")); li.dataset.id = n.id;
     const th = el("div", "th"); const img = el("img"); img.alt = ""; th.appendChild(img);
-    const rid = isPrev ? S.prev.id : S.id, ready = S.urls[rid + "/" + n.id];
+    const rid = isPrev ? n.from : S.id, ready = S.urls[rid + "/" + n.id];
     if (ready) img.src = ready; else thumbUrl(rid, n).then((u) => { if (u) img.src = u; });
     const nt = el("div", "nt");
     const meta = el("div", "meta");
@@ -1512,7 +1515,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       nt.appendChild(row);
       noteMenu(li, () => [
         { label: "Copy Timecode", click: () => copyTimecode(n.tc) },
-        { label: "Show Frame in Finder", click: () => showFrame(S.prev.id, n) },
+        { label: "Show Frame in Finder", click: () => showFrame(n.from, n) },
       ]);
       return li;
     }
@@ -1880,7 +1883,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const group = (label, pick) => {
         const items = S.prev.notes.filter(pick);
         if (!items.length) return;
-        t += `${label} (from ${S.previous.review}):\n`;
+        t += `${label} (in review.json under carried):\n`;
         for (const x of items) { const line = `- ${x.tc}${box(x)}: ${clipBytes(cleanText(x.text), 500)}\n`; if (bytes(t + line) > 3000) { t += "- …more in the review folder\n"; break; } t += line; }
       };
       group("Still wrong, redo these", (x) => checks[x.id] === "still-wrong");

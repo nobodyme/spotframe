@@ -1015,6 +1015,55 @@ try {
   check("No script errors in the late-notes session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
+  /* ================= 13d0. A third round ================= */
+  section = "Third round";
+  s = await session("third", { access: "granted" });
+  page = s.page;
+  const [t1, t2, t3] = ["cut.mp4", "cut-v2.mp4", "cut-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); return f; });
+  const roundFile = (f) => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(f), "review.json"));
+  const nextVersion = async (file, of) => {
+    fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: file, previous: reviewIdFor(of) }));
+    await onScreen(file);
+  };
+  const noteAt = async (t, words) => {
+    const n = await noteCount(page);
+    await page.evaluate((t) => { document.getElementById("v").currentTime = t; }, t);
+    await sleep(300);
+    await typedNote(page, words);
+    await until(async () => (await noteCount(page)) === n + 1, 3000);
+  };
+  const lastRender = () => page.$$eval("#prevList > li", (lis) => lis.map((li) => li.querySelector("p").textContent));
+  await openVideo(page, t1);
+  await noteAt(0.5, "fixed in round two");
+  await noteAt(1, "wrong twice");
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length === 1, 3000);
+  await nextVersion(t2, t1);
+  await until(async () => (await lastRender()).length === 2, 3000);
+  check("A new version's review carries the earlier notes from the moment it opens", await until(() => roundFile(t2)?.carried?.length === 2, 2000), JSON.stringify(roundFile(t2)?.carried));
+  await page.locator("#prevList > li").nth(0).locator("button.fix").click();
+  await page.locator("#prevList > li").nth(1).locator("button.wrong").click();
+  await noteAt(2, "new in round two");
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length === 2, 3000);
+  const kept = roundFile(t2)?.carried;
+  check("A review saves the earlier notes that aren't fixed yet, with the review that has their frame pictures",
+    kept?.length === 1 && kept[0].text === "wrong twice" && kept[0].from === reviewIdFor(t1), JSON.stringify(kept));
+  await nextVersion(t3, t2);
+  check("In round three, Last render lists round two's notes and the note still wrong from round one, not the fixed one",
+    await until(async () => JSON.stringify(await lastRender()) === JSON.stringify(["wrong twice", "new in round two"]), 3000), JSON.stringify(await lastRender()));
+  check("The note carried from round one shows its frame picture", await until(() => page.$eval("#prevList > li img", (i) => i.naturalWidth > 0), 3000));
+  await page.locator("#prevList > li").nth(0).locator("button.wrong").click();
+  await page.locator("#prevList > li").nth(1).locator("button.fix").click();
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 still wrong", 3000);
+  await page.click("#sendBtn");
+  const round3 = await until(async () => (await comments(page))[2], 3000);
+  check("Round three's send names the note that is still wrong, and the review carries it on",
+    !!round3 && /last render: 1 still wrong, 1 fixed, 0 not checked/.test(round3) && /Still wrong, redo these[^]*wrong twice/.test(round3)
+      && JSON.stringify(roundFile(t3)?.carried.map((n) => [n.text, n.from])) === JSON.stringify([["wrong twice", reviewIdFor(t1)]]), round3 + " / " + JSON.stringify(roundFile(t3)?.carried));
+  check("No script errors in the third-round session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
   /* ================= 13d3. Two opens at once ================= */
   section = "Two opens at once";
   s = await session("overlap", { access: "granted" });
