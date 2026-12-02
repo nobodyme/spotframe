@@ -552,10 +552,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // What a review round touches: the review files, and the helper that opens videos and waits for Send.
   const RULES = ["Read(~/.spotframe/**)", "Edit(~/.spotframe/**)", "Bash(sh " + HELPER_PATH + " *)"];
 
+  const NO_NOTE = { kind: "none" };
   const S = {
     desk: null, fs: null, dict: null, comments: null, claudeHere: "off",
     video: null, id: null, notes: [], lastSent: [], previous: null, prev: null, skill: null,
-    mode: "idle", draft: null, edit: null, sel: null, compare: false, urls: {}, fps: DEFAULT_FPS, fpsKnown: false,
+    note: NO_NOTE, edit: null, sel: null, compare: false, urls: {}, fps: DEFAULT_FPS, fpsKnown: false,
+    // Read-only, for code outside note taking: "idle", "draw" (aiming or dragging) or "compose" (writing).
+    get mode() { return { none: "idle", aiming: "draw", dragging: "draw", writing: "compose" }[this.note.kind]; },
     claude: "idle", busy: false, strip: null, stripToken: 0,
     overlay: null,
   };
@@ -696,7 +699,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (openWait) openWait(overtaken());
     // A dialog still open asks about the video that is leaving the screen: it closes, as Cancel would.
     if (S.overlay && S.overlay.kind === "confirm") overlay(null);
-    if (S.mode !== "idle") cancelNote();
+    note({ type: "cancel", focus: "stage" });
     if (commitEdit()) { await save(); latest(); }
     if (v.src) URL.revokeObjectURL(v.src);
     rememberPlace();
@@ -885,7 +888,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   $("clearBtn").onclick = () => {
     const n = S.notes.length; if (!n) return;
-    if (S.mode !== "idle") cancelNote();
+    note({ type: "cancel", focus: "stage" });
     confirmDelete(n === 1 ? "Clear 1 note?" : `Clear all ${n} notes?`,
       `This deletes every note on ${S.video.name} and its frame picture. It can't be undone.`, "Clear all notes", S.notes.slice());
   };
@@ -910,7 +913,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Every earlier note marked Fixed, with nothing new or changed: there is nothing to send, and Send says so.
   const allFixed = () => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !withdrawn().length; };
   const hasUnsent = () => isDirty() && !allFixed();
-  const hasDraft = () => S.mode !== "idle" && !!$("cText").value.trim();
+  const hasDraft = () => S.note.kind !== "none" && !!$("cText").value.trim();
   // Switching videos asks only before losing a half-written note: unsent notes stay with their video and
   // wait in the switcher. Claude's new version of the video on screen also asks while something is unsent,
   // or it would come back under Last render as notes Claude never got.
@@ -1320,80 +1323,89 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The moment a note marks is the frame on screen. Played to its very end, the video still shows its last frame,
   // so the note goes there and not one frame past it.
   const noteTime = () => Math.min(v.currentTime, (Math.round(v.duration * S.fps) - 0.5) / S.fps);
+  const onFrame = (t) => Math.floor(t * S.fps + 1e-6) === Math.floor(noteTime() * S.fps + 1e-6);
   function updateTarget() {
-    const t = S.draft ? S.draft.t : v.currentTime;
-    const kind = S.draft ? (S.draft.rect ? "box · " : "frame · ") : "";
-    $("cTarget").textContent = kind + short(t);
+    const d = S.note.draft;
+    $("cTarget").textContent = (d ? (d.rect ? "box · " : "frame · ") : "") + short(d ? d.t : v.currentTime);
   }
-  function startDraft(rect) {
-    v.pause(); setCompare(false);
-    S.mode = "compose"; frame.classList.remove("drawing");
-    if (!S.draft) S.draft = { t: noteTime(), rect: null };
-    // A box (or N then Return for the whole frame) marks the frame on screen, even if the note was started on another.
-    if (rect !== undefined) Object.assign(S.draft, { t: noteTime(), rect });
-    drawBox(S.draft.rect);
-    $("composer").classList.add("active"); updateTarget();
+  // S.note is where note taking stands: none, aiming (after N), dragging a box, or writing. Every state but none holds
+  // the draft, { t, rect }: rect null is the whole frame, and, once you dictate into it, dict: { base }, the text before
+  // the phrase being heard. The text itself lives in the note field.
+  // Events: write (rect undefined keeps the draft's box; null or a box marks the frame on screen), aim, drag, aside, cancel,
+  // and for dictation, dictate (a new base) and heard (a finished phrase).
+  function nextNote(was, ev) {
+    const draft = was.draft || { t: ev.at, rect: null }, dict = was.dict || null;
+    switch (ev.type) {
+      case "write": return { kind: "writing", draft: ev.rect === undefined ? draft : { t: ev.at, rect: ev.rect }, dict };
+      case "aim": return was.kind === "aiming" || was.kind === "dragging" ? was : { kind: "aiming", draft, dict };
+      case "drag": return was.kind === "dragging" ? was : { kind: "dragging", draft, dict, from: ev.from };
+      // Selecting a note, seeking or stepping drops a draft with nothing typed. One with text stays in the note field, pinned to its frame.
+      case "aside": return was.kind === "none" ? was : ev.typed ? { kind: "writing", draft, dict } : NO_NOTE;
+      case "cancel": return was.kind === "none" ? was : NO_NOTE;
+      // What dictation hears belongs to the note it started in: once that note is saved or cancelled, it's dropped.
+      case "dictate": return was.kind === "none" ? was : { ...was, dict: { base: ev.base } };
+      case "heard": return dict ? { ...was, dict: { base: dict.base + ev.text + " " } } : was;
+    }
+    return was;
+  }
+  // One event changes note taking; focus moves only when the event says where (ev.focus: "field" or "stage").
+  function note(ev) {
+    const was = S.note, now = nextNote(was, { ...ev, at: noteTime(), typed: !!$("cText").value.trim() });
+    if (now === was) return;
+    S.note = now;
+    renderNote(was, ev);
+  }
+  const AIM_HINT = "Drag a box over the part you mean, or click a spot. Return for the whole frame, Esc to cancel.";
+  function renderNote(was, ev) {
+    const now = S.note, ta = $("cText");
+    if (ev.type === "dictate") return;
+    if (ev.type === "heard") { ta.value = now.dict.base; autosize(); return; }
+    if (["write", "aim", "drag"].includes(ev.type)) { v.pause(); setCompare(false); }
+    frame.classList.toggle("drawing", now.kind === "aiming" || now.kind === "dragging");
+    $("composer").classList.toggle("active", now.kind !== "none");
+    if (now.kind === "none") {
+      if (dictating && S.dict) S.dict.stop().catch(() => {});
+      ta.value = ""; autosize(); drawBox(undefined);
+    } else if (now.kind === "aiming") drawBox(undefined);
+    else if (now.kind === "dragging") drawBox({ x: now.from.x, y: now.from.y, w: 0, h: 0 });
+    // A written note's box shows only while its own frame is on screen.
+    else drawBox(onFrame(now.draft.t) ? now.draft.rect : undefined);
+    updateTarget();
+    // The aiming hint goes once aiming ends; any other message stays.
+    if (now.kind !== "aiming" && $("toast").textContent === AIM_HINT) $("toast").hidden = true;
+    if (now.kind === "aiming") { ta.blur(); toast(AIM_HINT, 5000); }
     // Not under a dialog: the field is behind it, and focus there would take the keys meant for its buttons.
-    const ta = $("cText"); if (document.activeElement !== ta && !(S.overlay && MODAL.includes(S.overlay.kind))) ta.focus();
-  }
-  function startDraw() {
-    if (!S.video || S.mode === "draw") return;
-    v.pause(); setCompare(false);
-    if (!S.draft) S.draft = { t: noteTime(), rect: null };
-    S.mode = "draw"; frame.classList.add("drawing"); drawBox(undefined);
-    $("cText").blur();
-    toast("Drag a box over the part you mean, or click a spot. Return for the whole frame, Esc to cancel.", 5000);
-  }
-  function cancelNote() {
-    if (dictating && S.dict) S.dict.stop().catch(() => {});
-    S.mode = "idle"; S.draft = null; dragStart = null;
-    frame.classList.remove("drawing"); $("composer").classList.remove("active");
-    $("cText").value = ""; autosize(); drawBox(undefined); updateTarget();
-    $("toast").hidden = true;
-    stage.focus({ preventScroll: true });
-  }
-  // Selecting a note or seeking drops a draft with nothing typed. One with text stays in the note field, pinned to its frame.
-  function draftAside() {
-    if (S.mode === "idle") return;
-    if (!$("cText").value.trim()) return cancelNote();
-    S.mode = "compose"; dragStart = null; frame.classList.remove("drawing"); drawBox(S.draft.rect);
+    if (ev.focus === "field" && document.activeElement !== ta && !(S.overlay && MODAL.includes(S.overlay.kind))) ta.focus();
+    if (ev.focus === "stage") stage.focus({ preventScroll: true });
   }
   function frac(e) {
     const r = ov.getBoundingClientRect();
     return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) };
   }
-  let dragStart = null;
-  // Outside N's draw mode, a press on the picture is a click (play / pause) until it moves
+  // Outside N's aiming, a press on the picture is a click (play / pause) until it moves
   // a few pixels; then it becomes a box, the same as N and a drag.
   let press = null;
   ov.addEventListener("pointerdown", (e) => {
-    if (S.mode !== "draw") {
-      if (S.video && e.button === 0 && (S.mode === "idle" || S.mode === "compose")) {
+    if (S.note.kind !== "aiming") {
+      if (S.video && e.button === 0 && S.note.kind !== "dragging") {
         ov.setPointerCapture(e.pointerId);
         press = { x: e.clientX, y: e.clientY, at: frac(e) };
       }
       return;
     }
     e.preventDefault(); ov.setPointerCapture(e.pointerId);
-    dragStart = frac(e); drawBox({ x: dragStart.x, y: dragStart.y, w: 0, h: 0 });
+    note({ type: "drag", from: frac(e) });
   });
   ov.addEventListener("pointermove", (e) => {
-    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) {
-      v.pause(); setCompare(false);
-      if (S.mode === "idle") S.draft = null;
-      if (!S.draft) S.draft = { t: noteTime(), rect: null };
-      S.mode = "draw"; frame.classList.add("drawing");
-      dragStart = press.at; press = null;
-      $("toast").hidden = true;
-    }
-    if (S.mode !== "draw" || !dragStart) return;
-    const p = frac(e);
-    drawBox({ x: Math.min(p.x, dragStart.x), y: Math.min(p.y, dragStart.y), w: Math.abs(p.x - dragStart.x), h: Math.abs(p.y - dragStart.y) });
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) { const from = press.at; press = null; note({ type: "drag", from }); }
+    if (S.note.kind !== "dragging") return;
+    const p = frac(e), a = S.note.from;
+    drawBox({ x: Math.min(p.x, a.x), y: Math.min(p.y, a.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) });
   });
   ov.addEventListener("pointerup", (e) => {
     if (press) { press = null; togglePlay(); return; }
-    if (S.mode !== "draw" || !dragStart) return;
-    const p = frac(e), a = dragStart; dragStart = null;
+    if (S.note.kind !== "dragging") return;
+    const p = frac(e), a = S.note.from;
     let rect = { x: Math.min(p.x, a.x), y: Math.min(p.y, a.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) };
     // Under 1% of the frame wide or high isn't an area: a click, or a drag that stayed flat, marks the spot with a small box around it.
     if (Math.min(rect.w, rect.h) < 0.01) {
@@ -1401,29 +1413,31 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const w = 0.1, h = 0.1 * ar, cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
       rect = { x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h };
     }
-    $("toast").hidden = true;
-    startDraft(rect);
+    note({ type: "write", rect, focus: "field" });
   });
-  ov.addEventListener("pointercancel", () => { press = null; });
+  // The system took the pointer (a gesture, a sheet): the drag ends as Esc would end it.
+  ov.addEventListener("pointercancel", () => { press = null; if (S.note.kind === "dragging") note({ type: "aside" }); });
 
   function autosize() {
     const ta = $("cText"); ta.style.height = "30px"; ta.style.height = Math.min(96, ta.scrollHeight) + "px";
     fit();
   }
   $("composer").addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) $("cText").focus(); });
-  $("cText").addEventListener("input", autosize);
-  $("cText").addEventListener("focus", () => { if (S.video && S.mode === "idle") startDraft(); });
+  // Typing while dictating moves the base, so the next phrase is added after what you typed.
+  $("cText").addEventListener("input", () => { autosize(); if (S.note.dict) note({ type: "dictate", base: spaced($("cText").value) }); });
+  $("cText").addEventListener("focus", () => { if (S.video && S.note.kind === "none") note({ type: "write", focus: "field" }); });
+  // Leaving an empty, unboxed note drops it, and leaves the focus wherever you went.
   $("cText").addEventListener("blur", () => {
     setTimeout(() => {
-      if (S.mode === "compose" && !$("cText").value.trim() && !S.draft?.rect && document.activeElement !== $("cText") && !dictating) cancelNote();
+      if (S.note.kind === "writing" && !$("cText").value.trim() && !S.note.draft.rect && document.activeElement !== $("cText") && !dictating) note({ type: "cancel" });
     }, 120);
   });
   $("cText").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveNote(); }
     // With a dialog or popover open, Esc is for that: it closes it and leaves the note.
-    if (e.key === "Escape" && !S.overlay) { e.preventDefault(); cancelNote(); }
+    if (e.key === "Escape" && !S.overlay) { e.preventDefault(); note({ type: "cancel", focus: "stage" }); }
   });
-  $("cSave").addEventListener("click", () => { if (S.mode === "compose") saveNote(); else if (S.video) startDraft(); });
+  $("cSave").addEventListener("click", () => { if (S.note.kind === "writing") saveNote(); else if (S.video) note({ type: "write", focus: "field" }); });
 
   function snapshot(rect) {
     // 1280 wide at quality 0.8 is plenty for Claude to see the boxed spot, at about half the bytes of 1600 at 0.88.
@@ -1444,26 +1458,26 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // frame is grabbed first, and the slow part (encoding, writing to disk) runs in order behind.
   let saveQueue = Promise.resolve();
   function saveNote() {
-    if (S.mode !== "compose") return;
+    if (S.note.kind !== "writing") return;
     const text = $("cText").value.trim();
     if (!text) { $("cText").focus(); toast("Write what should change first."); return; }
-    const d = S.draft, rid = S.id;
+    const d = S.note.draft, rid = S.id;
     const id = "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    const note = { id, t: +d.t.toFixed(3), tc: tc(d.t), rect: d.rect && roundRect(d.rect), text, frame: `frames/${id}.jpg`, createdAt: new Date().toISOString() };
+    const saved = { id, t: +d.t.toFixed(3), tc: tc(d.t), rect: d.rect && roundRect(d.rect), text, frame: `frames/${id}.jpg`, createdAt: new Date().toISOString() };
     const shot = Math.abs(v.currentTime - d.t) > 1 / S.fps
       ? new Promise((r) => { v.addEventListener("seeked", r, { once: true }); v.currentTime = d.t; }).then(() => snapshot(d.rect))
       : snapshot(d.rect);
-    cancelNote(); S.sel = id; drawBox(note.rect);
+    note({ type: "cancel", focus: "stage" }); S.sel = id; drawBox(saved.rect);
     saveQueue = saveQueue.then(async () => {
       const blob = await shot;
       if (S.id !== rid) return;
       S.urls[rid + "/" + id] = URL.createObjectURL(blob);
       try {
         await S.fs.mkdir(dirOf(rid) + "/frames", { recursive: true });
-        await S.fs.writeFile(dirOf(rid) + "/" + note.frame, new Uint8Array(await blob.arrayBuffer()));
+        await S.fs.writeFile(dirOf(rid) + "/" + saved.frame, new Uint8Array(await blob.arrayBuffer()));
       } catch (e) { toast("Couldn't save the frame: " + errText(e), 6000); }
       if (S.id !== rid) return;
-      S.notes.push(note); S.notes.sort((a, b) => a.t - b.t);
+      S.notes.push(saved); S.notes.sort((a, b) => a.t - b.t);
       await save(); render();
       const li = $("noteList").querySelector(`[data-id="${id}"]`); if (li) li.scrollIntoView({ block: "nearest" });
     }).catch((e) => toast("Couldn't save the note: " + errText(e), 6000));
@@ -1481,17 +1495,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const selNote = () => !S.sel ? null : S.sel.startsWith("p:") ? (S.prev && S.prev.notes.find((n) => "p:" + n.id === S.sel)) : S.notes.find((n) => n.id === S.sel);
   function seek(t) {
     v.currentTime = clamp(t, 0, v.duration || 0); showTime();
+    note({ type: "aside" });
     if (S.sel && S.mode === "idle") {
       const n = selNote();
       if (!n || Math.abs(n.t - v.currentTime) > 0.5 / S.fps) { S.sel = null; drawBox(undefined); setCompare(false); render(); }
     }
   }
-  function selectNote(note, isPrev) {
-    draftAside();
-    v.pause(); seek(note.t);
-    S.sel = (isPrev ? "p:" : "") + note.id;
+  function selectNote(n, isPrev) {
+    v.pause(); seek(n.t);
+    S.sel = (isPrev ? "p:" : "") + n.id;
     setCompare(false);
-    drawBox(note.rect, isPrev ? "prev" : "");
+    drawBox(n.rect, isPrev ? "prev" : "");
     render();
   }
 
@@ -1499,14 +1513,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function setCompare(on) {
     const prevNote = S.sel && S.sel.startsWith("p:") && S.prev && S.prev.notes.find((n) => "p:" + n.id === S.sel);
     S.compare = !!(on && prevNote);
-    const img = $("abImg");
+    const img = $("abImg"), sel = S.sel;
     ov.querySelectorAll(".ab-tag").forEach((t) => t.remove());
-    if (S.compare) {
-      img.src = await thumbUrl(prevNote.from, prevNote); img.hidden = !img.src;
-      ov.appendChild(el("div", "ab-tag", "LAST RENDER"));
-    } else { img.hidden = true; }
+    img.hidden = true;
     $("compareBtn").setAttribute("aria-pressed", String(S.compare));
     $("compareBtn").disabled = !prevNote;
+    if (!S.compare) return;
+    // The picture can take a moment: by then Compare may be off again, or on for another note.
+    const src = await thumbUrl(prevNote.from, prevNote);
+    if (!S.compare || S.sel !== sel || ov.querySelector(".ab-tag")) return;
+    img.src = src; img.hidden = !src;
+    ov.appendChild(el("div", "ab-tag", "LAST RENDER"));
   }
 
   /* ---------- rendering ---------- */
@@ -1694,7 +1711,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function togglePlay() {
     if (!S.video || S.mode === "draw") return;
     if (hasDraft()) { $("cText").focus(); toast("Save (Return) or cancel (Esc) your note first."); return; }
-    if (S.mode === "compose") cancelNote();
+    note({ type: "cancel", focus: "stage" });
     if (v.paused) play(); else v.pause();
   }
   const step = (n) => { if (!S.video) return; v.pause(); const f = Math.floor(v.currentTime * S.fps + 1e-6) + n; seek((f + 0.5) / S.fps); };
@@ -1728,7 +1745,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const fracX = (e) => { const r = seekEl.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };
   seekEl.addEventListener("pointerdown", (e) => {
     if (!S.video) return;
-    draftAside();
     seekEl.setPointerCapture(e.pointerId); seek(fracX(e) * v.duration);
     seekEl.onpointermove = (ev) => { seek(fracX(ev) * v.duration); hover(ev); };
   });
@@ -1785,14 +1801,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key;
     if (S.mode === "draw") {
-      if (k === "Escape") { e.preventDefault(); cancelNote(); }
-      if (k === "Enter") { e.preventDefault(); startDraft(null); }
+      // Esc while aiming or dragging leaves the box alone: a note with text goes back to it, an empty one goes.
+      if (k === "Escape") { e.preventDefault(); note({ type: "aside", focus: hasDraft() ? "field" : "stage" }); }
+      if (k === "Enter") { e.preventDefault(); note({ type: "write", rect: null, focus: "field" }); }
       return;
     }
     // Esc outside the note field: a draft with nothing written goes, a written one gets the field back.
-    if (k === "Escape" && S.mode === "compose") { e.preventDefault(); if (hasDraft()) $("cText").focus(); else cancelNote(); }
+    if (k === "Escape" && S.mode === "compose") { e.preventDefault(); if (hasDraft()) $("cText").focus(); else note({ type: "cancel", focus: "stage" }); }
     else if (k === " " || k === "k" || k === "K") { e.preventDefault(); togglePlay(); }
-    else if (k === "n" || k === "N") { e.preventDefault(); startDraw(); }
+    else if (k === "n" || k === "N") { e.preventDefault(); if (S.video) note({ type: "aim" }); }
     else if (k === ",") step(-1);
     else if (k === ".") step(1);
     else if (k === "ArrowLeft") { e.preventDefault(); if (S.video) seek(v.currentTime - (e.shiftKey ? 5 : 1)); }
@@ -2406,14 +2423,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   /* ---------- dictation ---------- */
-  let dictating = false, dictBase = "";
+  let dictating = false;
+  const spaced = (t) => (t && !/\s$/.test(t) ? t + " " : t);
   $("micBtn").onclick = () => {
     if (!S.dict) return;
     if (dictating) { S.dict.stop().catch(() => {}); return; }
-    const cur = $("cText").value;
-    dictBase = cur && !/\s$/.test(cur) ? cur + " " : cur;
+    if (S.note.kind === "none" && S.video) note({ type: "write", focus: "field" }); else $("cText").focus();
+    note({ type: "dictate", base: spaced($("cText").value) });
     S.dict.start().catch((e) => { if (e && e.code === "not_granted") $("micBtn").hidden = true; });
-    if (S.mode === "idle" && S.video) startDraft(); else $("cText").focus();
   };
 
   /* ---------- start ---------- */
@@ -2523,8 +2540,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     checkRoutes(); setInterval(checkRoutes, 15000); window.addEventListener("focus", checkRoutes);
     if (dict) {
       $("micBtn").hidden = false;
-      dict.onPartial(({ text }) => { if (dictating) { $("cText").value = dictBase + text; autosize(); } });
-      dict.onFinal(({ text }) => { dictBase += text + " "; $("cText").value = dictBase; autosize(); });
+      dict.onPartial(({ text }) => { if (dictating && S.note.dict) { $("cText").value = S.note.dict.base + text; autosize(); } });
+      dict.onFinal(({ text }) => note({ type: "heard", text }));
       dict.onState(({ state }) => { dictating = state === "listening"; $("micBtn").classList.toggle("on", dictating); $("micBtn").setAttribute("aria-label", dictating ? "Stop dictating" : "Dictate"); });
     }
     if (desk && desk.fs) {

@@ -12,6 +12,9 @@
 //   sendError      an error code every Send to Claude is refused with, e.g. "consent_required"
 //   sendDelay      milliseconds a Send to Claude takes to answer (the test can set this and sendError mid-run)
 //   badge          the Dock badge left over from an earlier run (the Dock keeps it across reloads)
+//   dictation      true = a dictation capability. The test speaks through `window.__sf.dict`: partial(text),
+//                  final(text) and state(name) deliver what the runtime would; `starts` and `stops` count the calls.
+//                  start() reports "listening" and stop() "idle", as the runtime does
 // The Open Video dialog returns `window.__sf.nextPick`, which the test sets before clicking.
 // File calls go to the runner's throwaway home folder through `window.__fsBridge`.
 // Everything the app asks of Claude is recorded on `window.__sf` for the checks.
@@ -127,6 +130,19 @@
       return { threadId: "t" + sf.comments.length, commentId: "c" + sf.comments.length };
     },
   };
-  const caps = { desktop, comments, dictation: null };
+  const dictation = cfg.dictation ? (() => {
+    const L = { partial: [], final: [], state: [] };
+    const emit = (k, v) => L[k].forEach((f) => f(v));
+    sf.dict = {
+      starts: 0, stops: 0,
+      partial: (text) => emit("partial", { text }), final: (text) => emit("final", { text }), state: (state) => emit("state", { state }),
+    };
+    return {
+      start: async () => { sf.dict.starts++; setTimeout(() => sf.dict.state("listening"), 0); },
+      stop: async () => { sf.dict.stops++; setTimeout(() => sf.dict.state("idle"), 0); },
+      onPartial: (f) => L.partial.push(f), onFinal: (f) => L.final.push(f), onState: (f) => L.state.push(f),
+    };
+  })() : null;
+  const caps = { desktop, comments, dictation };
   window.claude = { use: async (name) => (name in caps ? caps[name] : null) };
 })();
