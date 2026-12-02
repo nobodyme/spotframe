@@ -2529,11 +2529,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // video (orange), or something not sent yet (violet).
   function renderPanelDot() {
     const hidden = $("app").classList.contains("focus"), r = S.video && shownRound();
-    const need = !!S.video && ((!!r && r.phase === "blocked") || waitingRounds().some((w) => w.id === S.id || answersScreen(w.id)));
+    const asks = !!S.video && !!r && r.phase === "blocked", ready = !!S.video && waitingRounds().some((w) => w.id === S.id || answersScreen(w.id)), need = asks || ready;
     const left = !!S.video && hasUnsent();
     const d = $("panelDot"); d.hidden = !hidden || !(need || left); d.className = "pdot " + (need ? "need" : "unsent");
     const word = hidden ? "Show notes" : "Hide notes";
-    $("focusBtn").title = word + (d.hidden ? "" : need ? " · Claude needs you" : " · not sent yet") + " (⌘B)";
+    $("focusBtn").title = word + (d.hidden ? "" : asks ? " · Claude needs you" : ready ? " · new version ready" : " · not sent yet") + " (⌘B)";
   }
   // How the round on screen went out decides what shows: a comment reached Claude Code ("sent"), so its progress
   // shows; a copied prompt reached nobody yet ("copied") until Claude's first report on it, so one line says where to paste it.

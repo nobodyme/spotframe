@@ -2878,6 +2878,11 @@ try {
   { const n = await nSent(); await page.click("#sendBtn"); await until(async () => (await nSent()) === n + 1, 3000); }
   check("Sent, it goes as the answer to the question you were answering",
     (await lastSent()).includes("You asked: “Should the end card match?”") && (await lastSent()).includes("Their answer:\nyes, match and soon"), await lastSent());
+  // With the notes hidden and a new version of this video waiting, the notes button says so, not that Claude needs you.
+  await page.keyboard.press("Meta+b");
+  check("With the notes hidden and a new version waiting for this video, the notes button reads Show notes · new version ready (⌘B)",
+    await until(async () => (await page.getAttribute("#focusBtn", "title")) === "Show notes · new version ready (⌘B)", 2000), await page.getAttribute("#focusBtn", "title"));
+  await page.keyboard.press("Meta+b");
   await page.click("#readyX");
   // A note written in the note field but not added yet counts: Send names it, and adds it first.
   await page.click("#cText");
