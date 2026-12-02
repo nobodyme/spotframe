@@ -1208,6 +1208,8 @@ try {
   const editNote = async (i, words) => { const li = await noteLi(i); await li.locator('button[aria-label="Edit note"]').click(); await li.locator("textarea").fill(words); await li.locator("textarea").press("Enter"); };
   const deleteNote = async (i) => { const li = await noteLi(i); await li.locator('button[aria-label="Delete note"]').click(); await confirmDialog(page); await page.click("#cfOk"); };
   const noteLine = (c, words) => (c || "").split("\n").find((l) => l.startsWith("- ") && l.includes(words)) || "";
+  const claudeSends = (file, previous) => fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: file, previous }));
+  const [chg2, fx, fx2, fx3] = ["chg-v2.mp4", "fix.mp4", "fix-v2.mp4", "fix-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); return f; });
   await openVideo(page, chg);
   await noteAt(0.5, "one"); await noteAt(1.5, "two"); await noteAt(2.5, "three");
   await sendNow();
@@ -1225,6 +1227,12 @@ try {
   await until(async () => (await stepsNow()) === "Claude has it | Read 4 notes", 3000);
   await deleteNote(1);
   check("After a Send, deleting a note leaves Send on as Send changes", await until(async () => (await sendLabel()) === "Send changes", 2000), await sendLabel());
+  // Claude's new version arrives while the deletion is unsent: the dialog is about that change, not about checks.
+  claudeSends(chg2, reviewIdFor(chg));
+  const delDlg = await confirmDialog(page);
+  check("Claude's new version while a deletion is unsent says your changes haven't been sent, and offers to send them first",
+    delDlg && delDlg.body === "Your changes to the notes haven't been sent. They stay saved with this version." && JSON.stringify(delDlg.buttons) === JSON.stringify(["Cancel", "Send changes first", "Open new version"]), JSON.stringify(delDlg));
+  if (delDlg) await page.click("#cfCancel");
   await editNote(1, "three, reworded");
   again = await sendNow();
   check("The next Send lists the deleted note as withdrawn, with its timecode",
@@ -1241,6 +1249,27 @@ try {
   check("That Send tells Claude every note was withdrawn",
     !!again && again.startsWith("Spotframe review of chg.mp4: 0 notes") && /\nWithdrawn since the last Send[^\n]*:\n- 00:00:00:15: one, reworded\n- 00:00:02:15: three, reworded\n- 00:00:03:06: four\n/.test(again), again);
   check("Once the withdrawal is sent, Send is off again", await until(async () => (await sendLabel()).startsWith("Sent ✓") && (await sendLabel()).endsWith("(off)"), 2000), await sendLabel());
+  // Checks on a new version, when a second render of the same round arrives.
+  await openVideo(page, fx);
+  await onScreen(fx);
+  await noteAt(0.5, "b one"); await noteAt(1.5, "b two");
+  await sendNow();
+  claudeSends(fx2, reviewIdFor(fx));
+  await onScreen(fx2);
+  await until(async () => (await page.locator("#prevList > li").count()) === 2, 3000);
+  await page.locator("#prevList > li").nth(0).locator("button.fix").click();
+  await until(async () => (await sendLabel()) === "Check the last render's notes (off)", 2000);
+  claudeSends(fx3, reviewIdFor(fx));
+  const midChecks = await confirmDialog(page);
+  check("Claude's new version part-way through the checks asks, with no Send button while Send itself is off",
+    midChecks && midChecks.body === "Your changes to the notes haven't been sent. They stay saved with this version." && JSON.stringify(midChecks.buttons) === JSON.stringify(["Cancel", "Open new version"]), JSON.stringify(midChecks));
+  if (midChecks) await page.click("#cfCancel");
+  await page.locator("#prevList > li").nth(1).locator("button.fix").click();
+  await until(async () => (await sendLabel()) === "All fixed ✓ (off)", 2000);
+  claudeSends(fx3, reviewIdFor(fx));
+  check("With every earlier note marked Fixed and nothing new, Claude's new version opens without asking",
+    await onScreen(fx3) && !(await visible(page, "#confirm")), `on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}, dialog: ${await text(page, "#cfBody")}`);
+  if (await visible(page, "#confirm")) await page.click("#cfCancel");
   check("No script errors in the send-changes session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

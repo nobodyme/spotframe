@@ -864,23 +864,27 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const checks = S.previous ? Object.keys(S.previous.checks || {}).length : 0;
     return (S.notes.length > 0 || checks > 0 || withdrawn().length > 0) && (S.changedAt || 0) > (S.sentAt || 0);
   }
+  // Every earlier note marked Fixed, with nothing new or changed: there is nothing to send, and Send says so.
+  const allFixed = () => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !withdrawn().length; };
+  const hasUnsent = () => isDirty() && !allFixed();
   const hasDraft = () => S.mode !== "idle" && !!$("cText").value.trim();
   // Switching videos asks only before losing a half-written note: unsent notes stay with their video and
-  // wait in the switcher. Claude's new version of the video on screen also asks while it has unsent notes,
-  // or they'd come back as last-render notes Claude never got.
-  const needsConfirm = (opts = {}) => !!S.video && (hasDraft() || (!!opts.reply && isDirty()));
+  // wait in the switcher. Claude's new version of the video on screen also asks while something is unsent,
+  // or it would come back under Last render as notes Claude never got.
+  const needsConfirm = (opts = {}) => !!S.video && (hasDraft() || (!!opts.reply && hasUnsent()));
   function askOpen(name, proceed, opts = {}) {
     if (!needsConfirm(opts)) return proceed();
-    const here = opts.reply ? "this version" : S.video.name, parts = [];
-    const unsent = S.notes.filter((x) => Date.parse(x.editedAt || x.createdAt) > (S.sentAt || 0)).length;
-    const one = unsent === 1;
-    if (opts.reply && isDirty() && unsent) parts.push(`You have ${unsent} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with ${here} and ${one ? "comes" : "come"} back when you open it again.`);
-    else if (opts.reply && isDirty()) parts.push(`Your Fixed / Still wrong checks haven't been sent. They stay saved with ${here}.`);
+    const parts = [], unsent = !!opts.reply && hasUnsent();
+    const fresh = S.notes.filter((x) => Date.parse(x.createdAt) > (S.sentAt || 0)).length, one = fresh === 1;
+    if (unsent && fresh) parts.push(`You have ${fresh} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
+    // No new note: what's unsent is an edit, a deletion or a changed check.
+    else if (unsent) parts.push("Your changes to the notes haven't been sent. They stay saved with this version.");
     if (hasDraft()) parts.push("The note you're writing now will be lost.");
     $("cfTitle").textContent = opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?";
     $("cfBody").textContent = parts.join(" ");
-    $("cfSend").hidden = !(opts.reply && isDirty());
-    $("cfSend").textContent = unsent ? `Send note${one ? "" : "s"} first` : "Send checks first";
+    // Sending first is offered only while Send itself is on.
+    $("cfSend").hidden = !(unsent && !$("sendBtn").disabled);
+    $("cfSend").textContent = fresh ? `Send note${one ? "" : "s"} first` : "Send changes first";
     $("cfOk").textContent = opts.reply ? "Open new version" : name ? "Open video" : "Choose video…"; $("cfOk").className = "btn pri";
     const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
     $("cfOk").onclick = () => { done(); proceed(); };
@@ -1474,7 +1478,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     else if (!S.video) set(false, "Send to Claude");
     else if (S.sentAt && !dirty && !msg) set(false, "Sent ✓ · add a note to send again");
     else if (parts.length) set(true, "Send " + parts.join(" + "));
-    else if (cc.prevN && !total && !cc.unmarked && !withdrawn().length) set(false, "All fixed ✓");
+    else if (allFixed()) set(false, "All fixed ✓");
     else if (S.sentAt && dirty) set(true, "Send changes");
     else set(false, cc.prevN && !total ? "Check the last render's notes" : "Send to Claude");
     $("compareBtn").disabled = !(S.sel && S.sel.startsWith("p:"));
