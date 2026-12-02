@@ -1754,7 +1754,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The open overlay's own keys. True when it took the key, or when it keeps every plain key from the player behind.
   function overlayKey(e) {
     const kind = S.overlay.kind;
-    if (MODAL.includes(kind)) { if (e.key === "Escape") overlay(null); return true; }
+    if (MODAL.includes(kind)) {
+      if (e.key === "Escape") overlay(null);
+      // Tab goes round the buttons of the dialog and no further.
+      if (e.key === "Tab") {
+        const f = [...$(OVERLAYS[kind].el).querySelectorAll("button, input, textarea, select")].filter((x) => x.offsetParent && !x.disabled);
+        const i = f.indexOf(document.activeElement);
+        if (e.shiftKey ? i <= 0 : i < 0 || i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+      }
+      return true;
+    }
     if (kind === "switch") {
       const items = [...$("swPop").querySelectorAll("button:not(:disabled)")], i = items.indexOf(document.activeElement);
       if (e.key === "Escape") { e.preventDefault(); overlay(null); return true; }
@@ -2266,11 +2275,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       S.desk.Menu.popup(items()).catch(() => {});
     });
   }
+  // Under a dialog or sheet the menu's items do nothing, except that the two Help sheets swap with each other.
+  const underModal = (items) => items.map((it) => it.submenu ? { ...it, submenu: underModal(it.submenu) } : !it.click ? it : { ...it, click: (...a) => {
+    const kind = S.overlay && S.overlay.kind;
+    if (!MODAL.includes(kind) || (kind !== "confirm" && ["Keyboard Shortcuts", "Set Up Claude Code…"].includes(it.label))) it.click(...a);
+  } });
   // The macOS menu bar. Claude adds the app menu (About, Permissions, Quit) in front of these.
   function buildMenu() {
     if (!S.started || S.platform !== "darwin" || !S.desk.Menu) return;
     const recent = recentVideos(), view = $("side").dataset.view;
-    S.desk.Menu.setApplicationMenu([
+    S.desk.Menu.setApplicationMenu(underModal([
       { label: "File", submenu: [
         { label: "Open Video…", accelerator: "CmdOrCtrl+O", click: () => $("openBtn").click() },
         { label: "Open Recent", submenu: recent.length ? recent.map((r) => ({ label: r.name, click: () => openRecent(r.path) })) : [{ label: "No recent videos", enabled: false }] },
@@ -2300,7 +2314,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         { type: "separator" },
         { label: "Report a Bug…", click: () => once("bug", reportBug) },
       ] },
-    ]).catch(() => {});
+    ])).catch(() => {});
   }
   $("keysList").append(el("dt", null, "Drag"), el("dd", null, "Box an area on the paused picture"));
   document.querySelectorAll(".hint .hkeys > span").forEach((sp) => {

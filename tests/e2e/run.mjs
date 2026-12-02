@@ -1165,14 +1165,23 @@ try {
   check("Cancel keeps the half-typed note, and Claude's answer becomes that you kept this video open",
     (await page.inputValue("#cText")) === "half typed" && await until(() => /^declined/.test(readJSON(path.join(s.home, ".spotframe/status.json"))?.message || ""), 2000),
     `"${await page.inputValue("#cText")}" / ${JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json")))}`);
-  // Claude sends it again, and this time another dialog takes that one's place (File → Open Video… asks about the
-  // half-typed note itself). Claude was told you're being asked, so it still gets a final answer.
+  // Claude asks again, and then a second time while its first question is still up: the second takes the first's place,
+  // and Claude was told you're being asked, so the first still gets its final answer, before the second is announced.
   const statusNow = () => readJSON(path.join(s.home, ".spotframe/status.json"));
+  await page.evaluate(() => {
+    const bridge = window.__fsBridge; window.__statuses = [];
+    window.__fsBridge = (op, p, arg) => {
+      if (op === "writeFile" && /status\.json$/.test(p)) { const j = JSON.parse(arg.text); window.__statuses.push(j.state + (/^declined/.test(j.message || "") ? " (declined)" : "")); }
+      return bridge(op, p, arg);
+    };
+  });
   fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: t2, previous: reviewIdFor(t1) }));
   await until(() => statusNow()?.state === "asking", 4000);
-  await clickMenu(page, ["File", "Open Video…"]);
-  check("When another dialog takes the place of the one Claude's video raised, Claude is told you kept this video open",
-    await until(() => /^declined/.test(statusNow()?.message || ""), 2000) && (await text(page, "#cfTitle")) === "Open another video?", `${JSON.stringify(statusNow())} / ${await text(page, "#cfTitle")}`);
+  await sleep(50);
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: t2, previous: reviewIdFor(t1) }));
+  check("When Claude's next question takes the place of its first, the first is answered that you kept this video open, then the next is announced",
+    await until(async () => (await page.evaluate(() => window.__statuses.length)) >= 3, 3000) && JSON.stringify(await page.evaluate(() => window.__statuses)) === JSON.stringify(["asking", "error (declined)", "asking"])
+      && (await text(page, "#cfTitle")) === "Open Claude's new version?", `${JSON.stringify(await page.evaluate(() => window.__statuses))} / ${await text(page, "#cfTitle")}`);
   if (await visible(page, "#confirm")) await page.click("#cfCancel");
   await page.click("#cText");
   await page.keyboard.press("Escape");
@@ -1270,6 +1279,27 @@ try {
   if (barDlg) await page.click("#cfSend");
   check("Send note first sends it, then opens the new version", await until(async () => (await comments(page)).length === 2 && (await page.evaluate(() => document.getElementById("fileLabel").title)) === q2, 4000)
     && !(await visible(page, "#readyBar")), `${(await comments(page)).length} comments, on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}`);
+  // A dialog is modal: the Mac menu's items do nothing under it, Tab stays inside it, and Esc closes it and nothing else.
+  await page.click("#cText");
+  await page.keyboard.type("under a dialog");
+  await clickMenu(page, ["File", "Open Video…"]);
+  await confirmDialog(page);
+  await clickMenu(page, ["Go", "Switch Video…"]);
+  await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+  await clickMenu(page, ["Help", "Set Up Claude Code…"]);
+  await sleep(300);
+  const openOnes = async () => `dialog ${await visible(page, "#confirm")}, switcher ${await visible(page, "#swPop")}, shortcuts ${await visible(page, "#keys")}, setup ${await visible(page, "#setup")}`;
+  check("Under a dialog, Switch Video, Keyboard Shortcuts and Set Up from the menu do nothing", (await openOnes()) === "dialog true, switcher false, shortcuts false, setup false", await openOnes());
+  const inDialog = () => page.evaluate(() => !!document.activeElement.closest("#confirm"));
+  let outside = null;
+  for (const k of ["Tab", "Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+    await page.keyboard.press(k);
+    if (!outside && !(await inDialog())) outside = `${k} reached ${await page.evaluate(() => document.activeElement.id || document.activeElement.tagName)}`;
+  }
+  check("Tab and Shift+Tab stay inside a dialog", !outside, outside);
+  await page.keyboard.press("Escape");
+  check("Esc closes the dialog and nothing else, and keeps the half-written note",
+    (await openOnes()) === "dialog false, switcher false, shortcuts false, setup false" && (await page.inputValue("#cText")) === "under a dialog", `${await openOnes()} / "${await page.inputValue("#cText")}"`);
   check("No script errors in the dialogs session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
