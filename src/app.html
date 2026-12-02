@@ -559,7 +559,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     note: NO_NOTE, edit: null, sel: null, compare: false, urls: {}, fps: DEFAULT_FPS, fpsKnown: false,
     // Read-only, for code outside note taking: "idle", "draw" (aiming or dragging) or "compose" (writing).
     get mode() { return { none: "idle", aiming: "draw", dragging: "draw", writing: "compose" }[this.note.kind]; },
-    busy: false, strip: null, stripToken: 0,
+    busy: false, strip: null, stripToken: 0, screenN: 0, playerN: 0,
     overlay: null,
   };
   const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
@@ -609,7 +609,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const r = stage.getBoundingClientRect();
     const comp = $("composer");
     const compH = comp.hidden ? 0 : comp.offsetHeight + 14;
-    const ar = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
+    // Until the player has the video, its size is the one the throwaway player read.
+    const vw = v.videoWidth || (S.video && S.video.width), vh = v.videoHeight || (S.video && S.video.height);
+    const ar = vw && vh ? vw / vh : 16 / 9;
     const bars = [$("banner"), $("readyBar")].reduce((h, b) => h + (b.hidden ? 0 : b.offsetHeight + 14), 0);
     const availW = Math.max(0, r.width - 48), availH = Math.max(0, r.height - 14 - compH - bars);
     let w = availW, h = w / ar;
@@ -676,76 +678,108 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   /* ---------- open a video ---------- */
-  // Tries the file in a throwaway player first, so a file that can't play never replaces the video on screen.
+  // Tries the file in a throwaway player first, so a file that can't play never replaces the video on screen. Resolves its length and size.
   async function playable(blob) {
     const url = URL.createObjectURL(blob), probe = document.createElement("video");
     probe.preload = "metadata"; probe.muted = true;
     try {
-      await new Promise((res, rej) => {
-        probe.onloadedmetadata = () => res();
+      return await new Promise((res, rej) => {
+        probe.onloadedmetadata = () => res({ duration: probe.duration, width: probe.videoWidth, height: probe.videoHeight });
         probe.onerror = () => { const e = new Error("This file can't be played here. Try an H.264 MP4."); e.code = "UNPLAYABLE"; rej(e); };
         probe.src = url;
       });
     } finally { probe.removeAttribute("src"); probe.load(); URL.revokeObjectURL(url); }
   }
   // Only the latest open goes on. One overtaken by another (Claude's new version arriving as you pick a file) stops
-  // at its next step: whatever waits for it is let go, and the two videos don't end up mixed on screen.
-  let opening = 0, openWait = null;
+  // before it touches the screen, and the two videos don't end up mixed on screen.
+  let opening = 0;
   const overtaken = () => Object.assign(new Error("another video opened at the same moment."), { code: "OVERTAKEN" });
   async function openBlob(blob, meta) {
-    await playable(blob);
-    const token = ++opening, latest = () => { if (token !== opening) throw overtaken(); };
-    // The open before this one may be waiting for its video, which will never load now.
-    if (openWait) openWait(overtaken());
+    const token = ++opening;
+    toast("Opening " + meta.name + "…", 60000);
+    const next = await buildScreen(blob, meta);
+    if (token !== opening) throw overtaken();
+    commitScreen(next);
+  }
+  // Everything the screen shows for a video, read before anything on it changes: the file tried in a throwaway player,
+  // its frame rate, its review and the review it answers. Writes nothing, so nothing is half open while it reads.
+  async function buildScreen(blob, meta) {
+    const dims = await playable(blob), rate = await frameRate(blob), fps = rate || DEFAULT_FPS;
+    const id = reviewId(meta.name, meta.size);
+    let data = null;
+    try { data = JSON.parse(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
+    catch (e) { if (!errText(e).startsWith("ENOENT")) console.warn(e); }
+    const previousId = meta.previous || null;
+    let previous = (data && data.previous) || null, prev = null, prevError = null;
+    let skill = data && "skill" in data ? data.skill : defaultSkill();
+    const linked = !!previousId && previousId !== id && (!previous || previous.review !== previousId);
+    if (linked) previous = { review: previousId, checks: {} };
+    if (previous) {
+      try {
+        const p = JSON.parse(await S.fs.readFile(dirOf(previous.review) + "/review.json", "utf8"));
+        // Last render lists that review's notes and the ones it carried from renders before it: a note stays until
+        // it's marked fixed. Each has "from", the review whose folder holds its frame picture.
+        const own = (p.notes || []).map((n) => ({ ...n, from: previous.review }));
+        prev = { notes: [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t), video: p.video || null };
+        if (!(data && "skill" in data) && p.skill) skill = p.skill;
+      } catch (e) { prevError = e; }
+    }
+    return {
+      blob, id, fps, fpsKnown: !!rate, linked, prevError,
+      video: { name: meta.name, size: meta.size, path: meta.path || null, duration: dims.duration, width: dims.width, height: dims.height, fps: +fps.toFixed(3) },
+      notes: (data && data.notes) || [], previous, prev, skill, message: (data && data.message) || null,
+      changedAt: (data && data.changedAt) || 0, sentAt: (data && data.sentAt) || 0, lastSent: (data && data.lastSent) || [],
+    };
+  }
+  // Leaves the video on screen and puts the next one in its place in one go: nothing awaits in between, so a click or a
+  // save belongs to one video or the other. S.screenN counts the screens: code that awaits and then touches the
+  // screen checks it is still the one it started on.
+  function commitScreen(next) {
     // A dialog still open asks about the video that is leaving the screen: it closes, as Cancel would.
     if (S.overlay && S.overlay.kind === "confirm") overlay(null);
     note({ type: "cancel", focus: "stage" });
-    if (commitEdit()) { await save(); latest(); }
-    if (v.src) URL.revokeObjectURL(v.src);
-    rememberPlace();
+    if (S.video) {
+      if (commitEdit()) save();
+      notePending(); rememberPlace();
+    }
     // Leaving a video leaves its round as it is: it goes on being followed in the background until its new version
     // arrives (Claude saying it's ready doesn't end it), and a new version goes on watching the review it answers.
-    const rate = await frameRate(blob);
-    latest();
-    S.fps = rate || DEFAULT_FPS; S.fpsKnown = !!rate;
-    S.video = { name: meta.name, size: meta.size, path: meta.path || null, duration: 0, width: 0, height: 0, fps: +S.fps.toFixed(3) };
-    S.id = reviewId(meta.name, meta.size);
-    S.sel = null; S.prev = null; S.previous = null; S.notes = []; S.skill = null;
-    const openedAt = Date.now();
-    setCompare(false);
-    toast("Opening " + meta.name + "…", 60000);
-    v.src = URL.createObjectURL(blob);
-    await new Promise((res, rej) => {
-      openWait = rej;
-      v.onloadedmetadata = () => res();
-      v.onerror = () => { const e = new Error("This file can't be played here. Try an H.264 MP4."); e.code = "UNPLAYABLE"; rej(e); };
+    const n = ++S.screenN;
+    if (v.src) URL.revokeObjectURL(v.src);
+    Object.assign(S, {
+      fps: next.fps, fpsKnown: next.fpsKnown, video: next.video, id: next.id, notes: next.notes, previous: next.previous, prev: next.prev,
+      skill: next.skill, message: next.message, changedAt: next.changedAt, sentAt: next.sentAt, lastSent: next.lastSent, sel: null,
     });
-    Object.assign(S.video, { duration: v.duration, width: v.videoWidth, height: v.videoHeight });
+    setCompare(false);
+    $("msgText").value = lsGet("fn:msg:" + S.id) || "";
+    // What needs the player's own copy of the video waits for it: the marks, the filmstrip, and the place you left it at.
+    v.onloadedmetadata = () => { if (n !== S.screenN) return; S.playerN = n; fit(); showTime(); renderMarks(); buildStrip(); restorePlace(); };
+    v.src = URL.createObjectURL(next.blob);
+    $("toast").hidden = true;
     $("empty").hidden = true; frame.hidden = false; $("composer").hidden = false;
-    const name = meta.name.replace(/\.[^.]+$/, ""), ext = meta.name.slice(name.length);
+    const name = S.video.name.replace(/\.[^.]+$/, ""), ext = S.video.name.slice(name.length);
     $("fileBox").hidden = false;
     const label = $("fileLabel"); label.textContent = "";
     label.append(el("span", null, name.length > 18 ? name.slice(0, -10) : ""), el("b", null, (name.length > 18 ? name.slice(-10) : name) + ext));
-    label.title = meta.path || meta.name;
+    label.title = S.video.path || S.video.name;
     ["playBtn", "backFrame", "fwdFrame", "rateBtn"].forEach((id) => { $(id).disabled = false; });
-    $("tcDur").textContent = tc(v.duration);
-    $("hintMeta").textContent = `${v.videoWidth}×${v.videoHeight} · ${+S.fps.toFixed(3)} fps${S.fpsKnown ? "" : " (assumed)"}`;
-    seekEl.setAttribute("aria-valuemax", String(Math.round(v.duration)));
-    $("toast").hidden = true;
+    $("tcDur").textContent = tc(S.video.duration);
+    $("hintMeta").textContent = `${S.video.width}×${S.video.height} · ${+S.fps.toFixed(3)} fps${S.fpsKnown ? "" : " (assumed)"}`;
+    seekEl.setAttribute("aria-valuemax", String(Math.round(S.video.duration)));
     fit(); drawBox(undefined); showTime(); updateTarget();
     stage.focus({ preventScroll: true });
-    await loadReview(meta.previous || null);
-    latest();
+    if (next.prevError) toast("The last render's notes could not be read: " + errText(next.prevError));
+    if (next.linked) save();
+    renderSkill();
     // A version nothing was sent from watches the review it answers: Claude's reports on it newer than this open
     // show, as Claude works on a note sent after it rendered this version.
-    if (S.previous && !S.sentAt) roundEvent(S.previous.review, { type: "watch", name: S.video.name, path: S.video.path, at: openedAt });
+    if (S.previous && !S.sentAt) roundEvent(S.previous.review, { type: "watch", name: S.video.name, path: S.video.path, at: Date.now() });
     renderRounds();
     render();
     // The notes list starts at its top, wherever the last video's was left: on a new version, that's where Last render shows.
     $("scroll").scrollTop = 0;
-    buildStrip();
     rememberRecent(S.video); buildMenu();
-    restorePlace(); S.settled = S.id; notePending(); refreshSwitch();
+    notePending(); refreshSwitch();
   }
 
   // Claude's report on a review, timed by when the file was saved. A Claude session rarely knows the exact
@@ -759,33 +793,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       return { step: pr.step, detail: typeof pr.detail === "string" ? pr.detail : "", at: new Date(st.mtimeMs).toISOString() };
     } catch { return null; }
   }
-  async function loadReview(previousId) {
-    let data = null;
-    try { data = JSON.parse(await S.fs.readFile(dirOf(S.id) + "/review.json", "utf8")); }
-    catch (e) { if (!errText(e).startsWith("ENOENT")) console.warn(e); }
-    S.notes = (data && data.notes) || [];
-    S.previous = (data && data.previous) || null;
-    S.message = (data && data.message) || null;
-    $("msgText").value = lsGet("fn:msg:" + S.id) || "";
-    S.changedAt = (data && data.changedAt) || 0; S.sentAt = (data && data.sentAt) || 0;
-    S.lastSent = (data && data.lastSent) || [];
-    S.skill = data && "skill" in data ? data.skill : defaultSkill();
-    const linked = previousId && previousId !== S.id && (!S.previous || S.previous.review !== previousId);
-    if (linked) S.previous = { review: previousId, checks: {} };
-    if (S.previous) {
-      try {
-        const p = JSON.parse(await S.fs.readFile(dirOf(S.previous.review) + "/review.json", "utf8"));
-        // Last render lists that review's notes and the ones it carried from renders before it: a note stays until
-        // it's marked fixed. Each has "from", the review whose folder holds its frame picture.
-        const own = (p.notes || []).map((n) => ({ ...n, from: S.previous.review }));
-        S.prev = { notes: [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t), video: p.video || null };
-        if (!(data && "skill" in data) && p.skill) S.skill = p.skill;
-      } catch (e) { S.prev = null; toast("The last render's notes could not be read: " + errText(e)); }
-    }
-    if (linked) await save();
-    renderSkill();
-  }
-
   async function save(opts) {
     if (!S.id) return;
     if (!(opts && opts.sent)) S.changedAt = Date.now();
@@ -1245,10 +1252,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     else delete map[S.id];
     lsSet("fn:pending", JSON.stringify(map));
   }
-  // S.settled is the review whose video has finished opening. One still opening has no place to remember yet:
-  // the player still holds the video before it.
+  // S.playerN is the screen whose video the player has loaded. Until then there is no place to remember yet: the player
+  // is still on its first frame.
   function rememberPlace() {
-    if (!S.id || S.settled !== S.id) return;
+    if (!S.id || S.playerN !== S.screenN) return;
     const map = loadMap("fn:place");
     map[S.id] = { t: v.currentTime, sel: S.sel, at: Date.now() };
     const keep = Object.entries(map).sort((a, b) => b[1].at - a[1].at).slice(0, 50);
@@ -1488,7 +1495,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (S.note.kind !== "writing") return;
     const text = $("cText").value.trim();
     if (!text) { $("cText").focus(); toast("Write what should change first."); return; }
-    const d = S.note.draft, rid = S.id;
+    const d = S.note.draft, rid = S.id, screen = S.screenN;
     const id = "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const saved = { id, t: +d.t.toFixed(3), tc: tc(d.t), rect: d.rect && roundRect(d.rect), text, frame: `frames/${id}.jpg`, createdAt: new Date().toISOString() };
     const shot = Math.abs(v.currentTime - d.t) > 1 / S.fps
@@ -1497,13 +1504,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     note({ type: "cancel", focus: "stage" }); S.sel = id; drawBox(saved.rect);
     saveQueue = saveQueue.then(async () => {
       const blob = await shot;
-      if (S.id !== rid) return;
+      if (S.screenN !== screen) return;
       S.urls[rid + "/" + id] = URL.createObjectURL(blob);
       try {
         await S.fs.mkdir(dirOf(rid) + "/frames", { recursive: true });
         await S.fs.writeFile(dirOf(rid) + "/" + saved.frame, new Uint8Array(await blob.arrayBuffer()));
       } catch (e) { toast("Couldn't save the frame: " + errText(e), 6000); }
-      if (S.id !== rid) return;
+      if (S.screenN !== screen) return;
       S.notes.push(saved); S.notes.sort((a, b) => a.t - b.t);
       await save(); render();
       const li = $("noteList").querySelector(`[data-id="${id}"]`); if (li) li.scrollIntoView({ block: "nearest" });

@@ -1503,6 +1503,20 @@ try {
   check("Round three's send names the note that is still wrong, and the review carries it on",
     !!round3 && /last render: 1 still wrong, 1 fixed, 0 not checked/.test(round3) && /Still wrong, redo these[^]*wrong twice/.test(round3)
       && JSON.stringify(roundFile(t3)?.carried.map((n) => [n.text, n.from])) === JSON.stringify([["wrong twice", reviewIdFor(t1)]]), round3 + " / " + JSON.stringify(roundFile(t3)?.carried));
+  // A mark made on the version on screen while another video, with notes of its own, is still opening (its notes are
+  // being read): the mark goes to the version it was made on, and the other video's notes stay as they were.
+  const t1Review = `~/.spotframe/reviews/${reviewIdFor(t1)}/review.json`, lateId = roundFile(t2)?.notes.find((n) => n.text === "new in round two")?.id;
+  await page.evaluate((f) => window.__sf.hold(f), t1Review);
+  await page.evaluate((f) => { window.__sf.nextPick = f; }, t1);
+  await page.click("#openBtn");
+  await until(() => page.evaluate((f) => window.__sf.waiting(f) > 0, t1Review), 4000);
+  await page.locator("#prevList > li").nth(1).locator("button.wrong").click();
+  await sleep(300);
+  await page.evaluate((f) => window.__sf.release(f), t1Review);
+  await onScreen(t1);
+  check("A mark made while another video's notes are being read lands on the version it was made on, and the other video keeps its notes",
+    await until(async () => (await noteCount(page)) === 2 && roundFile(t1)?.notes.length === 2 && roundFile(t3)?.previous?.checks?.[lateId] === "still-wrong", 3000),
+    `${await noteCount(page)} on screen, ${roundFile(t1)?.notes.length} in its file, mark ${roundFile(t3)?.previous?.checks?.[lateId]}`);
   check("No script errors in the third-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -1616,16 +1630,15 @@ try {
   const answer = () => readJSON(path.join(s.home, ".spotframe/status.json"));
   await openVideo(page, o1);
   await onScreen(o1);
-  // Claude's new version is still loading (the player is held back here) when the person opens another video.
-  await page.evaluate(() => {
-    const v = document.getElementById("v"), d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
-    window.__hold = true;
-    Object.defineProperty(v, "src", { configurable: true, get: () => d.get.call(v), set: (u) => { if (window.__hold) window.__held = u; else d.set.call(v, u); } });
-  });
+  // Claude's new version is still loading (its notes are being read, held here) when the person opens another video.
+  const holdRead = (f) => page.evaluate((f) => window.__sf.hold(f), f), releaseRead = (f) => page.evaluate((f) => window.__sf.release(f), f);
+  const held = (f) => until(() => page.evaluate((f) => window.__sf.waiting(f) > 0, f), 5000);
+  const notesOf = (f) => `~/.spotframe/reviews/${reviewIdFor(f)}/review.json`;
+  await holdRead(notesOf(o2));
   inbox({ path: o2, previous: reviewIdFor(o1) });
-  await until(() => page.evaluate(() => !!window.__held), 5000);
-  await page.evaluate(() => { window.__hold = false; });
+  await held(notesOf(o2));
   await openVideo(page, o3);
+  await releaseRead(notesOf(o2));
   check("A video you open while Claude's new version is still loading is the one that opens", await onScreen(o3), await page.evaluate(() => document.getElementById("fileLabel").title));
   check("Claude's new version isn't lost: it waits in the bar, and Claude is told",
     await until(async () => (await text(page, "#readyText")) === "Claude's new version of one-v2.mp4 is ready." && answer()?.state === "queued", 4000), `${await text(page, "#readyBar")} / ${JSON.stringify(answer())}`);
@@ -1641,13 +1654,13 @@ try {
     const t = document.getElementById("toast");
     window.__toasts = [];
     new MutationObserver(() => { if (!t.hidden) window.__toasts.push(t.textContent); }).observe(t, { childList: true, characterData: true, subtree: true, attributes: true });
-    window.__held = null; window.__hold = true;
   });
+  await holdRead(notesOf(o4));
   inbox({ path: o4, previous: null });
-  await until(() => page.evaluate(() => !!window.__held), 5000);
-  await page.evaluate(() => { window.__hold = false; });
+  await held(notesOf(o4));
   await openVideo(page, o1);
   await onScreen(o1);
+  await releaseRead(notesOf(o4));
   await until(() => answer()?.state === "error", 3000);
   await sleep(300);
   const overToasts = await page.evaluate(() => [...new Set(window.__toasts)]);
