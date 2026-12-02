@@ -191,7 +191,7 @@ await run("C", "notes", async () => {
   await small(page, () => shot("K", page, "small-add-note-mode", "After pressing N, in the smallest window: the aiming hint in the note field.", "resizing to 960×600."));
   await drag(page, [0.33, 0.25], [0.62, 0.6], { release: false });
   await page.mouse.up(); await sleep(200);
-  await C(page, "box-drawn-note-field", "The box is drawn and the note field is active, nothing typed yet (“box · 00:01:15”).", "letting go of the mouse.");
+  await C(page, "box-drawn-note-field", "The box is drawn and the note field is active, nothing typed yet (“box · 00:00:01:15”).", "letting go of the mouse.");
   await page.keyboard.insertText("The logo sits too low here, move it into the top third");
   await page.keyboard.press("Enter");
   await until(async () => (await noteCount(page)) === 1); await settle(page);
@@ -209,7 +209,7 @@ await run("C", "notes", async () => {
   await page.click("#cText");
   await page.keyboard.insertText("The whole shot feels too dark next to the one before");
   await sleep(100);
-  await C(page, "whole-frame-note-typed", "A whole-frame note being written (“frame · 00:03:06”): the picture gets a violet edge.", "clicking the note field and typing, without drawing a box.");
+  await C(page, "whole-frame-note-typed", "A whole-frame note being written (“frame · 00:00:03:06”): the picture gets a violet edge.", "clicking the note field and typing, without drawing a box.");
   await page.click("#cText"); await page.keyboard.press("Enter"); await until(async () => (await noteCount(page)) === 3);
   await hideToast(page);
   await seekTo(page, 3.8);
@@ -245,7 +245,7 @@ await run("C", "notes", async () => {
   await deselect(page);
   await page.click('.seg [data-view="frames"]'); await sleep(400);
   await page.keyboard.press("Meta+b"); await sleep(400); await settle(page);
-  await C(page, "notes-hidden", "The notes panel hidden: the Send button and Claude's progress go with it.", "pressing ⌘B.");
+  await C(page, "notes-hidden", "The notes panel hidden: the Send button and Claude's progress go with it, and the notes button at the bottom left carries a violet dot (notes not sent).", "pressing ⌘B.");
   await page.keyboard.press("Meta+b"); await sleep(400);
   { const b = await page.locator("#seek").boundingBox(); await page.mouse.move(b.x + b.width * 0.62, b.y + b.height / 2); }
   await sleep(200);
@@ -488,7 +488,8 @@ await run("F", "rounds", async () => {
   await F2(page, "ask-new-version-unsent-checks", "Claude's next version arrives while checks are unsent: the app asks first.", "Claude opening another version while Fixed / Still wrong marks haven't been sent.");
   await page.click("#cfCancel"); await sleep(200);
   await boxNote(page, 2.0, "New on this version: the title now overlaps the mast", [0.4, 0.1], [0.7, 0.4]);
-  await deselect(page);
+  await deselect(page); await page.evaluate(() => { const n = document.getElementById("newCap"); if (n) n.scrollIntoView({ block: "center" }); }); await settle(page);
+  await F1(page, "new-version-new-note", "A new note on a version with a Last render list: it goes under its own “New notes 1” heading, below the earlier notes, and the Notes heading counts it.", "drawing a box and writing a note on the new version.");
   writeOpen(sf, V3, id2); await waitStatus(sf, ["asking"]); await until(() => visible(page, "#confirm")); await sleep(200);
   await F2(page, "ask-new-version-unsent-note", "The same question with an unsent note: three buttons.", "Claude opening another version while one note is unsent.");
   await page.click("#cfCancel"); await sleep(200);
@@ -521,7 +522,7 @@ await run("F", "ready bar", async () => {
   writeOpen(sf, A2, reviewIdFor(A1)); await waitStatus(sf, ["queued"]); await sleep(500); await settle(page);
   await F4(page, "new-version-ready-bar", "Claude's new version of another video arrives while this one is on screen: a bar over the picture with Open, and an orange 1 on the switcher chevron.", "Claude opening harbor-launch-v2.mp4 while tide-promo.mp4 is on screen.");
   writeOpen(sf, L2, reviewIdFor(L1)); await waitStatus(sf, ["queued"]); await sleep(500); await settle(page);
-  await F4(page, "two-new-versions-ready", "Two new versions waiting: the bar names the latest and adds “(1 more)”.", "Claude opening lantern-teaser-v2.mp4 as well.");
+  await F4(page, "two-new-versions-ready", "Two new versions waiting: the bar names the latest and adds “· 1 more”, which opens the switcher.", "Claude opening lantern-teaser-v2.mp4 as well.");
   await done(s, "ready bar");
 });
 
@@ -612,7 +613,7 @@ await run("I", "errors", async () => {
   const s = await start(); const { page, home, sf } = s;
   const V = filmAs(home, "harbor-launch.mp4", film("harbor-v1"));
   await openVideo(page, V); await settle(page);
-  writeOpen(sf, path.join(home, "Movies/harbor-launch-v2.mp4"), null); await waitAlert(page, /isn't at that path/);
+  writeOpen(sf, path.join(home, "Movies/harbor-launch-v2.mp4"), null); await waitAlert(page, /isn't where it was/);
   await I(page, "file-gone", "Claude asks to open a file that isn't there.", "Claude running the helper with a path that doesn't exist.");
   await hideToast(page);
   writeOpen(sf, path.join(home, "Movies"), null); await waitAlert(page, /folder/);
@@ -627,7 +628,7 @@ await run("I", "errors", async () => {
   writeOpen(sf, V2, "harbor-launch-zzzz"); await waitStatus(sf, ["queued"]);
   await page.click("#readyBtn"); await until(async () => (await text(page, "#fileLabel")).includes("v2"), 8000); await sleep(400);
   await waitAlert(page, /couldn't be found/);
-  await I(page, "wrong-review-id", `Claude's new version names a review that doesn't exist: the video opens with no Last render list, and a bar says “${await text(page, "#bannerText")}”.`, "Claude running the helper with a wrong review id, then pressing Open in the bar.");
+  await I(page, "wrong-review-id", `Claude's new version names a review that doesn't exist: the video opens with no Last render list and no version chip (its number isn't known), and a bar says “${await text(page, "#bannerText")}”.`, "Claude running the helper with a wrong review id, then pressing Open in the bar.");
   // A video whose saved notes are damaged: it opens with no notes, and a bar says they were kept.
   const damaged = filmAs(home, "damaged-notes.mp4", film("tide-v2"));
   const damagedDir = path.join(sf, "reviews", reviewIdFor(damaged));
@@ -643,13 +644,13 @@ await run("I", "errors", async () => {
   await openVideo(page, V); await settle(page);
   await page.click("#swBtn"); await until(() => visible(page, "#swPop"));
   await until(async () => (await text(page, "#swPop")).includes("dropped-clip.mp4"), 3000);
-  await I(page, "dropped-video-cant-reopen", "A sent review of a video that was dropped on the window: its switcher row can't reopen it, and says so.", "dropping a video, sending a note on it, opening another video, then opening the switcher.");
+  await I(page, "dropped-video-cant-reopen", "A sent review of a video that was dropped on the window: its switcher row says to choose it with Open video…, and picking the row opens the file chooser.", "dropping a video, sending a note on it, opening another video, then opening the switcher.");
   await done(s, "errors");
   // The review copy, held for a few seconds so its toast can be seen.
   const s2 = await start({ access: "granted", ffmpeg: "/opt/homebrew/bin/ffmpeg", copySource: film("harbor-v1") }, { extraInit: `(() => { const u = window.claude.use; window.claude.use = async (n) => { const c = await u(n); if (n === "desktop" && c.childProcess && !c.childProcess.__slow) { const sp = c.childProcess.spawn; c.childProcess.spawn = (...a) => { const p = sp(...a), on = p.on; p.on = (e, f) => on(e, (...x) => setTimeout(() => f(...x), 6000)); return p; }; c.childProcess.__slow = true; } return c; }; })();` });
   const odd2 = path.join(s2.home, "interview-prores.mov"); fs.writeFileSync(odd2, Buffer.alloc(4096, 7));
   await s2.page.evaluate((f) => { window.__sf.nextPick = f; }, odd2); await s2.page.click("#emptyOpen"); await until(async () => /playable copy.*%/.test(await text(s2.page, "#emptyTitle")), 8000);
-  await I(s2.page, "making-review-copy", "A ProRes file: ffmpeg makes a playable copy, with a percentage in the card in the middle.", "choosing a file the app can't play, with ffmpeg installed (the stand-in's ffmpeg is held 6 s).");
+  await I(s2.page, "making-review-copy", "A ProRes file: ffmpeg makes a playable copy, with a percentage and a Cancel in the card in the middle.", "choosing a file the app can't play, with ffmpeg installed (the stand-in's ffmpeg is held 6 s).");
   await done(s2, "review copy");
   // ffmpeg is there but can't read the file. The stand-in's ffmpeg prints what the real one prints for a broken file.
   const s3 = await start({ access: "granted", ffmpeg: "/opt/homebrew/bin/ffmpeg" }, { extraInit: `(() => { const u = window.claude.use; window.claude.use = async (n) => { const c = await u(n); if (n === "desktop" && c.childProcess && !c.childProcess.__bad) { c.childProcess.spawn = () => { const L = { err: [], close: [] }; setTimeout(() => { L.err.forEach((f) => f("/Users/sam/Movies/broken-export.mov: Invalid data found when processing input\\n")); L.close.forEach((f) => f(1, null)); }, 150); return { pid: Promise.resolve(1), stdout: { on() {} }, stderr: { on: (_e, f) => L.err.push(f) }, stdin: { write: async () => {}, end: async () => {} }, on: (e, f) => { if (e === "close" || e === "exit") L.close.push(f); }, kill: async () => {} }; }; c.childProcess.__bad = true; } return c; }; })();` });
