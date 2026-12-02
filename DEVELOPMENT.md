@@ -48,9 +48,9 @@ A round is one review's trip to Claude and back. `S.rounds` holds one record per
 | `watch` | none | `opened` with no report: a version with nothing sent watches the review it answers |
 | `answer` | any | `waiting` |
 | `answerOpened(late)` | any | its new version opened: `opened`, bar entry gone; after a late Send (Send notes first), the round goes on as it was |
-| `end` | any | over: a Send from a new version ends the round it watched, and a round off screen ends after a day without a word. A version waiting in the bar stays |
+| `end` | any | over: a Send from a new version ends the round it watched, and a round off screen ends after a day without a word, unless it is a copied prompt no one has reported on. A version waiting in the bar stays |
 
-"Sent" and "copied" (`#foot[data-state]`) are not stored: `renderFoot` works them out from `via` and `report`. With no session attached nothing is sent: the button reads "Copy for Claude (…)", and a round that went out `via: "copy"` shows one line, "Copied. Paste it into a Claude Code chat.", with Copy again (`prompt`, what was copied), and no sent marks on its notes, until Claude's first report on it.
+"Sent" and "copied" (`#foot[data-state]`) are not stored: `renderFoot` works them out from `via` and `report`. With no session attached nothing is sent: the button reads "Copy for Claude (…)", and a round that went out `via: "copy"` shows one line, "Copied. Paste it into a Claude Code chat.", with Copy again (`prompt`, what was copied), and no sent marks on its notes, until Claude's first report on it (`copiedOnly(r)`). Off screen it isn't sent either: the switcher lists it under Yours as "Copied for Claude, not pasted yet", the menu bar item doesn't count it, and it doesn't end after a day.
 
 ## Overlays
 

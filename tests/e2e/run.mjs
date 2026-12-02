@@ -2181,8 +2181,21 @@ try {
   fs.copyFileSync(CLIP, other); fs.appendFileSync(other, Buffer.alloc(8));
   await openVideo(page, other);
   await onScreen(other);
+  // Off screen, a copied prompt still hasn't gone anywhere: the switcher and the menu bar item say nothing was sent, a day later too.
+  const copiedRow = async () => { await page.click("#swBtn"); await until(() => visible(page, "#swPop"), 2000); const r = await swRows(); await page.keyboard.press("Escape"); return r; };
+  const notSentAway = async () => { const r = await copiedRow(); return r.includes("clip.mp4 | Copied for Claude, not pasted yet") && !r.some((x) => /^# (Sent|Claude is working)$/.test(x)) && (await sfState(page, "tray")) === null; };
+  check("Off screen, a copied prompt reads Copied for Claude, not pasted yet, not under Sent or Claude is working, and the menu bar item doesn't count it",
+    await until(notSentAway, 3000), JSON.stringify(await copiedRow()) + " / " + JSON.stringify(await sfState(page, "tray")));
+  await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 25 * 3600000; });
+  await sleep(1500);
+  const dayLater = await notSentAway();
+  check("A day later with no report, it still reads copied, not sent", dayLater, JSON.stringify(await copiedRow()));
   await openVideo(page, CLIP);
   await onScreen(CLIP);
+  check("Back on it a day later, its note has no sent mark and Send doesn't say Sent",
+    await until(async () => (await copiedFoot()).line === "Copied. Paste it into a Claude Code chat.", 2000) && (await page.locator("#noteList .sentmark").count()) === 0 && !/Sent/.test(await text(page, "#sendBtn")),
+    JSON.stringify(await copiedFoot()) + " / " + await text(page, "#sendBtn"));
+  await page.evaluate(() => { Date.now = window.__realNow; });
   await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 5 * 60000; });
   await sleep(1500);
   const later = await copiedFoot();

@@ -1119,7 +1119,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const replying = () => { const r = shownRound(); return r && r.phase === "blocked" && r.id === S.id ? r : null; };
   // The last Send from the video on screen has reached Claude: it isn't still on its way, and it isn't a copied
   // prompt Claude hasn't reported on yet.
-  const delivered = () => { const r = roundOf(S.id); return !r || (r.phase !== "sending" && !(r.via === "copy" && !r.report)); };
+  const delivered = () => { const r = roundOf(S.id); return !r || (r.phase !== "sending" && !copiedOnly(r)); };
   const hasDraft = () => S.note.kind !== "none" && !!$("cText").value.trim();
   // Switching videos asks only before losing a half-written note: unsent notes stay with their video and
   // wait in the switcher. Claude's new version of the video on screen also asks while something is unsent,
@@ -1324,6 +1324,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const sendingHere = () => { const r = roundOf(S.id); return !!r && r.phase === "sending"; };
   // A version that is only watching the review it answers shows nothing until Claude reports on it.
   const tracked = (r) => !!r && !(r.phase === "opened" && !r.report);
+  // A prompt copied to paste, with no report from Claude on it yet: nothing has gone anywhere.
+  const copiedOnly = (r) => !!r && r.via === "copy" && !r.report;
   // New versions waiting in the bar, oldest first.
   const waitingRounds = () => S.rounds.filter((r) => r.answer).sort((a, b) => a.answer.at - b.answer.at);
   // Rounds Claude is on, on videos that aren't on screen.
@@ -1377,7 +1379,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (ev.type === "report" && now && now.phase === "blocked" && now !== was) notify(`Claude needs you on ${now.name}: ${now.report.detail || "open Spotframe to see what it needs"}`);
     if (ev.type === "answer") notify(`New version of ${ev.of} is ready` + (ev.version ? ` (v${ev.version}).` : "."));
     // A copied prompt Claude has now reported on reached it: the notes it carried show as sent.
-    if (ev.type === "report" && now && now.id === S.id && was && was.via === "copy" && !was.report && now.report) render();
+    if (ev.type === "report" && now && now.id === S.id && copiedOnly(was) && now.report) render();
     // Claude needing you, or not any more, turns the message box into the reply box and back.
     else if (now && now.id === S.id && (!was || was.phase !== now.phase)) renderSend();
   }
@@ -1386,9 +1388,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const pr = await readProgress(r.id);
       if (pr) roundEvent(r.id, { type: "report", pr });
     }
-    // A round off screen with no word from Claude for a day is let go.
+    // A round off screen with no word from Claude for a day is let go. A copied prompt wasn't sent, so it stays copied.
     const here = shownRound();
-    for (const r of S.rounds) if (r !== here && r.phase !== "waiting" && Date.now() - (Date.parse(r.report && r.report.at) || r.since) >= DAY) roundEvent(r.id, { type: "end" });
+    for (const r of S.rounds) if (r !== here && r.phase !== "waiting" && !copiedOnly(r) && Date.now() - (Date.parse(r.report && r.report.at) || r.since) >= DAY) roundEvent(r.id, { type: "end" });
     renderRounds();
   }
   const KEPT = "the person kept the video on screen open for now; Spotframe offers this one to open when they're ready";
@@ -1479,6 +1481,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // blue Claude working, a blue ring sent and not picked up yet, a violet ring notes not sent, grey the video on screen.
   // A video dropped on the window has no path to open it again from: its row says so and can't be picked.
   const DROPPED = "Open it from Finder to continue";
+  const COPIED = "Copied for Claude, not pasted yet";
   async function switchRows() {
     const rows = [];
     for (const r of waitingRounds())
@@ -1487,16 +1490,20 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED, act: r.path ? "Answer" : "", go: r.path && (() => openRound(r)) });
     for (const r of awayRounds().filter((x) => x.phase !== "blocked" && x.report))
       rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: r.path ? r.report.detail || stageText(r.report) : DROPPED, end: ago(Date.parse(r.report.at)), go: r.path && (() => openRound(r)) });
-    for (const r of awayRounds().filter((x) => !x.report))
+    for (const r of awayRounds().filter((x) => !x.report && !copiedOnly(x)))
       rows.push({ group: "Sent", dot: "d-sent", name: r.name, sub: r.path ? "Sent, not picked up yet" : DROPPED, end: ago(r.since), go: r.path && (() => openRound(r)) });
     if (S.video) {
       const c = checkCounts(), u = unsentOf(), bits = ["On screen"];
       if (u) bits.push(`${plural(u, "note")} not sent`);
       if (c.unmarked) bits.push(`${plural(c.unmarked, "note")} to check`);
       const r = shownRound();
-      if (tracked(r) && !(r.report && r.report.step === "ready")) bits.push(stageText(r.report));
+      if (copiedOnly(r)) bits.push(COPIED);
+      else if (tracked(r) && !(r.report && r.report.step === "ready")) bits.push(stageText(r.report));
       rows.push({ group: "Yours", dot: "d-idle", here: true, name: S.video.name, sub: bits.join(" · ") });
     }
+    // A prompt copied for Claude that no session has reported on is still yours: nothing was sent.
+    for (const r of awayRounds().filter(copiedOnly))
+      rows.push({ group: "Yours", dot: "d-unsent", name: r.name, sub: r.path ? COPIED : DROPPED, end: ago(r.since), go: r.path && (() => openRound(r)) });
     for (const [id, u] of Object.entries(loadMap("fn:pending")).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at)) {
       const bits = [u.unsent && `${plural(u.unsent, "note")} not sent`, u.check && `${plural(u.check, "note")} to check`].filter(Boolean);
       rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: bits.join(" · "), end: ago(u.at), go: () => askOpen(u.name, () => openVideo({ path: u.path, name: u.name, by: "person" })) });
@@ -2198,7 +2205,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (r && r.phase === "sending") r = r.before && r.before.phase !== "waiting" ? r.before : null;
     // Once Claude's new version has opened, the toast and Last render say so: the progress gives its room back.
     const on = tracked(r) && !(r.phase === "opened" && r.report.step === "ready");
-    const copied = on && r.via === "copy" && !r.report;
+    const copied = on && copiedOnly(r);
     $("foot").dataset.state = !on ? "idle" : copied ? "copied" : "sent";
     const text = copied ? "Copied. Paste it into a Claude Code chat." : "";
     $("claudeLine").hidden = !text; $("claudeText").textContent = text;
@@ -2694,8 +2701,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Rounds: the one on screen (until you're back for its new version), the others in the background,
     // and new versions waiting in the bar.
     const r = shownRound(), ready = r && r.report && r.report.step === "ready";
-    const here = tracked(r) && !(ready && document.hasFocus()) ? [{ name: S.video ? S.video.name : "", report: r.report, phase: r.phase, here: true }] : [];
-    const bar = waitingRounds(), all = [...here, ...awayRounds()], waiting = bar.length;
+    const here = tracked(r) && !copiedOnly(r) && !(ready && document.hasFocus()) ? [{ name: S.video ? S.video.name : "", report: r.report, phase: r.phase, here: true }] : [];
+    // A copied prompt nobody has reported on isn't with Claude: it isn't counted.
+    const bar = waitingRounds(), all = [...here, ...awayRounds().filter((x) => !copiedOnly(x))], waiting = bar.length;
     if (!all.length && !waiting) {
       if (trayKey) { trayKey = ""; S.desk.tray.remove().catch(() => {}); }
       return;
