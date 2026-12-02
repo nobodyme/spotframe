@@ -631,6 +631,17 @@ try {
   await shot(page, "05-compare");
   await page.keyboard.press("c");
   check("C again flips back", await until(async () => !(await visible(page, "#abImg"))));
+  // Playing on leaves the note's frame behind, so the note is no longer selected and C has nothing stale to compare with.
+  await page.keyboard.press("Space");
+  await sleep(500);
+  await page.keyboard.press("Space");
+  await until(() => page.evaluate(() => document.getElementById("v").paused), 2000);
+  await page.keyboard.press("c");
+  await sleep(300);
+  check("Playing on from a selected note clears the selection, so C doesn't lay its frame over another moment",
+    (await page.locator("#prevList > li.sel").count()) === 0 && (await page.isDisabled("#compareBtn")) && !(await visible(page, "#abImg")),
+    `${await page.locator("#prevList > li.sel").count()} selected at ${await text(page, "#tcNow")}, overlay ${await visible(page, "#abImg")}`);
+  if (await visible(page, "#abImg")) await page.keyboard.press("c");
 
   section = "Checks";
   await page.locator("#prevList > li").nth(0).locator("button.wrong").click();

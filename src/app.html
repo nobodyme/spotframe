@@ -1625,7 +1625,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("playIco").innerHTML = v.paused ? '<path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/>' : '<path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor"/>';
     $("playBtn").setAttribute("aria-label", v.paused ? "Play" : "Pause");
   };
-  v.addEventListener("play", () => { setPlayIcon(); if (S.mode === "idle") { drawBox(undefined); setCompare(false); } });
+  // Playing on leaves the selected note's frame: it's no longer selected, so its box and Compare go with it.
+  v.addEventListener("play", () => { setPlayIcon(); if (S.mode === "idle") { drawBox(undefined); if (S.sel) { S.sel = null; render(); } setCompare(false); } });
   v.addEventListener("pause", setPlayIcon);
   const markPaused = () => frame.classList.toggle("paused", v.paused);
   ["play", "pause", "loadeddata", "emptied"].forEach((ev) => v.addEventListener(ev, markPaused));
