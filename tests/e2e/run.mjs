@@ -867,7 +867,13 @@ try {
     await until(async () => (await text(page, "#sendBtn")).startsWith("Sent ✓") && (await page.isDisabled("#sendBtn")), 2000), await text(page, "#sendBtn"));
   await page.locator("#prevList > li").nth(0).locator("button.fix").click();
   await page.locator("#prevList > li").nth(2).locator("button.fix").click();
-  check("When everything is fixed and nothing is new, Send says All fixed", await until(async () => (await text(page, "#sendBtn")) === "All fixed ✓" && (await page.isDisabled("#sendBtn"))), await text(page, "#sendBtn"));
+  // The note sent back as Still wrong is now Fixed, while Claude may be redoing it: that is news to Claude.
+  check("Marks changed since a Send can be sent: Send 2 changed marks", await until(async () => (await text(page, "#sendBtn")) === "Send 2 changed marks" && !(await page.isDisabled("#sendBtn")), 2000), await text(page, "#sendBtn"));
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length >= 5, 3000);
+  sent = await comments(page);
+  check("That Send tells Claude the note it sent back is fixed after all", !!sent[4] && /\n00:\S+: “Box note one, edited” is fixed after all: no need to redo it\.\n/.test(sent[4]), sent[4]);
+  check("When everything is fixed and Claude has been told, Send says All fixed", await until(async () => (await text(page, "#sendBtn")) === "All fixed ✓" && (await page.isDisabled("#sendBtn")), 3000), await text(page, "#sendBtn"));
   check("Once every earlier note is checked, the Dock badge clears", await until(async () => (await sfState(page, "badge")) === "", 2000), await sfState(page, "badge"));
 
   /* ================= 12. Clear all ================= */

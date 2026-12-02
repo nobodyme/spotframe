@@ -1129,8 +1129,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     u.changed = !!(u.fresh.length || u.edited.length || u.gone.length || u.checks.length);
     return u;
   }
-  // Every earlier note marked Fixed, with nothing new or changed: there is nothing to send, and Send says so.
-  const allFixed = (u = unsent()) => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !u.gone.length; };
+  // Every earlier note marked Fixed, with nothing new or changed, and no mark Claude was told otherwise: there is nothing
+  // to send, and Send says so.
+  const allFixed = (u = unsent()) => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !u.gone.length && !(S.lastSent && u.checks.length); };
   const hasUnsent = () => { const u = unsent(); return u.changed && !allFixed(u); };
   // Claude's question on the review on screen, while the round waits on you: the message box answers it.
   const replying = () => { const r = shownRound(); return r && r.phase === "blocked" && r.id === S.id ? r : null; };
@@ -1830,7 +1831,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // What is unsent, counted the way Send's label and the dialogs that offer to send first name it.
   function unsentCounts(u = unsent()) {
     const checks = (S.previous && S.previous.checks) || {}, wrong = u.checks.filter((id) => checks[id] === "still-wrong").length;
-    return { fresh: u.fresh.length, edited: u.edited.length, gone: u.gone.length, wrong, marks: 0, message: !!u.message };
+    // Other marks (Fixed, or a mark taken off) are news to Claude only once something was sent: it may be redoing that note.
+    return { fresh: u.fresh.length, edited: u.edited.length, gone: u.gone.length, wrong, marks: S.lastSent ? u.checks.length - wrong : 0, message: !!u.message };
   }
   // One grammar for what is unsent: new notes, changed notes, deleted notes, Still wrong marks, other marks, message.
   // "label" is Send's ("3 notes + message", "1 new note + 1 still wrong"); "sentence" a dialog's ("1 new note and 1 Still wrong mark").
@@ -1857,7 +1859,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const st = (enabled, label) => ({ enabled, label, first: label + " first" });
     if (sendingHere()) return st(false, "Sending…");
     if (!S.video) return st(false, idle);
-    if (S.lastSent && !u.changed && !u.message) return st(false, delivered() ? "Sent ✓ · add a note or message to send again" : idle);
+    if (S.lastSent && !u.changed && !u.message) return st(false, !delivered() ? idle : allFixed(u) ? "All fixed ✓" : "Sent ✓ · add a note or message to send again");
     if (parts.length) return st(true, cp ? `Copy for Claude (${parts.join(" + ")})` : "Send " + parts.join(" + "));
     if (allFixed(u)) return st(false, "All fixed ✓");
     return st(false, cc.prevN && !S.notes.length ? "Check the last render's notes" : idle);
@@ -2337,6 +2339,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       };
       group("Still wrong, redo these", (x) => checks[x.id] === "still-wrong");
       group("Not checked yet", (x) => !checks[x.id]);
+      // Marked Fixed since the last Send: Claude may be redoing it.
+      for (const x of again ? S.prev.notes.filter((x) => u.checks.includes(x.id) && checks[x.id] === "fixed") : []) t += `${x.tc}: “${excerpt(x.text)}” is fixed after all: no need to redo it.\n`;
       if (n) t += "New notes on this render:\n";
     }
     let shown = 0;
