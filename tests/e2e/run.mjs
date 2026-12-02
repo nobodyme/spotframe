@@ -143,7 +143,7 @@ try {
   // The shortcut bar shows only the shortcuts that apply; the Keyboard Shortcuts sheet keeps them all.
   const hintShown = () => page.$$eval(".hint .hkeys > span", (ss) => ss.filter((x) => !x.hidden).map((x) => x.textContent.trim()).join(" | "));
   const keysList = await text(page, "#keysList");
-  check("The Keyboard Shortcuts sheet lists every shortcut", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Next that needs you", "Hide notes"].every((k) => keysList.includes(k)), keysList);
+  check("The Keyboard Shortcuts sheet lists every shortcut", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Next that needs you", "Show / hide notes"].every((k) => keysList.includes(k)), keysList);
   // With no video, the start screen is the title bar and the card: nothing that only works on a video.
   const startBits = () => page.evaluate(() => ["#empty", ".deck", ".hint", "#side", "#skillBtn", "#openBtn"].map((q) => {
     const e = document.querySelector(q), r = e.getBoundingClientRect(); return q + ":" + (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"); }).join(" "));
@@ -2483,6 +2483,56 @@ try {
     od2 && od2.title === "Clear 2 old reviews?", JSON.stringify(od2));
   if (od2) await page.click("#cfCancel");
   check("No script errors in the old-reviews session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  /* ================= 13f. Every key on the shortcuts sheet ================= */
+  section = "Keyboard shortcuts";
+  s = await session("keys", { access: "granted" });
+  page = s.page;
+  await openVideo(page, CLIP);
+  await typedNote(page, "keys note");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length === 1, 3000);
+  const keysV2 = path.join(s.home, "keys-v2.mp4");
+  fs.copyFileSync(CLIP, keysV2); fs.appendFileSync(keysV2, Buffer.alloc(8));
+  await claudeRequest(s.home, { path: keysV2, previous: reviewIdFor(CLIP) });
+  await until(async () => (await page.locator("#prevList > li").count()) === 1, 5000);
+  await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+  await until(() => visible(page, "#keys"), 2000);
+  const sheetRows = await page.$$eval("#keysList dt", (dts) => dts.map((dt) => ([...dt.querySelectorAll("kbd")].map((k) => k.textContent).join(" ") || dt.textContent.trim()) + " | " + dt.nextElementSibling.textContent.trim()));
+  await page.click("#keysClose");
+  // What the sheet says each key does, and a check that it does it.
+  const tcNowIs = (want) => until(async () => (await text(page, "#tcNow")) === want, 2000);
+  const isPaused = () => page.evaluate(() => document.getElementById("v").paused);
+  const atStage = () => page.focus("#stage");
+  const KEY_TABLE = [
+    ["Space K | Play / pause", async () => { await atStage(); await page.keyboard.press("Space"); const a = await until(async () => !(await isPaused()), 2000); await page.keyboard.press("k"); return a && await until(isPaused, 2000); }],
+    ["N | Add a note", async () => { await atStage(); await page.keyboard.press("n"); const ok = await until(() => page.evaluate(() => document.getElementById("frame").classList.contains("drawing")), 2000); await page.keyboard.press("Escape"); return ok; }],
+    ["Drag | Box an area on the paused picture", async () => {
+      const b = await frameBox(page);
+      await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.3); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.6, { steps: 6 }); await page.mouse.up();
+      const ok = await until(async () => (await text(page, "#cTarget")).startsWith("box"), 2000); await page.keyboard.press("Escape"); return ok; }],
+    ["Return | Save the note", async () => { const n = await noteCount(page); await page.click("#cText"); await page.keyboard.type("saved by Return"); await page.keyboard.press("Enter"); return until(async () => (await noteCount(page)) === n + 1, 3000); }],
+    ["⇧ Return | New line in a note", async () => { await page.click("#cText"); await page.keyboard.type("a"); await page.keyboard.press("Shift+Enter"); await page.keyboard.type("b"); const ok = (await page.inputValue("#cText")) === "a\nb"; await page.keyboard.press("Escape"); return ok; }],
+    ["Esc | Cancel the note, or close a dialog", async () => {
+      await page.click("#cText"); await page.keyboard.type("dropped"); await page.keyboard.press("Escape");
+      const a = await until(async () => (await page.inputValue("#cText")) === "", 2000);
+      await clickMenu(page, ["Help", "Keyboard Shortcuts"]); await until(() => visible(page, "#keys"), 2000); await page.keyboard.press("Escape");
+      return a && await until(async () => !(await visible(page, "#keys")), 2000); }],
+    [", . | Step one frame", async () => { await page.evaluate(() => { document.getElementById("v").currentTime = 0.5; }); await tcNowIs("00:00:00:15"); await atStage(); await page.keyboard.press("."); const a = await tcNowIs("00:00:00:16"); await page.keyboard.press(","); return a && await tcNowIs("00:00:00:15"); }],
+    ["← → | Jump 1s", async () => { await atStage(); await page.keyboard.press("ArrowRight"); const a = await tcNowIs("00:00:01:15"); await page.keyboard.press("ArrowLeft"); return a && await tcNowIs("00:00:00:15"); }],
+    ["⇧ ← → | Jump 5s", async () => { await atStage(); await page.keyboard.press("Shift+ArrowRight"); const a = await until(async () => (await text(page, "#tcNow")) >= "00:00:03", 2000); await page.keyboard.press("Shift+ArrowLeft"); return a && await tcNowIs("00:00:00:00"); }],
+    ["C | Compare last render", async () => { await page.locator("#prevList > li p").first().click(); await atStage(); await page.keyboard.press("c"); const a = await until(() => visible(page, "#abImg"), 3000); await page.keyboard.press("c"); return a && await until(async () => !(await visible(page, "#abImg")), 2000); }],
+    ["⌘ Return | Send, from the message box", async () => { const n = (await comments(page)).length; await page.click("#msgText"); await page.keyboard.type("sent with keys"); await page.keyboard.press("Meta+Enter"); return until(async () => (await comments(page)).length === n + 1, 3000); }],
+    ["⌘ O | Open video…", async () => (await menuItem(page, ["File", "Open Video…"]))?.accelerator === "CmdOrCtrl+O"],
+    ["⌘ P | Switch video", async () => { await atStage(); await page.keyboard.press("Meta+p"); const a = await until(() => visible(page, "#swPop"), 2000); await page.keyboard.press("Escape"); return a; }],
+    ["⌘ ] | Next that needs you", async () => { await atStage(); await page.keyboard.press("Meta+]"); return until(async () => (await text(page, "#toast")) === "Nothing needs you right now.", 2000); }],
+    ["⌘ B | Show / hide notes", async () => { await atStage(); await page.keyboard.press("Meta+b"); const a = await until(async () => !(await visible(page, "#side")), 2000); await page.keyboard.press("Meta+b"); return a && await until(() => visible(page, "#side"), 2000); }],
+  ];
+  check("The Keyboard Shortcuts sheet lists every key the app answers to", JSON.stringify(sheetRows) === JSON.stringify(KEY_TABLE.map((k) => k[0])), JSON.stringify(sheetRows));
+  for (const [row, probe] of KEY_TABLE) { const ok = await probe().catch((e) => { console.log(e); return false; }); check(`Shortcuts sheet: ${row.replace(" | ", ": ")}, and it does`, ok); await sleep(300); }
+  check("No script errors in the shortcuts session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
   /* ================= 14. Skill file from Finder ================= */

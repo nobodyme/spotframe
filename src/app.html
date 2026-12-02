@@ -2677,11 +2677,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       ] },
     ])).catch(() => {});
   }
-  $("keysList").append(el("dt", null, "Drag"), el("dd", null, "Box an area on the paused picture"));
-  document.querySelectorAll(".hint .hkeys > span").forEach((sp) => {
-    const dt = el("dt"); sp.querySelectorAll("kbd").forEach((k) => dt.appendChild(k.cloneNode(true)));
-    $("keysList").append(dt, el("dd", null, [...sp.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join("").trim()));
-  });
+  // Every key the app answers to. The hint bar under the video shows the ones that apply at the moment.
+  const KEYS = [
+    [["Space", "K"], "Play / pause"], [["N"], "Add a note"], ["Drag", "Box an area on the paused picture"],
+    [["Return"], "Save the note"], [["⇧", "Return"], "New line in a note"], [["Esc"], "Cancel the note, or close a dialog"],
+    [[",", "."], "Step one frame"], [["←", "→"], "Jump 1s"], [["⇧", "←", "→"], "Jump 5s"], [["C"], "Compare last render"],
+    [["⌘", "Return"], "Send, from the message box"], [["⌘", "O"], "Open video…"], [["⌘", "P"], "Switch video"],
+    [["⌘", "]"], "Next that needs you"], [["⌘", "B"], "Show / hide notes"],
+  ];
+  for (const [keys, what] of KEYS) {
+    const dt = el("dt", null, typeof keys === "string" ? keys : null);
+    if (typeof keys !== "string") for (const k of keys) dt.appendChild(el("kbd", null, k));
+    $("keysList").append(dt, el("dd", null, what));
+  }
   $("keysClose").onclick = () => overlay(null);
 
   // Notifications only when you're in another app: in Spotframe the step list already says it.
