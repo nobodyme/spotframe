@@ -898,7 +898,32 @@ try {
   check("No script errors in the frame-rate session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
-  /* ================= 13d. Rounds on other videos ================= */
+  /* ================= 13d. Dictation ================= */
+  section = "Dictation";
+  s = await session("dictation", { access: "granted", dictation: true });
+  page = s.page;
+  await openVideo(page, CLIP);
+  const say = (kind, t) => page.evaluate(([kind, t]) => window.__sf.dict[kind](t), [kind, t]);
+  const field = () => page.inputValue("#cText");
+  await page.click("#micBtn");
+  check("The mic button starts dictating into a new note",
+    await until(async () => (await sfState(page, "dict")).starts === 1 && await page.evaluate(() => document.getElementById("micBtn").classList.contains("on") && document.activeElement.id === "cText"), 2000));
+  await say("partial", "make the");
+  check("What you're saying shows in the note field as you say it", (await field()) === "make the", await field());
+  await say("final", "make the logo bigger");
+  check("A finished phrase stays in the note field", (await field()) === "make the logo bigger ", await field());
+  await page.click("#micBtn");
+  check("The mic button stops dictating", await until(async () => (await sfState(page, "dict")).stops === 1 && !(await page.evaluate(() => document.getElementById("micBtn").classList.contains("on"))), 2000));
+  await page.focus("#cText");
+  await page.keyboard.press("Enter");
+  const dictRid = reviewIdFor(CLIP);
+  check("A dictated note saves like a typed one",
+    await until(() => readJSON(path.join(s.home, ".spotframe/reviews", dictRid, "review.json"))?.notes?.[0]?.text === "make the logo bigger", 3000),
+    JSON.stringify(readJSON(path.join(s.home, ".spotframe/reviews", dictRid, "review.json"))?.notes));
+  check("No script errors in the dictation session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  /* ================= 13e. Rounds on other videos ================= */
   section = "Rounds";
   s = await session("rounds", { access: "granted" });
   page = s.page;
