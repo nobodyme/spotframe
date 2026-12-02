@@ -288,11 +288,17 @@ try {
   await sleep(300);
   await focusStage(page);
   await page.keyboard.press("n");
+  const noteField = () => page.evaluate(() => ({ placeholder: document.getElementById("cText").placeholder, target: document.getElementById("cTarget").textContent, toast: document.getElementById("toast").hidden ? "" : document.getElementById("toast").textContent }));
+  check("After N, the note field itself says how to aim, and no message covers the top of the picture",
+    await until(async () => { const f = await noteField(); return f.placeholder === "Drag a box or click a spot. Return: whole frame" && !f.toast; }, 2000), JSON.stringify(await noteField()));
   const b = await frameBox(page);
   await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5);
+  check("A single click is labelled a spot, and the note field asks what should change there",
+    await until(async () => { const f = await noteField(); return f.target.startsWith("spot · ") && f.placeholder === "What should change here?"; }, 2000), JSON.stringify(await noteField()));
   await page.keyboard.type("Spot note three");
   await page.keyboard.press("Enter");
   check("N and a single click saves a note with a small box around the spot", await until(async () => (await noteCount(page)) === 3));
+  check("Once the note is saved, the note field's usual hint is back", (await noteField()).placeholder.startsWith("Write a note at this frame"), JSON.stringify(await noteField()));
   await page.evaluate(() => { document.getElementById("v").currentTime = 3; });
   await sleep(200);
   await focusStage(page);
