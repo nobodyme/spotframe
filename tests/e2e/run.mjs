@@ -1132,8 +1132,13 @@ try {
   claudeReports("ready", "New version sent");
   claudeOpens(L3, idL1);
   await onScreen(L3);
-  check("Claude's next version of that review opens in its place and ends the round",
-    await until(async () => (await stepsNow())?.startsWith("New version ready | "), 3000) && (await page.evaluate(() => JSON.parse(localStorage.getItem("fn:rounds") || "[]").length)) === 0, String(await stepsNow()));
+  const endedShown = await until(async () => (await stepsNow())?.startsWith("New version ready | "), 3000);
+  await page.click("#swBtn");
+  const endedRows = await until(async () => { const r = await swRows(); return r.length ? r : null; }, 2000);
+  await page.keyboard.press("Escape");
+  check("Claude's next version of that review opens in its place and ends the round: neither the switcher nor the menu bar lists it as going",
+    endedShown && !!endedRows && !endedRows.some((r) => r === "# Claude is working" || r === "# Needs you") && (await sfState(page, "tray")) === null,
+    `${await stepsNow()} / ${JSON.stringify(endedRows)} / ${JSON.stringify(await sfState(page, "tray"))}`);
   // A note sent without the dialog, just before a new version came: Claude gets to it once that version is open,
   // and reports on the review it was sent with.
   await sleep(300);

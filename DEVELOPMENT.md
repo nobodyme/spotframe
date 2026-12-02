@@ -23,8 +23,35 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | Progress | Claude writes `reviews/<id>/progress.json`; the app shows it under Send as a five-part bar and a line for the current stage. A new version you haven't sent anything from yet also shows reports on the review it answers, once they're newer than it: that's Claude working on a note sent after it rendered that version |
 | Threads | `~/.spotframe/threads.json`: the Claude Code session that works on each video, written by the attached session when it hands a review on ("One session per video" in the guide). Shown in Where Send goes |
 | Switcher | Lists the rounds in `fn:rounds` (new versions waiting in the bar, and rounds Claude is on), the video on screen, and videos with unsent notes or a new version's notes still to check (`fn:pending`). Each video's frame and selected note are kept in `fn:place` |
-| Rounds | A sent review keeps being followed after you open another video (`localStorage` `fn:rounds`, one record per review); its new version waits in a bar (the record's phase `waiting`) and `status.json` says `queued` |
+| Rounds | A sent review is followed until its new version opens, on screen or not (`localStorage` `fn:rounds`, one record per review: [Rounds](#rounds)); a new version for a video not on screen waits in a bar and `status.json` says `queued` |
 | Review copies | `~/.spotframe/copies/<review id>.mp4`: an H.264 copy ffmpeg makes of a video the app can't play or read. `status.json` says `copying` meanwhile |
+
+## Rounds
+
+A round is one review's trip to Claude and back. `S.rounds` holds one record per review that is out with Claude, on screen or not: `{ id, name, path, phase, via, since, report, stage, answer, before }`. Every change goes through `roundEvent(id, event)`, which runs the pure `nextRound(was, event)`, saves, makes the side effects (`roundEffects`: notifications) and redraws (`renderRounds`: the progress under Send, the ready bar, the menu bar item, the switcher). The screen shows `shownRound()`: the record of the video on screen, or, until something is sent from a new version, the record of the review it answers.
+
+| Phase | Means |
+|---|---|
+| `sending` | Send pressed, the comment or `done.json` not written yet; `before` is the record as it was |
+| `out` | Sent, no report from Claude yet. `via` says how: `code` (a comment to Claude Code) or `copy` (a prompt to paste, `done.json`) |
+| `working`, `blocked`, `rendered` | Claude's last report (`report`): working on it, needs you (`error`), says its new version is ready |
+| `opened` | Its new version is on screen; reports newer than that open (a late note) move it back to `working` |
+| `waiting` | Its new version arrived while another video was on screen: it waits in the bar (`answer`) |
+
+| Event | From | Does |
+|---|---|---|
+| `send` | any | `sending`, `since` now |
+| `sent(via)` | `sending` | `out` |
+| `sendFailed(here)` | `sending` | back to `before` on screen; ended off screen |
+| `report(pr)` | `out` … `opened` | ignored if older than `since` or already seen; otherwise the phase its step names |
+| `resume(pr)` | none | a round found from Claude's report on a reopened review |
+| `watch` | none | `opened` with no report: a version with nothing sent watches the review it answers |
+| `answer` | any | `waiting` |
+| `answerOpened(late)` | any | `opened`; after a late Send (Send notes first), the round goes on as it was |
+| `end` | any | over; a version waiting in the bar stays |
+| `drop` | any | over, bar entry included |
+
+"Sent", "waiting" and "unclaimed" (`#foot[data-state]`) are not stored: `renderFoot` works them out from `via` and the age of the Send.
 
 ## Testing
 
