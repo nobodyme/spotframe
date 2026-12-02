@@ -191,11 +191,19 @@ try {
   check("Setting up again adds no duplicate rules", readJSON(settingsFile)?.permissions.allow.length === 4, JSON.stringify(readJSON(settingsFile)));
   await page.keyboard.press("Escape");
   fs.writeFileSync(settingsFile, "{ not json");
-  await runSetup();
-  check("A settings file that isn't valid JSON is left as it is, and the sheet says so",
-    await until(async () => (await text(page, "#setupState")).includes("isn't valid JSON"), 2000) && fs.readFileSync(settingsFile, "utf8") === "{ not json",
-    await text(page, "#setupState"));
-  await page.click("#setupClose");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  check("A settings file that can't be read gets a start-screen row in plain words, without the path or \"JSON\"",
+    await until(async () => /^Claude Code's settings file is damaged.*Claude Code will ask you each time instead/.test(await text(page, "#startList li:first-child .w")), 2000)
+      && !/json|~\//i.test(await text(page, "#startList")), await text(page, "#startList"));
+  await clickMenu(page, ["Help", "Set Up Claude Code…"]);
+  const badSheet = async () => (await until(() => visible(page, "#setup"), 2000)) && page.evaluate(() => ({
+    text: document.querySelector("#setup .sbody").innerText, buttons: [...document.querySelectorAll("#setup .sf button")].filter((b) => b.offsetParent).map((b) => b.textContent) }));
+  const bad = await badSheet();
+  check("With that file, the setup sheet offers no Allow: it says the file is damaged and Claude Code will ask each time, with one button to close and the path on a line of its own",
+    !!bad && JSON.stringify(bad.buttons) === '["OK"]' && /^Claude Code's settings file is damaged\n/.test(bad.text) && /will ask you each time instead/.test(bad.text)
+      && /\n.*~\/\.claude\/settings\.json/.test(bad.text) && !/Allow|valid JSON|two permissions/.test(bad.text), JSON.stringify(bad));
+  await page.click("#setupWrite");
+  check("OK closes it and leaves the file as it is", await until(async () => !(await visible(page, "#setup")), 2000) && fs.readFileSync(settingsFile, "utf8") === "{ not json");
   // Rules in place, guide out of date (a new Spotframe version changed it): it updates itself, no step to click.
   fs.writeFileSync(settingsFile, JSON.stringify({ permissions: { allow: RULES } }, null, 2));
   const guideFile = path.join(s.home, ".claude/skills/spotframe/SKILL.md");
