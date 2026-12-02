@@ -737,6 +737,17 @@ try {
   await typedNote(page, "copy note");
   const copyReview = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(odd), "review.json")), 3000);
   check("The review keeps the original's name and path, so Claude edits the source", copyReview?.video?.name === "talk.mov" && copyReview?.video?.path === odd, JSON.stringify(copyReview?.video));
+  // talk.mov waits under Yours with its note unsent. Its copy is out of date and ffmpeg has been removed since it
+  // was found, so opening it fails. The video itself is still there, so it stays under Yours.
+  await openVideo(page, CLIP);
+  await until(async () => (await text(page, "#fileLabel")).includes("clip"), 3000);
+  fs.utimesSync(odd, new Date(Date.now() + 60000), new Date(Date.now() + 60000));
+  await page.evaluate(() => { window.__SF_CONFIG.spawnError = "ENOENT"; });
+  await page.click("#swBtn");
+  await page.click('#swPop .vrow:has-text("talk.mov")', { timeout: 3000 }).catch(() => {});
+  const stillListed = async () => { await page.click("#swBtn"); const ok = await until(async () => (await text(page, "#swPop")).includes("talk.mov"), 1500); await page.keyboard.press("Escape"); return ok; };
+  check("A video that can't open because ffmpeg has gone stays under Yours: only a video whose own file is gone leaves the list",
+    await until(async () => (await text(page, "#toast")).startsWith("Couldn't open talk.mov: "), 4000) && await stillListed(), await text(page, "#toast"));
   check("No script errors in the review-copy session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
   s = await session("nocopy", { access: "granted" });

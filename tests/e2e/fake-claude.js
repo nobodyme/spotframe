@@ -8,6 +8,7 @@
 //   pickPath       what the skill-file Finder dialog returns
 //   ffmpeg         the path `command -v ffmpeg` finds, or unset for none
 //   copySource     the playable file the stand-in ffmpeg "converts" to
+//   spawnError     an error code ffmpeg fails to start with, e.g. "ENOENT" once it has been removed (the test can set this mid-run)
 //   sendError      an error code every Send to Claude is refused with, e.g. "consent_required"
 //   sendDelay      milliseconds a Send to Claude takes to answer (the test can set this and sendError mid-run)
 //   badge          the Dock badge left over from an earlier run (the Dock keeps it across reloads)
@@ -57,6 +58,7 @@
       kill: async () => {},
     };
     setTimeout(async () => {
+      if (cfg.spawnError) { L.error.forEach((f) => f(Object.assign(new Error(`spawn ${cmd} ${cfg.spawnError}`), { code: cfg.spawnError }))); return; }
       L.err.forEach((f) => f("  Duration: 00:00:04.00, start: 0.000000, bitrate: 900 kb/s\n"));
       L.err.forEach((f) => f("frame=   60 fps=0.0 q=-1.0 size=  256kB time=00:00:02.00 bitrate=1048.6kbits/s\n"));
       try { await call("copyFile", cfg.copySource, args[args.length - 1]); L.close.forEach((f) => f(0, null)); }

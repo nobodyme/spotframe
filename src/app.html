@@ -782,7 +782,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // With its new version already waiting in the bar, the round is over.
     if (S.sentAt && !S.ready.some((x) => x.prev === S.id)) {
       const pr = await readProgress(S.id);
-      if (pr && pr.step !== "ready" && Date.parse(pr.at || 0) >= S.sentAt - 5000) { S.trackSince = S.sentAt; S.progress = pr; S.resumeRound = true; }
+      if (pr && pr.step !== "ready" && Date.parse(pr.at) >= S.sentAt) { S.trackSince = S.sentAt; S.progress = pr; S.resumeRound = true; }
     }
   }
 
@@ -959,7 +959,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // H.264 review copy that ffmpeg makes in ~/.spotframe/copies/. The review keeps the original's name,
   // size and path, so Claude still edits the source.
   // Errors read after "Couldn't open <name>: ", in the app and in what Claude reads from status.json.
-  const isMissing = (e) => (e && e.code === "ENOENT") || errText(e).startsWith("ENOENT");
+  // Only the video's own file being gone counts as missing (openLocal marks it). "No such file" from ffmpeg or
+  // from reading the review copy is a different failure: the video is still there.
+  const isMissing = (e) => !!e && e.code === "GONE";
   const openFailed = (name, path) => (e) => {
     if (isMissing(e) && path) { const map = loadMap("fn:pending"); for (const [id, u] of Object.entries(map)) if (u.path === path) delete map[id]; lsSet("fn:pending", JSON.stringify(map)); refreshSwitch(); }
     toast(`Couldn't open ${name}: ${errText(e)}`, 7000);
@@ -967,7 +969,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function openLocal(path, previous, onCopy) {
     let st;
     try { st = await S.fs.stat(path); }
-    catch (e) { if (!isMissing(e)) throw e; const err = new Error("it isn't at that path any more. It may have been moved or deleted."); err.code = "ENOENT"; throw err; }
+    catch (e) { if (e.code !== "ENOENT" && !errText(e).startsWith("ENOENT")) throw e; throw Object.assign(new Error("it isn't at that path any more. It may have been moved or deleted."), { code: "GONE" }); }
     if (st.isDirectory) throw new Error("it's a folder, not a video file.");
     const meta = { name: basename(path), size: st.size, path, previous };
     const ext = (path.split(".").pop() || "").toLowerCase();
@@ -1075,7 +1077,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const id = S.id && roundId(), since = S.trackSince || (id !== S.id && S.openedAt) || 0;
       if (id && since) {
         const pr = await readProgress(id);
-        if (pr && Date.parse(pr.at || 0) >= (id === S.id ? since - 5000 : since)) {
+        if (pr && Date.parse(pr.at) >= since) {
           S.progress = pr;
           if (!S.trackSince) { S.trackSince = since; setClaude("sent"); } else if (S.claude === "unclaimed") setClaude("waiting");
           if (pr.step === "error" && pr.at !== S.errNotified) { S.errNotified = pr.at; notify(`Claude needs you on ${S.video.name}: ${pr.detail || "open Spotframe to see what it needs"}`); }
@@ -1104,7 +1106,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const day = 24 * 3600 * 1000;
     for (const r of S.rounds) {
       const pr = await readProgress(r.id);
-      if (!pr || Date.parse(pr.at || 0) < r.since - 5000) continue;
+      if (!pr || Date.parse(pr.at) < r.since) continue;
       if (pr.step === "error" && pr.at !== (r.progress && r.progress.at)) notify(`Claude needs you on ${r.name}: ${pr.detail || "open Spotframe to see what it needs"}`);
       r.progress = pr;
     }
