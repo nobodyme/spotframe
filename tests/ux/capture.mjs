@@ -553,7 +553,7 @@ await run("F", "rounds", async () => {
   await sleep(250); await settle(page);
   await F1(page, "last-render-checks-mixed", "One Fixed, one Still wrong, one not checked: the heading counts them, Send reads “Send 1 note back”, and the Still wrong card has one quiet optional line, “What's still wrong?”.", "marking the second Still wrong and clearing the third.");
   await small(page, async () => { await settle(page); await F1(page, "small-last-render-checks-mixed", "The same in the smallest window.", "resizing to 960×600."); });
-  await page.locator("#prevList textarea.why").fill("The cut is still hard: fade over half a second");
+  await page.locator("#prevList textarea.why").fill("The cut is still hard: fade over half a second, and start the fade a little before the music changes so the two land together. The second shot is also a touch brighter than the first, so match their levels while you are there.");
   await page.locator("#prevList textarea.why").press("Enter");
   await sleep(250); await settle(page);
   await F1(page, "last-render-still-wrong-reason", "What's still wrong, saved: it reads as a line of text under the marks, and a click edits it.", "typing what's still wrong on the Still wrong card and pressing Return.");
@@ -587,7 +587,7 @@ await run("F", "rounds", async () => {
   await sendAndWait(page);
   writeProgress(sf, id2, "rendering", "Rendering 180 frames"); await progressShown(page, "Rendering a new version");
   writeOpen(sf, V3, id2); await waitStatus(sf, ["loaded"]); await sleep(600); await hideToast(page); await settle(page);
-  await F3(page, "round-three-carried", "Round three: Last render lists round two's new note and the two notes carried from round one (not marked Fixed). The chip reads “v3”; the note carried from round one says “Still wrong in v2”, with what was still wrong under it.", "Claude opening harbor-launch-v3.mp4 as the answer to round two.");
+  await F3(page, "round-three-carried", "Round three: Last render lists round two's new note and the two notes carried from round one (not marked Fixed). The chip reads “v3”; the note carried from round one says “Still wrong in v2”, with what was still wrong under it, cut to three lines (the whole of it on hover, or once the note is selected).", "Claude opening harbor-launch-v3.mp4 as the answer to round two.");
   await small(page, async () => { await settle(page); await F3(page, "small-round-three-carried", "The same in the smallest window.", "resizing to 960×600."); });
   await done(s, "rounds");
 });

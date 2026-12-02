@@ -3200,9 +3200,14 @@ try {
     await until(async () => (await page.locator("#prevList textarea.why").count()) === 0 && !Object.keys(rsReview()?.previous?.reasons || {}).length, 2000), JSON.stringify(rsReview()?.previous));
   await card(0).locator("button.wrong").click();
   await until(async () => (await why(0).count()) === 1, 2000);
-  await why(0).fill("still orange");
+  // A reason longer than the comment can carry stops where it would be cut.
+  const longWhy = "still orange " + "near the horizon and over the boats ".repeat(12);
+  await why(0).fill(longWhy);
+  const whyTyped = await why(0).inputValue();
+  check("The reason field stops at what the comment can carry (300 bytes) instead of cutting it silently",
+    Buffer.byteLength(whyTyped) <= 300 && Buffer.byteLength(whyTyped) > 280 && longWhy.startsWith(whyTyped), `${Buffer.byteLength(whyTyped)} bytes`);
   await why(0).press("Enter");
-  await until(() => Object.values(rsReview()?.previous?.reasons || {})[0] === "still orange", 2000);
+  await until(() => (Object.values(rsReview()?.previous?.reasons || {})[0] || "").startsWith("still orange near"), 2000);
   await sendNow();
   // The next version lists the note as still wrong in v2, with the reason under it.
   await claudeSends(rs3, reviewIdFor(rs2));
@@ -3210,7 +3215,10 @@ try {
   const carriedCard = () => page.evaluate(() => [...document.querySelectorAll("#prevList > li")].map((l) => l.innerText.replace(/\s+/g, " ")).find((t) => t.includes("sky too orange")) || "");
   check("On the next version the note says it was still wrong in v2, and what was wrong",
     await until(async () => /Still wrong in v2 still orange/.test(await carriedCard()), 3000)
-      && rsReview()?.carried?.find((n) => n.text === "sky too orange")?.seen?.reason === "still orange", await carriedCard());
+      && (rsReview()?.carried?.find((n) => n.text === "sky too orange")?.seen?.reason || "").startsWith("still orange near"), await carriedCard());
+  const seenWhy = () => page.evaluate(() => { const e = document.querySelector("#prevList .seenwhy"); return e && { h: e.clientHeight, full: e.scrollHeight, title: e.title, line: parseFloat(getComputedStyle(e).lineHeight) }; });
+  check("A long reason carried to the next version is clamped to three lines like a long note, with the full text on hover",
+    await until(async () => { const w = await seenWhy(); return !!w && w.h <= w.line * 3 + 1 && w.full > w.h && w.title.startsWith("still orange near"); }, 2000), JSON.stringify(await seenWhy()));
   check("No script errors in the send-changes session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

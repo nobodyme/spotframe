@@ -303,7 +303,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note textarea.why::placeholder { color: var(--t3); }
 .note textarea.why:hover { background: rgba(255,255,255,.04); }
 .note textarea.why:focus { background: var(--well); box-shadow: inset 0 0 0 1px var(--ice); color: var(--t1); }
-.note .seenwhy { font-size: 12px; line-height: 1.4; color: var(--t2); overflow-wrap: anywhere; }
+.note .seenwhy { font-size: 12px; line-height: 1.4; color: var(--t2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.note.sel .seenwhy { display: block; -webkit-line-clamp: unset; }
 .note .ctag { justify-self: start; font-size: 11px; font-weight: 500; color: var(--warn); background: rgba(255,138,76,.12); padding: 2px 6px; border-radius: 5px; }
 .checks { display: flex; gap: 4px; margin-top: 4px; }
 .checks button { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 500; color: var(--t2); background: var(--raised); }
@@ -2162,7 +2163,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     nt.append(meta, p);
     // A note carried from an earlier version says where it stood on the version before this one.
     if (isPrev && n.seen) nt.appendChild(el("span", "ctag", `${n.seen.check === "still-wrong" ? "Still wrong" : "Not checked"} ${n.seen.version ? "in v" + n.seen.version : "last time"}`));
-    if (isPrev && n.seen && n.seen.reason) nt.appendChild(el("span", "seenwhy", n.seen.reason));
+    // A long reason is cut to a few lines, like a long note: the whole of it shows on hover and once the note is selected.
+    if (isPrev && n.seen && n.seen.reason) { const w = el("span", "seenwhy", n.seen.reason); w.title = n.seen.reason; nt.appendChild(w); }
     li.append(th, nt);
     li.addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) selectNote(n, isPrev); });
 
@@ -2193,7 +2195,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           if (e.key === "Enter") { e.preventDefault(); why.blur(); }
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); why.value = entered || ""; keep(why.value); saveSoon(); renderSend(); why.blur(); }
         });
-        why.addEventListener("input", () => { keep(why.value); saveSoon(); renderSend(); });
+        why.addEventListener("input", () => {
+          // No longer than what Claude's comment carries of it: typing stops there instead of being cut later.
+          if (bytes(why.value) > WHY_MAX) { const cp = [...why.value]; while (bytes(cp.join("")) > WHY_MAX) cp.pop(); why.value = cp.join(""); }
+          keep(why.value); saveSoon(); renderSend();
+        });
         why.addEventListener("change", async () => { entered = null; keep(why.value); await save(); render(); });
         why.addEventListener("blur", () => { entered = null; });
         nt.appendChild(why);
@@ -2592,6 +2598,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const skillPhrase = () => !S.skill ? "" : S.skill.path ? ` using the skill at ${S.skill.path}` : ` using the ${S.skill.name} skill`;
 
   const bytes = (t) => new TextEncoder().encode(t).length;
+  // What a comment carries of a "What's still wrong?" reason, in bytes: the field stops there.
+  const WHY_MAX = 300;
   // The comment channel takes at most 4 KiB as UTF-8 and no control characters except newlines and tabs, so
   // pasted text is cleaned and long text is cut by bytes (review.json always has it in full).
   const cleanText = (s) => s.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "");
@@ -2645,7 +2653,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         if (!items.length) return;
         t += `${label} (in review.json under carried):\n`;
         for (const x of items) {
-          const line = `- ${marked(x) ? "[changed] " : ""}${x.tc}${box(x)}: ${said(x)}\n` + (reasons[x.id] ? `  Now: ${clipBytes(cleanText(reasons[x.id]), 300)}\n` : "");
+          const line = `- ${marked(x) ? "[changed] " : ""}${x.tc}${box(x)}: ${said(x)}\n` + (reasons[x.id] ? `  Now: ${clipBytes(cleanText(reasons[x.id]), WHY_MAX)}\n` : "");
           if (bytes(t + line) > max - 1000) { t += "- …more in the review folder\n"; break; }
           t += line;
         }
