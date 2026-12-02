@@ -1271,6 +1271,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const once = (k, f) => { const now = performance.now(); if (now - (lastAct[k] || 0) < 250) return; lastAct[k] = now; f(); };
 
   /* ---------- writing notes ---------- */
+  // The moment a note marks is the frame on screen. Played to its very end, the video still shows its last frame,
+  // so the note goes there and not one frame past it.
+  const noteTime = () => Math.min(v.currentTime, (Math.round(v.duration * S.fps) - 0.5) / S.fps);
   function updateTarget() {
     const t = S.draft ? S.draft.t : v.currentTime;
     const kind = S.draft ? (S.draft.rect ? "box · " : "frame · ") : "";
@@ -1279,9 +1282,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function startDraft(rect) {
     v.pause(); setCompare(false);
     S.mode = "compose"; frame.classList.remove("drawing");
-    if (!S.draft) S.draft = { t: v.currentTime, rect: null };
+    if (!S.draft) S.draft = { t: noteTime(), rect: null };
     // A box (or N then Return for the whole frame) marks the frame on screen, even if the note was started on another.
-    if (rect !== undefined) Object.assign(S.draft, { t: v.currentTime, rect });
+    if (rect !== undefined) Object.assign(S.draft, { t: noteTime(), rect });
     drawBox(S.draft.rect);
     $("composer").classList.add("active"); updateTarget();
     const ta = $("cText"); if (document.activeElement !== ta) ta.focus();
@@ -1289,7 +1292,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function startDraw() {
     if (!S.video || S.mode === "draw") return;
     v.pause(); setCompare(false);
-    if (!S.draft) S.draft = { t: v.currentTime, rect: null };
+    if (!S.draft) S.draft = { t: noteTime(), rect: null };
     S.mode = "draw"; frame.classList.add("drawing"); drawBox(undefined);
     $("cText").blur();
     toast("Drag a box over the part you mean, or click a spot. Return for the whole frame, Esc to cancel.", 5000);
@@ -1331,7 +1334,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) {
       v.pause(); setCompare(false);
       if (S.mode === "idle") S.draft = null;
-      if (!S.draft) S.draft = { t: v.currentTime, rect: null };
+      if (!S.draft) S.draft = { t: noteTime(), rect: null };
       S.mode = "draw"; frame.classList.add("drawing");
       dragStart = press.at; press = null;
       $("toast").hidden = true;
@@ -1345,10 +1348,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (S.mode !== "draw" || !dragStart) return;
     const p = frac(e), a = dragStart; dragStart = null;
     let rect = { x: Math.min(p.x, a.x), y: Math.min(p.y, a.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) };
-    if (rect.w < 0.012 && rect.h < 0.012) {
+    // Under 1% of the frame wide or high isn't an area: a click, or a drag that stayed flat, marks the spot with a small box around it.
+    if (Math.min(rect.w, rect.h) < 0.01) {
       const ar = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
-      const w = 0.1, h = 0.1 * ar;
-      rect = { x: clamp(a.x - w / 2, 0, 1 - w), y: clamp(a.y - h / 2, 0, 1 - h), w, h };
+      const w = 0.1, h = 0.1 * ar, cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+      rect = { x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h };
     }
     $("toast").hidden = true;
     startDraft(rect);

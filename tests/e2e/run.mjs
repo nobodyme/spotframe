@@ -1257,6 +1257,26 @@ try {
   const cutWhenNotSelected = await clamp();
   await longLi.click();
   check("A long note is cut short in the list and shown in full once selected", cutWhenNotSelected && !(await clamp()), `cut when not selected: ${cutWhenNotSelected}, cut when selected: ${await clamp()}`);
+  // A note written at the very end belongs to the last frame, not to one past it.
+  const savedNote = (words) => until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "review.json"))?.notes.find((n) => n.text === words), 3000);
+  await page.evaluate(() => { const v = document.getElementById("v"); v.currentTime = v.duration; });
+  await sleep(300);
+  await typedNote(page, "at the very end");
+  check("A note at the very end of the video is stamped with its last frame", (await savedNote("at the very end"))?.tc === "00:00:03:29", JSON.stringify(await savedNote("at the very end")));
+  // A drag that stays flat (a line under something) can't box an area: it marks the spot, as a click does.
+  await page.evaluate(() => { document.getElementById("v").currentTime = 0.5; });
+  await sleep(300);
+  {
+    const fb = await frameBox(page);
+    await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(fb.x + fb.width * 0.6, fb.y + fb.height * 0.5 + 1, { steps: 5 });
+    await page.mouse.up();
+    await page.keyboard.type("flat drag");
+    await page.keyboard.press("Enter");
+  }
+  const flat = (await savedNote("flat drag"))?.rect;
+  check("A drag too flat to box an area marks the spot instead", !!flat && flat.w >= 0.05 && flat.h >= 0.05, JSON.stringify(flat));
   check("No script errors in the limits session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
