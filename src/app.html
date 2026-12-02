@@ -1108,6 +1108,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const roundOf = (id) => S.rounds.find((r) => r.id === id) || null;
   // The round the screen follows: the video's own, or, until something is sent from this version, the review it answers.
   const shownRound = () => { const r = roundOf(S.previous && !S.sentAt ? S.previous.review : S.id); return r && r.phase !== "waiting" ? r : null; };
+  // Send is on its way for the review on screen (another video's Send is that video's own).
+  const sendingHere = () => { const r = roundOf(S.id); return !!r && r.phase === "sending"; };
   // A version that is only watching the review it answers shows nothing until Claude reports on it.
   const tracked = (r) => !!r && !(r.phase === "opened" && !r.report);
   // New versions waiting in the bar, oldest first.
@@ -1537,7 +1539,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const msg = $("msgText").value.trim();
     if (msg) parts.push("message");
     const set = (on, text) => { btn.disabled = !on; btn.textContent = text; };
-    if (S.rounds.some((r) => r.phase === "sending")) set(false, "Sending…");
+    if (sendingHere()) set(false, "Sending…");
     else if (!S.video) set(false, "Send to Claude");
     else if (S.sentAt && !dirty && !msg) set(false, "Sent ✓ · add a note to send again");
     else if (parts.length) set(true, "Send " + parts.join(" + "));
@@ -1905,7 +1907,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // How the round on screen went out decides what its silence means: a comment reached Claude Code ("sent"); a
   // prompt to paste or done.json may reach nobody ("waiting", then "unclaimed" after 45 s with no report).
   function renderFoot() {
-    const r = shownRound(), on = tracked(r);
+    let r = shownRound();
+    // While a Send is on its way, what Claude is doing is still the round before it, if there was one.
+    if (r && r.phase === "sending") r = r.before && r.before.phase !== "waiting" ? r.before : null;
+    const on = tracked(r);
     const state = !on ? "idle" : r.via !== "copy" ? "sent" : !r.report && Date.now() - r.since > 45000 ? "unclaimed" : "waiting";
     $("foot").dataset.state = state;
     const text = state === "unclaimed" ? "No Claude session picked this up. Paste the prompt we copied into a chat with Claude." : "";
@@ -2009,7 +2014,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   $("sendBtn").onclick = () => {
-    if (!S.video || S.rounds.some((r) => r.phase === "sending")) return;
+    if (!S.video || sendingHere()) return;
     commitEdit();
     askAlerts();
     // What goes out is read now, and the result is recorded for this review: another video can be on screen

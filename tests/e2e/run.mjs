@@ -1175,6 +1175,30 @@ try {
   await onScreen(kD3);
   check("A new version opened from the bar shows as New version ready, though no round was on screen",
     await until(async () => (await stepsNow()) === "New version ready | Opened kd.mp4", 3000), String(await stepsNow()));
+  // A second Send that takes a while (the comment channel is slow to answer).
+  await openVideo(page, kF);
+  await onScreen(kF);
+  await typedNote(page, "f first");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  const sentF = (await comments(page)).length;
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length > sentF, 3000);
+  fs.writeFileSync(path.join(s.home, ".spotframe/reviews", reviewIdFor(kF), "progress.json"), JSON.stringify({ step: "working", detail: "Note 1 of 1" }));
+  await until(async () => (await stepsNow()) === "Working on your notes | Note 1 of 1", 3000);
+  await typedNote(page, "f second");
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note", 3000);
+  await page.evaluate(() => { window.__SF_CONFIG.sendDelay = 6000; });
+  await page.click("#sendBtn");
+  await sleep(1200);
+  check("While a second Send is on its way, the progress under it still shows what Claude is doing on the first",
+    (await stepsNow()) === "Working on your notes | Note 1 of 1", String(await stepsNow()));
+  await openVideo(page, kE);
+  await onScreen(kE);
+  await typedNote(page, "e note");
+  check("While one video's Send is on its way, another video's Send is its own: not Sending…",
+    await until(async () => (await text(page, "#sendBtn")) === "Send 1 note" && !(await page.isDisabled("#sendBtn")), 3000), await text(page, "#sendBtn"));
+  await until(async () => (await comments(page)).length > sentF + 1, 8000);
+  await page.evaluate(() => { window.__SF_CONFIG.sendDelay = 0; });
   check("No script errors in the kept-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
