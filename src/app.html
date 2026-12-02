@@ -1109,7 +1109,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // S.lastSent is what the last Send told Claude, or null before the first: { notes: [{ id, tc, text, sig }], checks }
   // (each note's id, timecode, first words and signature, and the marks on the last render's notes).
   const sig = (n, text = n.text) => JSON.stringify([n.t, n.rect, text]);
-  const sentSnapshot = () => ({ notes: S.notes.map((x) => ({ id: x.id, tc: x.tc, text: excerpt(x.text), sig: sig(x) })), checks: { ...((S.previous && S.previous.checks) || {}) } });
+  // changes is what a Send after the first changed (u, from unsent()): the ids of the notes it added and reworded, and the
+  // notes it withdrew, so Claude can find them in review.json when the comment can't list them all.
+  const sentSnapshot = (u) => ({
+    notes: S.notes.map((x) => ({ id: x.id, tc: x.tc, text: excerpt(x.text), sig: sig(x) })), checks: { ...((S.previous && S.previous.checks) || {}) },
+    changes: u ? { new: u.fresh.map((x) => x.id), edited: u.edited.map((x) => x.id), withdrawn: u.gone.map(({ id, tc, text }) => ({ id, tc, text })) } : null,
+  });
   // What differs from what Claude was last told: notes new since, notes edited since (by an open edit box too, whose
   // text Send saves and sends), notes deleted since, and changed checks. Pure.
   function diffSent(notes, checks, last, edit) {
@@ -2315,12 +2320,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const it = gone.length === 1 ? "it" : "them";
       t += `Withdrawn since the last Send: ${gone.length} note${pl(gone.length)} (the reviewer deleted ${it}: leave ${it} out, and take back any change you made for ${it}):\n`;
       for (const x of gone.slice(0, 8)) t += `- ${x.tc}: ${x.text}\n`;
-      if (gone.length > 8) t += `…and ${gone.length - 8} more: every earlier note that is no longer in review.json.\n`;
+      if (gone.length > 8) t += `…and ${gone.length - 8} more, listed in review.json under lastSent.changes.withdrawn.\n`;
     }
     if (known) return clipBytes(cleanText(t), max);
+    const box = (x) => x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame";
+    // The notes changed since the last Send go first, so a long review's cut never drops them while listing ones Claude has.
+    const changed = S.notes.filter((x) => isNew(x) || isEdited(x)), first = changed.length && changed.length < n ? ", the changed ones first" : "";
     if (c.prevN) {
       const checks = S.previous.checks || {};
-      const box = (x) => x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame";
       const group = (label, pick) => {
         const items = S.prev.notes.filter(pick);
         if (!items.length) return;
@@ -2329,15 +2336,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       };
       group("Still wrong, redo these", (x) => checks[x.id] === "still-wrong");
       group("Not checked yet", (x) => !checks[x.id]);
-      if (n) t += "New notes on this render:\n";
-    } else if (n) t += "Notes:\n";
-    let shown = 0;
-    for (const x of S.notes) {
-      const line = `- ${isNew(x) ? "[new] " : isEdited(x) ? "[edited] " : ""}${x.tc}${x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame"}: ${said(x)}\n`;
-      if (bytes(t + line) > max - 400) break;
-      t += line; shown++;
+      if (n) t += `New notes on this render${first}:\n`;
+    } else if (n) t += `Notes${first}:\n`;
+    const left = { new: 0, edited: 0, rest: 0 };
+    for (const x of [...changed, ...S.notes.filter((x) => !changed.includes(x))]) {
+      const line = `- ${isNew(x) ? "[new] " : isEdited(x) ? "[edited] " : ""}${x.tc}${box(x)}: ${said(x)}\n`;
+      if (left.new + left.edited + left.rest || bytes(t + line) > max - 400) left[isNew(x) ? "new" : isEdited(x) ? "edited" : "rest"]++;
+      else t += line;
     }
-    if (shown < n) t += `…and ${n - shown} more in the review folder.\n`;
+    const more = left.new + left.edited, kind = left.new && left.edited ? "changed" : left.new ? "new" : "edited";
+    if (more) t += `…and ${more} more ${kind} note${pl(more)} not listed here: review.json lists every changed note under lastSent.changes.\n`;
+    if (left.rest) t += `…and ${left.rest} more${again ? " unchanged" : ""} note${pl(left.rest)} in review.json.\n`;
     return clipBytes(cleanText(t), max);
   }
   // The person's answer to Claude's question on this review: not a new review. Notes changed since the last Send go
@@ -2372,7 +2381,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     roundEvent(rid, { type: "send", name, path: S.video.path, at: S.sentAt, said: message });
     // review.json keeps the message for the whole round; a reply goes in its own comment.
     if (reply === null) S.message = message ? { text: message, at: new Date(S.sentAt).toISOString() } : null;
-    S.lastSent = sentSnapshot();
+    S.lastSent = sentSnapshot(prevList ? u : null);
     const saved = save(); render();
     const text = reply !== null ? replyText(reply, u, !!prevList, message, acked) : commentText(u, !!prevList, message, acked);
     const done = JSON.stringify({ review: rid, dir: dirOf(rid), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() });

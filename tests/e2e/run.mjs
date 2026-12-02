@@ -2411,6 +2411,41 @@ try {
     (await noteCount(page)) === 2 && !!keptDlg && /^You have 2 notes you haven't sent/.test(keptDlg.body) && JSON.stringify(keptDlg.buttons) === JSON.stringify(["Cancel", (await text(page, "#sendBtn")) + " first", "Open new version"]),
     `${await noteCount(page)} notes / ${JSON.stringify(keptDlg)}`);
   if (await visible(page, "#confirm")) await page.click("#cfCancel");
+  // A long review, sent once: a later Send puts the notes changed since first, inside what the comment channel takes,
+  // and review.json says which they are.
+  const tcAt = (t) => { const f = Math.round(t * 30); return `00:00:${String(Math.floor(f / 30)).padStart(2, "0")}:${String(f % 30).padStart(2, "0")}`; };
+  const seedReview = (file, edited) => {
+    const notes = Array.from({ length: 45 }, (_, i) => { const t = +(0.05 + i * 0.08).toFixed(3); return { id: `seed${i + 1}`, t, tc: tcAt(t), rect: null, text: `Note ${i + 1}: the title card typography should be heavier and the kerning tighter here`, frame: `frames/seed${i + 1}.jpg` }; });
+    const lastSent = { notes: notes.map((n) => ({ id: n.id, tc: n.tc, text: n.text.slice(0, 40), sig: edited ? "older words" : JSON.stringify([n.t, n.rect, n.text]) })), checks: {} };
+    const dir = path.join(s.home, ".spotframe/reviews", reviewIdFor(file));
+    fs.mkdirSync(path.join(dir, "frames"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "review.json"), JSON.stringify({ version: 1, notes, previous: null, carried: [], sentAt: Date.now() - 60000, lastSent, message: null }));
+    return dir;
+  };
+  const [many, manyAll] = ["many.mp4", "many-all.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 9)); return f; });
+  const manyDir = seedReview(many, false);
+  await openVideo(page, many);
+  await onScreen(many);
+  await until(async () => (await noteCount(page)) === 45, 4000);
+  await noteAt(3.95, "NEW at the end: fade out slower");
+  await editNote(43, "Note 44 EDITED: make it red");
+  await sleep(300);
+  const long = await sendNow();
+  const listed = (long || "").split("\n").filter((l) => l.startsWith("- "));
+  check("On a long review, a later Send lists the new and the edited note before the rest, inside the 4 KiB the comment channel takes",
+    !!long && Buffer.byteLength(long) <= 4096 && listed.slice(0, 2).some((l) => /^- \[new\] .*NEW at the end/.test(l)) && listed.slice(0, 2).some((l) => /^- \[edited\] .*Note 44 EDITED/.test(l)), String(long));
+  const manySent = readJSON(path.join(manyDir, "review.json"))?.lastSent?.changes;
+  check("review.json says which notes that Send changed",
+    !!manySent && manySent.new.length === 1 && JSON.stringify(manySent.edited) === JSON.stringify(["seed44"]) && manySent.withdrawn.length === 0, JSON.stringify(manySent));
+  // More changed notes than the comment can hold: it says how many more, and where review.json has them.
+  const manyAllDir = seedReview(manyAll, true);
+  await openVideo(page, manyAll);
+  await onScreen(manyAll);
+  await until(async () => (await noteCount(page)) === 45, 4000);
+  const allChanged = await sendNow();
+  check("When even the changed notes don't fit, the comment says how many more changed and where review.json lists them",
+    !!allChanged && Buffer.byteLength(allChanged) <= 4096 && /\n…and \d+ more edited notes? not listed here: review\.json lists every changed note under lastSent\.changes\.\n/.test(allChanged)
+      && readJSON(path.join(manyAllDir, "review.json"))?.lastSent?.changes?.edited.length === 45, String(allChanged));
   check("No script errors in the send-changes session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
