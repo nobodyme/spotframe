@@ -493,7 +493,20 @@ try {
   }), 8000);
   check("The filmstrip draws frames from the video", !!film, "no frames drawn");
   check("The filmstrip is wide, not squeezed (tiles keep the video's 16:9 shape)", film && film.ratio > 8, JSON.stringify(film));
+  // Hover previews never cover the transport row's timecode or the note field.
+  const rectsMeet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const tipOver = () => page.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect().toJSON(); return { tip: r("hoverTip"), pic: !document.getElementById("hoverPic").hidden, dur: r("tcDur"), now: r("tcNow"), comp: r("composer") }; });
+  const sbox = await page.locator("#seek").boundingBox();
+  const filmTip = await until(async () => { await page.mouse.move(sbox.x + sbox.width * 0.55, sbox.y + sbox.height / 2); await page.mouse.move(sbox.x + sbox.width * 0.56, sbox.y + sbox.height / 2); const g = await tipOver(); return g.pic ? g : null; }, 8000);
+  check("The filmstrip's hover preview sits clear of the note field and the timecode",
+    !!filmTip && !rectsMeet(filmTip.tip, filmTip.comp) && !rectsMeet(filmTip.tip, filmTip.dur) && !rectsMeet(filmTip.tip, filmTip.now), JSON.stringify(filmTip));
   await page.click('[data-seek="bar"]');
+  const bbox = await page.locator("#seek").boundingBox();
+  await page.mouse.move(bbox.x + bbox.width * 0.55, bbox.y + bbox.height / 2);
+  await page.mouse.move(bbox.x + bbox.width * 0.56, bbox.y + bbox.height / 2);
+  const barTip = await tipOver();
+  check("The seek bar's hover timecode doesn't cover the transport's timecodes", !rectsMeet(barTip.tip, barTip.dur) && !rectsMeet(barTip.tip, barTip.now), JSON.stringify(barTip));
+  await page.mouse.move(5, 300);
   await shot(page, "03-views");
 
   /* ================= 7b. Mac menus ================= */
@@ -1109,6 +1122,13 @@ try {
     return { keys: [...document.querySelectorAll(".hint .hkeys > span:not([hidden])")].map(seen), size: seen(document.getElementById("hintMeta")) + " " + document.getElementById("hintMeta").textContent };
   });
   const small = await hintBar();
+  // The smallest window: the duration keeps clear of the speed control, and the note field's hint is never cut mid-word.
+  const tight = await page.evaluate(() => {
+    const ta = document.getElementById("cText"), cs = getComputedStyle(ta), g = document.createElement("canvas").getContext("2d");
+    g.font = `${cs.fontSize} ${cs.fontFamily}`;
+    return { gap: Math.round(document.getElementById("rateBtn").getBoundingClientRect().left - document.getElementById("tcDur").getBoundingClientRect().right), hint: ta.placeholder, fits: g.measureText(ta.placeholder).width <= ta.clientWidth - 4 };
+  });
+  check("In a 960 px window the duration keeps a gap before the speed control, and the note field's hint fits whole", tight.gap >= 12 && tight.fits && tight.hint.length > 10, JSON.stringify(tight));
   check("In a 960 px wide window, the hint bar leaves out whole shortcuts that don't fit, last ones first, and keeps the frame size",
     !small.keys.includes("cut") && small.keys.slice(0, 4).every((k) => k === "in") && small.keys.join().replace(/^(in,?)+/, "").split(",").every((k) => k === "out" || k === "") && /^in \d+×\d+ · /.test(small.size), JSON.stringify(small));
   await page.setViewportSize({ width: 1360, height: 860 });
