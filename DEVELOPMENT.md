@@ -17,7 +17,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 
 | Direction | How |
 |---|---|
-| Claude → app | Claude runs the helper (`spotframe.sh open`), which writes `~/.spotframe/open.json` with a video path; the app opens it and answers in `status.json` |
+| Claude → app | Claude runs the helper (`spotframe.sh open`), which writes `~/.spotframe/open.json` with a video path; the app opens it and answers in `status.json`: `loaded`, `queued` (waiting in the bar), `asking` (a dialog asks you first) or `error` |
 | App → Claude | Send posts a review comment on the artifact; the platform delivers it to the attached Claude Code session. With no session attached: `done.json` for a session running the helper's wait, and a copied prompt |
 | Notes | `~/.spotframe/reviews/<video>-<size>/review.json` and `frames/*.jpg`. A new version's review names the one it answers (`previous`) and copies that one's notes not yet marked fixed (`carried`, each with `from`: the review that has its frame), so a note is listed under Last render until it's fixed, however many rounds that takes |
 | Progress | Claude writes `reviews/<id>/progress.json`; the app shows it under Send as a five-part bar and a line for the current stage. A new version you haven't sent anything from yet also shows reports on the review it answers, once they're newer than it: that's Claude working on a note sent after it rendered that version |

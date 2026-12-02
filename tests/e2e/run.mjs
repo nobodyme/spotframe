@@ -1038,6 +1038,29 @@ try {
   await noteAt(1, "wrong twice");
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length === 1, 3000);
+  // Claude's new version arrives while a note is half typed: you're asked first, and Claude hears that at once
+  // instead of waiting for an answer that may take a while.
+  await page.click("#cText");
+  await page.keyboard.type("half typed");
+  const asker = spawn("sh", [path.join(BUILD, "spotframe.sh"), "open", t2, reviewIdFor(t1)], { env: { ...process.env, HOME: s.home } });
+  let askOut = "";
+  asker.stdout.on("data", (d) => { askOut += d; });
+  const askDlg = await confirmDialog(page);
+  await Promise.race([new Promise((r) => asker.on("close", r)), sleep(5000)]);
+  asker.kill();
+  check("Claude's new version while a note is half typed asks first, and the helper tells Claude the person is being asked",
+    askDlg?.title === "Open Claude's new version?" && askDlg.body === "The note you're writing now will be lost." && /"state":"asking"/.test(askOut), JSON.stringify(askDlg) + " / " + askOut);
+  await page.keyboard.type(" and on");
+  await sleep(300);
+  check("Keys typed as that dialog appears press none of its buttons", (await visible(page, "#confirm")) && (await page.evaluate(() => document.getElementById("fileLabel").title)) === t1,
+    `dialog ${await visible(page, "#confirm")}, on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}`);
+  if (await visible(page, "#confirm")) await page.click("#cfCancel");
+  check("Cancel keeps the half-typed note, and Claude's answer becomes that you kept this video open",
+    (await page.inputValue("#cText")) === "half typed" && await until(() => /^declined/.test(readJSON(path.join(s.home, ".spotframe/status.json"))?.message || ""), 2000),
+    `"${await page.inputValue("#cText")}" / ${JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json")))}`);
+  await page.click("#cText");
+  await page.keyboard.press("Escape");
+  await onScreen(t1);
   // A dialog left open when Claude's new version arrives is about the video that was on screen: it closes with it.
   await page.click("#clearBtn");
   await confirmDialog(page);

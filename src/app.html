@@ -294,6 +294,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 40; padding: 16px; }
 .sheet { width: min(720px, 100%); max-height: 86vh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--bd2), 0 30px 80px rgba(0,0,0,.6); padding: 16px; }
 .sheet.small { width: min(460px, 100%); grid-template-rows: auto auto; gap: 16px; }
+.sheet:focus { outline: none; }
 .sheet.small p { font-size: 13px; line-height: 1.5; }
 .sheet h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .sheet p { margin: 4px 0 0; color: var(--t2); font-size: 12px; }
@@ -490,7 +491,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 </div>
 
 <div class="scrim" id="confirm" hidden>
-  <div class="sheet small" role="alertdialog" aria-labelledby="cfTitle" aria-describedby="cfBody">
+  <div class="sheet small" role="alertdialog" aria-labelledby="cfTitle" aria-describedby="cfBody" tabindex="-1">
     <div><h2 id="cfTitle"></h2><p id="cfBody"></p></div>
     <div class="sf"><button class="btn" id="cfCancel">Cancel</button><button class="btn" id="cfSend">Send notes first</button><button class="btn pri" id="cfOk">Open anyway</button></div>
   </div>
@@ -881,7 +882,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("cfOk").onclick = () => { done(); proceed(); };
     $("cfSend").onclick = () => { const was = S.sentAt; $("sendBtn").click(); done(); proceed(S.sentAt !== was); };
     $("cfCancel").onclick = () => { done(); if (opts.onCancel) opts.onCancel(); };
-    $("confirm").hidden = false; $("cfOk").focus();
+    $("confirm").hidden = false;
+    // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
+    // then no button takes the focus, so a key meant for the note presses nothing.
+    (opts.onCancel && hasDraft() ? $("confirm").firstElementChild : $("cfOk")).focus();
   }
 
   /* ---------- filmstrip ---------- */
@@ -1033,25 +1037,28 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!S.fs || S.busy) return;
     S.busy = true;
     try {
-      if (S.mode === "idle") {
-        const st = await S.fs.stat(INBOX).catch(() => null);
-        if (st && st.mtimeMs > lastInbox) {
-          lastInbox = st.mtimeMs; lsSet("fn:lastInbox", String(lastInbox));
-          let req = null;
-          try { req = JSON.parse(await S.fs.readFile(INBOX, "utf8")); } catch (e) { await writeStatus({ state: "error", message: "open.json is not valid JSON: " + errText(e) }); }
-          if (req && typeof req.path !== "string") await writeStatus({ state: "error", message: 'open.json needs "path": the video\'s absolute path' });
-          if (req && typeof req.path === "string") {
-            const prev = typeof req.previous === "string" ? req.previous : null;
-            const go = (sent) => openPath(req.path, prev, sent);
-            // It answers the video on screen when it replies to that video's review, or is a newer answer to the
-            // review the version on screen answers (a second render of the same round, after a late note).
-            const reply = !!prev && (prev === S.id || (!!S.previous && S.previous.review === prev));
-            // A new version of a review that isn't on screen waits in a bar instead of replacing what you're looking at.
-            if (S.video && prev && !reply) await offerReady(req.path, prev);
-            // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
-            else if (needsConfirm({ reply })) askOpen(basename(req.path), go, { fromClaude: true, reply, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
-            else await go();
+      // Read whatever you're doing, a note half written included, so Claude always gets an answer.
+      const st = await S.fs.stat(INBOX).catch(() => null);
+      if (st && st.mtimeMs > lastInbox) {
+        lastInbox = st.mtimeMs; lsSet("fn:lastInbox", String(lastInbox));
+        let req = null;
+        try { req = JSON.parse(await S.fs.readFile(INBOX, "utf8")); } catch (e) { await writeStatus({ state: "error", message: "open.json is not valid JSON: " + errText(e) }); }
+        if (req && typeof req.path !== "string") await writeStatus({ state: "error", message: 'open.json needs "path": the video\'s absolute path' });
+        if (req && typeof req.path === "string") {
+          const prev = typeof req.previous === "string" ? req.previous : null;
+          const go = (sent) => openPath(req.path, prev, sent);
+          // It answers the video on screen when it replies to that video's review, or is a newer answer to the
+          // review the version on screen answers (a second render of the same round, after a late note).
+          const reply = !!prev && (prev === S.id || (!!S.previous && S.previous.review === prev));
+          // A new version of a review that isn't on screen waits in a bar instead of replacing what you're looking at.
+          if (S.video && prev && !reply) await offerReady(req.path, prev);
+          // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
+          else if (needsConfirm({ reply })) {
+            // Claude hears at once that you're being asked, rather than waiting on your answer.
+            await writeStatus({ state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
+            askOpen(basename(req.path), go, { fromClaude: true, reply, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
           }
+          else await go();
         }
       }
       // A version nothing was sent from also shows Claude's reports on the review it answers, once they are newer

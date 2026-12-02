@@ -12,7 +12,7 @@ Everything goes through `~/.spotframe/`:
 | File | Written by | Holds |
 | --- | --- | --- |
 | `open.json` | Claude, through the helper | `{"path": "/abs/video.mp4", "previous": "<review id>"}`: the video to open now, and the review of the render it replaces, if any |
-| `status.json` | the app | `{"state": "loaded" / "queued" / "error", "path", "review", "message", "at"}`: the app's answer to `open.json` |
+| `status.json` | the app | `{"state": "loaded" / "queued" / "asking" / "error", "path", "review", "message", "at"}`: the app's answer to `open.json` |
 | `threads.json` | Claude | `{"<video path>": {"name", "session", "cwd", "at"}}`: the Claude Code session for each video (see "One session per video") |
 | `reviews/<id>/review.json` | the app | the notes (below) |
 | `reviews/<id>/frames/<note id>.jpg` | the app | the frame the person paused on, with their box drawn on it |
@@ -37,6 +37,7 @@ If one of these asks for approval, the setup isn't done: tell the person to clic
 2. Read the answer:
    - `loaded`: go on.
    - `queued`: the person is on another video; Spotframe offers this one in a bar. Tell them it's waiting there, and don't send it again.
+   - `asking`: the person has unsent notes or a note half written, so Spotframe is asking them before it opens this. It opens if they agree. Tell them it's waiting on their answer in Spotframe, and don't send it again.
    - `error` saying ffmpeg isn't installed: the app can't play this file and makes a playable copy only with ffmpeg. Ask the person to run `brew install ffmpeg`, then open it again.
    - `error` starting `declined`: the person kept their current video open because it had unsent notes. Tell them, and don't send it again unless they ask.
    - `no answer`: Spotframe isn't open or has no file access. Ask the person to open it; it picks up `open.json` when it starts, so don't send it again.
