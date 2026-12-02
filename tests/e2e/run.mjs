@@ -784,6 +784,8 @@ try {
   check("The app opens it and tells Claude it loaded", !!status, JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
   await Promise.race([helperDone, sleep(8000)]);
   check("The helper Claude runs opens the video and prints that it loaded", /"state":"loaded"/.test(helperOut), helperOut);
+  const helperSaid = (() => { try { return JSON.parse(helperOut); } catch { return null; } })();
+  check("What the helper prints is valid JSON naming the video, for a path with quotes and a backslash", helperSaid?.path === v2, helperOut);
   check("The new version starts with no notes", await until(async () => (await noteCount(page)) === 0));
   check("Last render lists the earlier notes", await until(async () => (await page.locator("#prevList > li").count()) === 3), await page.locator("#prevList > li").count());
   const prevMeta = () => page.$$eval("#prevList > li .meta", (ms) => ms.map((m) => m.textContent.trim()));
@@ -1014,7 +1016,8 @@ try {
   s = await session("nocopy", { access: "granted" });
   page = s.page;
   const odd2 = path.join(s.home, "talk.mov");
-  fs.writeFileSync(odd2, Buffer.alloc(4096, 7));
+  // A QuickTime header the app can't play (a ProRes file, say): it needs a playable copy.
+  fs.writeFileSync(odd2, Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from("ftypqt  "), Buffer.alloc(4084, 7)]));
   await openVideo(page, odd2);
   check("Without ffmpeg, the app says how to get it, naming the video once",
     await until(async () => /^Couldn't open talk\.mov: .*install ffmpeg/.test(await text(page, "#bannerText")) && (await text(page, "#bannerText")).split("talk.mov").length === 2, 4000), await text(page, "#bannerText"));
@@ -1081,6 +1084,13 @@ try {
     return until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && ["loaded", "queued", "error"].includes(j.state) ? j : null; }, 5000);
   };
   const junkStatus = await statusOf({ path: junk, previous: null });
+  const DAMAGED = "it's empty or damaged, so there's no video to play. Render or export it again.";
+  check("A file with no video in it is said to be empty or damaged, to Claude and to you, not to need ffmpeg",
+    junkStatus?.message === DAMAGED && await until(async () => (await text(page, "#bannerText")) === "Couldn't open junk.mp4: " + DAMAGED, 2000), JSON.stringify(junkStatus) + " / " + await text(page, "#bannerText"));
+  const empty = path.join(s.home, "empty.mp4");
+  fs.writeFileSync(empty, "");
+  const emptyStatus = await statusOf({ path: empty, previous: null });
+  check("An empty file is said to be empty or damaged", emptyStatus?.state === "error" && emptyStatus.message === DAMAGED, JSON.stringify(emptyStatus));
   check("A file that fails to open leaves the video on screen as it was",
     junkStatus?.state === "error" && (await text(page, "#fileLabel")).includes("clip") && !(await page.evaluate(() => document.getElementById("frame").hidden)),
     JSON.stringify(junkStatus) + " / " + await text(page, "#fileLabel"));
@@ -2088,6 +2098,12 @@ try {
   check("Two sessions opening videos at the same moment both get their own answer: one opens, the other waits in the bar",
     said1?.path === h1 && said1.state === "loaded" && said2?.path === h2 && said2.state === "queued", `${out1} / ${out2}`);
   check("Spotframe removes open.json once it has answered it", !fs.existsSync(path.join(s.home, ".spotframe/open.json")));
+  // A name with a tab in it: the helper still finds its answer.
+  const tabbed = path.join(s.home, "tab\tname.mp4");
+  fs.copyFileSync(CLIP, tabbed); fs.appendFileSync(tabbed, Buffer.alloc(120));
+  const tabOut = await runHelper(tabbed);
+  const tabSaid = (() => { try { return JSON.parse(tabOut); } catch { return null; } })();
+  check("The helper finds its answer for a video whose name has a tab in it", tabSaid?.path === tabbed && ["loaded", "queued"].includes(tabSaid.state), tabOut);
   check("No script errors in the overlap session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

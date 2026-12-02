@@ -622,9 +622,13 @@ await run("I", "errors", async () => {
   writeOpen(sf, path.join(home, "Movies"), null); await waitAlert(page, /folder/);
   await I(page, "a-folder", "Claude asks to open a folder.", "Claude running the helper with a folder's path.");
   await hideToast(page);
-  const odd = path.join(home, "Movies/talk.mov"); fs.writeFileSync(odd, Buffer.alloc(4096, 7));
+  const odd = path.join(home, "Movies/talk.mov"); fs.writeFileSync(odd, Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from("ftypqt  "), Buffer.alloc(4084, 7)]));
   await page.evaluate((f) => { window.__sf.nextPick = f; }, odd); await page.click((await visible(page, "#openBtn")) ? "#openBtn" : '#empty button:visible:has-text("Open video…")'); await waitAlert(page, /ffmpeg/);
   await I(page, "unplayable-no-ffmpeg", "A video the app can't play, on a Mac without ffmpeg.", "choosing a file Chromium can't decode in Open video…, with no ffmpeg found.");
+  await hideToast(page);
+  const junk = path.join(home, "Movies/export-failed.mp4"); fs.writeFileSync(junk, "not a video at all".repeat(100));
+  writeOpen(sf, junk, null); await waitAlert(page, /empty or damaged/);
+  await I(page, "empty-or-damaged", "Claude asks to open a file with no video in it (a failed export): it's called empty or damaged, not one that needs ffmpeg.", "Claude running the helper with a file of plain text named .mp4, on a Mac without ffmpeg.");
   await hideToast(page);
   const V2 = filmAs(home, "harbor-launch-v2.mp4", film("harbor-v2"));
   // Claude answers with a review id that doesn't exist while a video is on screen: it waits in the bar as itself.

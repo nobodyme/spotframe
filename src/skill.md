@@ -12,7 +12,7 @@ Everything goes through `~/.spotframe/`:
 | File | Written by | Holds |
 | --- | --- | --- |
 | `open.json` | Claude, through the helper | `{"path": "/abs/video.mp4", "previous": "<review id>"}`: the video to open now, and the review of the render it replaces, if any |
-| `status.json` | the app | `{"state": "loaded" / "queued" / "error", "path", "review", "message", "at"}`: the app's answer to `open.json` |
+| `status.json` | the app | `{"state": "loading" / "copying" / "loaded" / "queued" / "error", "path", "review", "message", "at"}`: the app's answer to `open.json` |
 | `threads.json` | Claude | `{"<video path>": {"name", "session", "cwd", "at"}}`: the Claude Code session for each video (see "One session per video") |
 | `reviews/<id>/review.json` | the app | the notes (below) |
 | `reviews/<id>/frames/<note id>.jpg` | the app | the frame the person paused on, with their box drawn on it |
@@ -38,7 +38,8 @@ If one of these asks for approval, the setup isn't done: tell the person to clic
    - `loaded`: go on. `review` is this video's review id: give it as `previous` when you open its next render.
    - `queued`: the person is on another video or in the middle of something, so Spotframe offers this one in a bar, to open when they're ready. Tell them it's waiting there, and don't send it again.
    - With `loaded` or `queued`, a `message` saying the review wasn't found means the review id was wrong: the video opens without the earlier notes. Tell the person.
-   - `error` saying ffmpeg isn't installed: the app can't play this file and makes a playable copy only with ffmpeg. Ask the person to run `brew install ffmpeg`, then open it again.
+   - `loading` or `copying`: still opening it (a big file, or a playable copy being made). Don't send it again: read `~/.spotframe/status.json` later for the final answer.
+   - `error`: its `message` says why (the path, a folder, an empty or damaged file, a format to export again); fix that and open it again, or tell the person. If it says ffmpeg is needed, offer to install it with `brew install ffmpeg`, run that once the person agrees, then open the video again.
    - `no answer`: Spotframe isn't open or has no file access. Ask the person to open it; it picks up `open.json` when it starts, so don't send it again.
    - `not sent`: Spotframe hasn't picked up the video it was sent before this one, so this one wasn't sent. Ask the person to open Spotframe, then run the helper again.
 3. If no Claude Code session is attached to Spotframe, wait for Send in the background:

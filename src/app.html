@@ -860,6 +860,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The video's bytes in a form the app can play: the file itself, or, for one too big to read here or in a format the app
   // can't play, an H.264 review copy that ffmpeg makes in ~/.spotframe/copies/. The review keeps the original's name, size
   // and path, so Claude still edits the source.
+  // The first bytes of a video file in a container ffmpeg could copy from (MP4/MOV, Matroska/WebM, AVI, MPEG, ASF, FLV,
+  // MXF). A file without one is empty or damaged, whatever ffmpeg could do.
+  const DAMAGED = "it's empty or damaged, so there's no video to play. Render or export it again.";
+  function looksLikeVideo(b) {
+    const at = (o, ...xs) => xs.every((x, i) => b[o + i] === (typeof x === "string" ? x.charCodeAt(0) : x));
+    return ["ftyp", "moov", "mdat", "wide", "free", "skip", "pnot"].some((t) => at(4, ...t)) || at(0, 0x1a, 0x45, 0xdf, 0xa3) || at(0, ..."RIFF")
+      || (b[0] === 0x47 && (b.length <= 188 || b[188] === 0x47)) || at(0, 0, 0, 1, 0xba) || at(0, 0, 0, 1, 0xb3) || at(0, ..."FLV")
+      || at(0, 0x30, 0x26, 0xb2, 0x75) || at(0, 0x06, 0x0e, 0x2b, 0x34);
+  }
+  // Before asking for a playable copy: a file that isn't a video at all is said to be one, not to need ffmpeg.
+  const notVideo = async (head) => !looksLikeVideo(head) && !(await findFfmpeg());
   async function loadVideo(req, say) {
     const copied = async (src, id, name) => {
       tellClaude(req, { state: "copying", path: req.path, message: "making a playable review copy" });
@@ -868,8 +879,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     };
     if (req.file) {
       const f = req.file, meta = { name: f.name, size: f.size, path: null };
+      if (!f.size) throw plainErr(DAMAGED);
       try { return { meta, blob: f, dims: await playable(f) }; }
       catch (e) { if (e.code !== "UNPLAYABLE" || !(S.desk && S.desk.childProcess)) throw e; }
+      if (await notVideo(new Uint8Array(await f.slice(0, 512).arrayBuffer()))) throw plainErr(DAMAGED);
       const id = reviewId(f.name, f.size), ext = (f.name.split(".").pop() || "video").toLowerCase();
       const src = (await S.desk.os.homedir()) + `/.spotframe/copies/${id}-source.${ext}`;
       await S.fs.mkdir(COPIES, { recursive: true });
@@ -881,12 +894,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     try { st = await S.fs.stat(req.path); }
     catch (e) { if (e.code !== "ENOENT" && !errText(e).startsWith("ENOENT")) throw e; throw plainErr("it isn't at that path any more. It may have been moved or deleted.", { code: "GONE" }); }
     if (st.isDirectory) throw plainErr("it's a folder, not a video file.", { code: "FOLDER" });
+    if (!st.size) throw plainErr(DAMAGED);
     const meta = { name: basename(req.path), size: st.size, path: req.path }, ext = (req.path.split(".").pop() || "").toLowerCase();
     let bytes = null;
     try { bytes = await S.fs.readFile(req.path); } catch (e) { if (!errText(e).startsWith("EFBIG")) throw e; }
     if (bytes) {
       const blob = new Blob([bytes], { type: MIME[ext] || "video/mp4" });
       try { return { meta, blob, dims: await playable(blob) }; } catch (e) { if (e.code !== "UNPLAYABLE") throw e; }
+      if (await notVideo((bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).subarray(0, 512))) throw plainErr(DAMAGED);
     }
     return { meta, ...(await copied(req.path, reviewId(meta.name, meta.size), meta.name)) };
   }
