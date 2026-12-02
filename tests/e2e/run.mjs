@@ -1084,6 +1084,25 @@ try {
   await sleep(1500);
   check("After a reload, Claude needing you on a video off screen isn't notified a second time",
     !(await sfState(page, "notifications")).some((n) => n.includes("Which logo?")), JSON.stringify(await sfState(page, "notifications")));
+  // A round sent from the video on screen, then the app reloads before Claude's first report.
+  const kC = path.join(s.home, "kc.mp4");
+  fs.copyFileSync(CLIP, kC); fs.appendFileSync(kC, Buffer.alloc(16));
+  const reportC = (step, detail) => fs.writeFileSync(path.join(s.home, ".spotframe/reviews", reviewIdFor(kC), "progress.json"), JSON.stringify({ step, detail }));
+  const trayLines = async () => ((await sfState(page, "tray"))?.menu || []).map((i) => i.label).filter(Boolean);
+  await openVideo(page, kC);
+  await onScreen(kC);
+  await typedNote(page, "survives a reload");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length >= 1, 3000);
+  await page.reload();
+  check("After a reload, a round sent from the video that was on screen is still followed: the menu bar lists it",
+    await until(async () => (await trayLines()).includes("kc.mp4: Waiting for Claude"), 4000), JSON.stringify(await trayLines()));
+  await openVideo(page, kC);
+  await onScreen(kC);
+  check("Reopening that video shows its review as sent", await until(async () => (await stepsNow())?.startsWith("Sent | "), 3000), String(await stepsNow()));
+  reportC("working", "Note 1 of 1");
+  check("Claude's first report on it then shows", await until(async () => (await stepsNow()) === "Working on your notes | Note 1 of 1", 3000), String(await stepsNow()));
   check("No script errors in the kept-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

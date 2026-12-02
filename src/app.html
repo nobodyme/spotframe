@@ -739,7 +739,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // A version nothing was sent from watches the review it answers: Claude's reports on it newer than this open
     // show, as Claude works on a note sent after it rendered this version.
     if (S.previous && !S.sentAt) roundEvent(S.previous.review, { type: "watch", name: S.video.name, path: S.video.path, at: openedAt });
-    saveRounds(); renderRounds();
+    renderRounds();
     render();
     // The notes list starts at its top, wherever the last video's was left: on a new version, that's where Last render shows.
     $("scroll").scrollTop = 0;
@@ -1162,13 +1162,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       default: return was;
     }
   }
-  // The rounds kept across a reload: all but the one on screen.
-  const saveRounds = () => { const here = shownRound(); lsSet("fn:rounds", JSON.stringify(S.rounds.filter((r) => r !== here))); };
   function roundEvent(id, ev) {
     const was = roundOf(id), now = nextRound(was, { ...ev, id });
     if (now === was) return;
     S.rounds = !now ? S.rounds.filter((r) => r !== was) : was ? S.rounds.map((r) => (r === was ? now : r)) : [...S.rounds, now];
-    saveRounds();
+    // Every round is kept across a reload or quit, the one on screen included.
+    lsSet("fn:rounds", JSON.stringify(S.rounds));
     roundEffects(was, now, ev);
     renderRounds();
   }
@@ -2429,6 +2428,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.platform = await S.desk.os.platform().catch(() => "");
     $("bugBtn").hidden = false;
     buildMenu();
+    // A Send cut off by a reload or quit: review.json says it was sent, so it's followed as sent.
+    for (const r of S.rounds.filter((x) => x.phase === "sending")) roundEvent(r.id, { type: "sent", via: null });
     renderRounds();
     updateBadge();
     await refreshSetup();
