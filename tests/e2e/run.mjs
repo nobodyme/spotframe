@@ -1293,6 +1293,31 @@ try {
   }
   const flat = (await savedNote("flat drag"))?.rect;
   check("A drag too flat to box an area marks the spot instead", !!flat && flat.w >= 0.05 && flat.h >= 0.05, JSON.stringify(flat));
+  // A note written on two lines (Shift+Return) reads as two lines in the list, and as one note in what Claude gets.
+  await page.click("#cText");
+  await page.keyboard.type("first line");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("second line");
+  await page.keyboard.press("Enter");
+  const twoLines = page.locator("#noteList > li", { hasText: "second line" });
+  await until(async () => (await twoLines.count()) === 1, 3000);
+  const twoHigh = await twoLines.locator("p").evaluate((p) => Math.round(p.getBoundingClientRect().height)).catch(() => 0);
+  check("A note written on two lines shows as two lines in the list", twoHigh > 30, `${twoHigh} px high`);
+  await page.click("#sendBtn");
+  const multi = await until(async () => (await comments(page))[1], 3000);
+  check("In what Claude gets, the note's second line is indented under its first", !!multi && multi.includes(": first line\n  second line\n"), String(multi));
+  // Claude's new version opens with the notes list at its top, where Last render starts, wherever the list was left.
+  await page.setViewportSize({ width: 1360, height: 600 });
+  const listTop = () => page.evaluate(() => document.getElementById("scroll").scrollTop);
+  await page.evaluate(() => { const sc = document.getElementById("scroll"); sc.scrollTop = sc.scrollHeight; });
+  const leftAt = await listTop();
+  const limV2 = path.join(s.home, "limits-v2.mp4");
+  fs.copyFileSync(CLIP, limV2);
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: limV2, previous: reviewIdFor(CLIP) }));
+  await until(async () => (await page.locator("#prevList > li").count()) === 5, 5000);
+  await sleep(200);
+  check("A new version opens with the notes list scrolled to its top, so Last render shows", leftAt > 0 && (await listTop()) === 0, `left at ${leftAt}, now ${await listTop()}`);
+  await page.setViewportSize({ width: 1360, height: 860 });
   check("No script errors in the limits session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

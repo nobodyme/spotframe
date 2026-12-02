@@ -254,7 +254,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note:hover .meta .kind, .note.sel .meta .kind, .note:focus-within .meta .kind { display: none; }
 .note .acts button { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; color: var(--t3); }
 .note .acts button:hover { background: var(--hover); color: var(--t1); }
-.note p { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.note p { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .side[data-view="text"] .note p { -webkit-line-clamp: 3; }
 /* A long note is cut short in the list; the selected one shows in full. */
 .note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; }
@@ -737,6 +737,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (round && !S.resumeRound) { S.trackSince = round.since; S.progress = round.progress; S.resumeRound = true; }
     setClaude(S.resumeRound ? "sent" : "idle");
     render();
+    // The notes list starts at its top, wherever the last video's was left: on a new version, that's where Last render shows.
+    $("scroll").scrollTop = 0;
     buildStrip();
     rememberRecent(S.video); buildMenu();
     restorePlace(); S.settled = S.id; notePending(); refreshSwitch();
@@ -1923,6 +1925,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const isNew = (x) => !!prevSent && Date.parse(x.createdAt) > prevSent;
     const isEdited = (x) => !!prevSent && !isNew(x) && !!x.editedAt && Date.parse(x.editedAt) > prevSent;
     const fresh = S.notes.filter(isNew).length, edited = S.notes.filter(isEdited).length;
+    // A note's own line breaks are indented, so its later lines read as part of it and not as the next thing in the list.
+    const said = (x) => clipBytes(cleanText(x.text), 500).replace(/\n/g, "\n  ");
     const since = [];
     if (fresh) since.push(`${fresh} note${pl(fresh)} ${fresh === 1 ? "is" : "are"} new`);
     if (edited) since.push(`${edited} ${fresh ? "" : `note${pl(edited)} `}${edited === 1 ? "is" : "are"} edited`);
@@ -1949,7 +1953,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         const items = S.prev.notes.filter(pick);
         if (!items.length) return;
         t += `${label} (in review.json under carried):\n`;
-        for (const x of items) { const line = `- ${x.tc}${box(x)}: ${clipBytes(cleanText(x.text), 500)}\n`; if (bytes(t + line) > 3000) { t += "- …more in the review folder\n"; break; } t += line; }
+        for (const x of items) { const line = `- ${x.tc}${box(x)}: ${said(x)}\n`; if (bytes(t + line) > 3000) { t += "- …more in the review folder\n"; break; } t += line; }
       };
       group("Still wrong, redo these", (x) => checks[x.id] === "still-wrong");
       group("Not checked yet", (x) => !checks[x.id]);
@@ -1957,7 +1961,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     let shown = 0;
     for (const x of S.notes) {
-      const line = `- ${isNew(x) ? "[new] " : isEdited(x) ? "[edited] " : ""}${x.tc}${x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame"}: ${clipBytes(cleanText(x.text), 500)}\n`;
+      const line = `- ${isNew(x) ? "[new] " : isEdited(x) ? "[edited] " : ""}${x.tc}${x.rect ? ` box x${Math.round(x.rect.x * 100)}% y${Math.round(x.rect.y * 100)}% w${Math.round(x.rect.w * 100)}% h${Math.round(x.rect.h * 100)}%` : " whole frame"}: ${said(x)}\n`;
       if (bytes(t + line) > 3600) break;
       t += line; shown++;
     }
