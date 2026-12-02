@@ -343,6 +343,11 @@ try {
     await blur();
     await page.keyboard.press("Escape");
     check("Esc goes back to the written note rather than dropping it", await until(async () => { const d = await draft(); return d.focus === "cText" && d.text === "keep me"; }, 2000), JSON.stringify(await draft()));
+    await blur();
+    await page.keyboard.press("n");
+    await page.keyboard.press("Escape");
+    check("N then Esc on a written note goes back to the note with its text",
+      await until(async () => { const d = await draft(); return d.focus === "cText" && d.text === "keep me" && d.active; }, 2000) && !(await page.evaluate(() => document.getElementById("frame").classList.contains("drawing"))), JSON.stringify(await draft()));
     // The note was started on one frame; a box drawn after scrubbing belongs to the frame it was drawn on.
     const sb = await page.locator("#seek").boundingBox();
     await page.mouse.click(sb.x + sb.width * 0.8, sb.y + sb.height / 2);

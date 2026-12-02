@@ -1736,7 +1736,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key;
     if (S.mode === "draw") {
-      if (k === "Escape") { e.preventDefault(); note({ type: "cancel", focus: "stage" }); }
+      // Esc while aiming or dragging leaves the box alone: a note with text goes back to it, an empty one goes.
+      if (k === "Escape") { e.preventDefault(); note({ type: "aside", focus: hasDraft() ? "field" : "stage" }); }
       if (k === "Enter") { e.preventDefault(); note({ type: "write", rect: null, focus: "field" }); }
       return;
     }
