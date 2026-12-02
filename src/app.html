@@ -2123,11 +2123,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   /* ---------- clearing old reviews ---------- */
   // Reviews not changed in 30 days (a video dropped mid-round, say), with their frame pictures and review
-  // copies, go to the Trash after one confirm. The video on screen and rounds still going are kept.
+  // copies, go to the Trash after one confirm. Reviews still in use are kept whatever their age: the one on
+  // screen, the one it answers and the ones its carried notes' pictures are in, videos waiting under Yours,
+  // and rounds Claude is on or has answered.
   const MONTH = 30 * 24 * 3600 * 1000;
   const sizeText = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? Math.round(b / 1e6) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB");
   async function oldReviews() {
-    const keep = new Set([S.id, ...S.rounds.map((r) => r.id), ...S.ready.map((r) => r.prev)]);
+    const keep = new Set([S.id, S.previous && S.previous.review, ...(S.prev ? S.prev.notes.map((n) => n.from) : []),
+      ...Object.keys(loadMap("fn:pending")), ...S.rounds.map((r) => r.id), ...S.ready.map((r) => r.prev)]);
     const out = [];
     for (const d of await S.fs.readdir(ROOT + "/reviews").catch(() => [])) {
       if (!d.isDirectory || keep.has(d.name)) continue;

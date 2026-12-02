@@ -1302,10 +1302,10 @@ try {
   section = "Old reviews";
   s = await session("old", { access: "granted" });
   page = s.page;
-  const mkReview = (id, daysOld, copy) => {
+  const mkReview = (id, daysOld, copy, data = {}) => {
     const dir = path.join(s.home, ".spotframe/reviews", id);
     fs.mkdirSync(path.join(dir, "frames"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "review.json"), "{}");
+    fs.writeFileSync(path.join(dir, "review.json"), JSON.stringify(data));
     fs.writeFileSync(path.join(dir, "frames/n1.jpg"), Buffer.alloc(300000));
     if (copy) { fs.mkdirSync(path.join(s.home, ".spotframe/copies"), { recursive: true }); fs.writeFileSync(path.join(s.home, ".spotframe/copies", id + ".mp4"), Buffer.alloc(2000000)); }
     const when = new Date(Date.now() - daysOld * 864e5);
@@ -1323,6 +1323,21 @@ try {
   check("Move to Trash trashes those reviews and their review copies, and keeps recent ones",
     !!trashed && ["~/.spotframe/reviews/dropped-abc", "~/.spotframe/copies/dropped-abc.mp4", "~/.spotframe/reviews/older-def"].every((p) => trashed.includes(p)) && !trashed.some((p) => p.includes("recent-ghi")),
     JSON.stringify(await sfState(page, "trashed")));
+  // Old reviews still in use: the one a new version on screen answers, one that holds the picture of a note carried
+  // from an earlier round, and one whose video waits under Yours with a note not sent.
+  const oldNote = (id) => ({ id, t: 1, tc: "00:00:01:00", rect: null, text: "note " + id, frame: `frames/${id}.jpg`, createdAt: "2026-01-01T00:00:00.000Z" });
+  mkReview("answered-old", 45, false, { notes: [oldNote("n1")], carried: [{ ...oldNote("n0"), from: "carried-old" }] });
+  mkReview("carried-old", 45, false); mkReview("waiting-old", 45, false);
+  await page.evaluate(() => localStorage.setItem("fn:pending", JSON.stringify({ "waiting-old": { name: "waiting.mp4", path: "/nowhere/waiting.mp4", unsent: 1, check: 0, answers: null, at: Date.now() } })));
+  const inUse = path.join(s.home, "in-use-v2.mp4");
+  fs.copyFileSync(CLIP, inUse);
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: inUse, previous: "answered-old" }));
+  await until(async () => (await page.locator("#prevList > li").count()) === 2, 5000);
+  await clickMenu(page, ["File", "Clear Old Reviews…"]);
+  const od2 = await confirmDialog(page);
+  check("Clear Old Reviews keeps old reviews still in use: the one under Last render, one with a carried note's picture, and a video waiting under Yours",
+    od2 && od2.title === "Clear 2 old reviews?", JSON.stringify(od2));
+  if (od2) await page.click("#cfCancel");
   check("No script errors in the old-reviews session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
