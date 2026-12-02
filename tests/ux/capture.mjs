@@ -420,7 +420,7 @@ await run("E", "no update for N min", async () => {
   // Claude reports, then seven minutes pass: the page's clock is moved on (the app times a report by its save time).
   writeProgress(sf, id, "rendering", "Rendering 180 frames"); await progressShown(page, "Rendering a new version");
   await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 7 * 60000; });
-  await need(until(async () => /^No update for/.test(await text(page, "#steps .pdetail")), 4000), "the line “No update for N min”"); await sleep(300); await settle(page);
+  await need(until(async () => /^No update since then/.test(await text(page, "#steps .pdetail")), 4000), "the line “No update since then”"); await sleep(300); await settle(page);
   await E(3)(page, "no-update-for-7-min", "Claude's last report is seven minutes old (“7 min ago” beside the stage): the detail turns orange, says to check that session, then gives the last update.", "Claude writing step “rendering”, then moving the page's clock 7 minutes on.");
   await done(s, "stale");
 });
