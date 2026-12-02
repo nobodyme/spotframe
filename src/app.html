@@ -98,6 +98,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .btn.skill { max-width: 220px; }
 .top .r .btn { height: 32px; padding: 0 13px; }
 .btn.skill span { overflow: hidden; text-overflow: ellipsis; }
+.btn.skill svg { flex: none; }
 
 /* Popover (skill) */
 .pop { position: absolute; right: 0; top: 40px; width: 320px; z-index: 30; background: rgba(31,31,34,.96); backdrop-filter: blur(20px); border-radius: 10px; box-shadow: 0 0 0 1px var(--bd2), 0 18px 50px rgba(0,0,0,.55); padding: 12px; display: grid; gap: 10px; }
@@ -424,7 +425,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     </div>
     <div class="composer" id="composer" hidden>
       <span class="target" id="cTarget">00:00:00:00</span>
-      <textarea id="cText" rows="1" placeholder="Write a note at this frame…  or drag on the picture to box an area"></textarea>
+      <textarea id="cText" rows="1" placeholder="Write a note at this frame, or drag on the picture to box an area"></textarea>
       <button class="ic" id="micBtn" hidden aria-label="Dictate" title="Dictate">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M3.2 7.5a4.8 4.8 0 0 0 9.6 0M8 12.4v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
       </button>
@@ -683,7 +684,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const cs = getComputedStyle(ta); hintPen.font = `${cs.fontSize} ${cs.fontFamily}`;
     const fits = (t) => hintPen.measureText(t).width <= room;
     let t = HINT;
-    if (!fits(t) && t.includes("…")) t = t.split("…")[0] + "…";
+    if (!fits(t) && t.includes(",")) t = t.split(",")[0] + "…";
     while (!fits(t) && t.includes(" ")) t = t.slice(0, t.lastIndexOf(" ")).replace(/[…\s]+$/, "") + "…";
     ta.placeholder = t;
   }
@@ -2547,12 +2548,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // The skill menu offers the setup only while it needs something; once it's done, Help → Set Up Claude Code… still opens it.
     $("guideRow").hidden = ready;
     $("guideText").textContent = st.bad ? "Claude Code's settings file is damaged" : S.setup.state === "new" ? "Claude Code setup: one more permission" : "Claude Code setup (optional)";
-    $("setupBtn").textContent = st.bad ? "Details" : S.setup.state === "new" ? "Review" : "Set up";
+    $("setupBtn").textContent = st.bad ? "Details…" : S.setup.state === "new" ? "Review…" : "Set up…";
     // A file Spotframe can't add to leaves nothing to allow: the sheet only says so, with one button to close it.
     if (st.bad) console.warn(`${SETTINGS_PATH} ${st.bad}`);
     $("setupMain").hidden = !!st.bad; $("setupBad").hidden = !st.bad;
     $("setupState").textContent = st.bad ? ""
-      : ready ? "Up to date" + (at ? " · guide updated " + new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "") + "."
+      : ready ? "Up to date" + (at ? " · guide updated " + new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "") + "."
         : "Without them, Claude Code asks you each time.";
     $("setupWrite").textContent = ready ? "Done" : st.bad ? "OK" : "Allow";
     $("guideWhat").textContent = guide === SKILL && helper === HELPER ? "The guide Claude reads is installed in" : "Also installs the guide Claude reads, in";
