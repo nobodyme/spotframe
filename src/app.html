@@ -1046,7 +1046,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (S.overlay && S.overlay.kind === "confirm") overlay(null);
     note({ type: "cancel", focus: "stage" });
     if (S.video) {
-      if (commitEdit()) save();
+      // What was being typed is saved on the video it was typed on.
+      const due = saveTimer !== null; clearTimeout(saveTimer); saveTimer = null;
+      if (commitEdit() || due) save();
       keepWriting(); notePending(); rememberPlace();
     }
     // Leaving a video leaves its round as it is: it goes on being followed in the background until its new version
@@ -1125,6 +1127,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The version on screen: 1 for a first video, one more than the review it answers for each new version. With the review
   // it answers unreadable or not found, the number its file has, or null: not known (Claude sent it as a new version).
   const versionNow = () => (S.prev ? (S.prev.version ? S.prev.version + 1 : null) : S.versionKeep || (S.versionLost ? null : 1));
+  // A save a moment after the last key, for what is kept as it's typed.
+  let saveTimer = null;
+  const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = null; save(); }, 250); };
   async function save() {
     if (!S.id) return;
     // The folder is fixed now too: another video can be on screen by the time the writes run.
@@ -2176,19 +2181,21 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       };
       row.append(mk("Fixed", "fixed", "fix"), mk("Still wrong", "still-wrong", "wrong"));
       nt.appendChild(row);
-      // Once Still wrong is chosen, one optional line says what is still wrong: Return or leaving it saves, Esc puts it back.
+      // Once Still wrong is chosen, one optional line says what is still wrong. It's kept as it's typed (so it counts as
+      // unsent at once, and survives a reload); Return or leaving it ends it, Esc puts back what was there when it was entered.
       if (checks[n.id] === "still-wrong") {
         const why = el("textarea", "why"); why.rows = 1; why.value = reasons[n.id] || "";
         why.placeholder = "What's still wrong?"; why.title = "Optional: what's still wrong, for Claude"; why.setAttribute("aria-label", "What's still wrong (optional)");
+        const keep = (val) => { val = cleanText(val).replace(/\s+/g, " ").trim(); if (val) reasons[n.id] = val; else delete reasons[n.id]; };
+        let entered = null;
+        why.addEventListener("focus", () => { if (entered === null) entered = reasons[n.id] || ""; });
         why.addEventListener("keydown", (e) => {
           if (e.key === "Enter") { e.preventDefault(); why.blur(); }
-          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); why.value = reasons[n.id] || ""; why.blur(); }
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); why.value = entered || ""; keep(why.value); saveSoon(); renderSend(); why.blur(); }
         });
-        why.addEventListener("change", async () => {
-          const val = cleanText(why.value).replace(/\s+/g, " ").trim();
-          if (val) reasons[n.id] = val; else delete reasons[n.id];
-          await save(); render();
-        });
+        why.addEventListener("input", () => { keep(why.value); saveSoon(); renderSend(); });
+        why.addEventListener("change", async () => { entered = null; keep(why.value); await save(); render(); });
+        why.addEventListener("blur", () => { entered = null; });
         nt.appendChild(why);
       }
       noteMenu(li, () => [

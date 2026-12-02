@@ -3183,6 +3183,17 @@ try {
   rsSent = await sendNow();
   check("That Send gives the new reason, marked as changed since the last Send",
     !!rsSent && /\n- \[changed\] 00:00:00:15 whole frame: sky too orange\n  Now: orange only in the last second\n/.test(rsSent), String(rsSent));
+  // A reason counts and is kept as it is typed, before the field is left; Esc puts back what was there when it was entered.
+  await why(0).click();
+  await why(0).evaluate((e) => e.setSelectionRange(e.value.length, e.value.length));
+  await page.keyboard.type(" and the sea");
+  check("A reason being typed counts at once: Send turns on while the field still has the keyboard, and the reason is already saved",
+    await until(async () => (await sendLabel()) === "Send 1 changed mark" && Object.values(rsReview()?.previous?.reasons || {})[0] === "orange only in the last second and the sea", 2000)
+      && (await why(0).evaluate((e) => e === document.activeElement)), `${await sendLabel()} / ${JSON.stringify(rsReview()?.previous?.reasons)}`);
+  await page.keyboard.press("Escape");
+  check("Esc puts back the reason as it was when the field was entered, and Send has nothing to send again",
+    await until(async () => (await why(0).inputValue()) === "orange only in the last second" && (await sendLabel()).startsWith("Sent ✓") && Object.values(rsReview()?.previous?.reasons || {})[0] === "orange only in the last second", 2000),
+    `${await why(0).inputValue()} / ${await sendLabel()} / ${JSON.stringify(rsReview()?.previous?.reasons)}`);
   // Fixed takes the reason away.
   await card(0).locator("button.fix").click();
   check("Choosing Fixed removes the reason field and the saved reason",
