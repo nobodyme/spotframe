@@ -164,6 +164,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .empty .glyph { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--vio-soft); color: var(--vio-text); }
 .empty h1 { margin: 0; font-size: 17px; font-weight: 600; color: var(--t1); text-wrap: balance; }
 .empty p { margin: 0; }
+.empty p:empty { display: none; }
 .empty .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .stage.dragover .empty, .stage.dragover .frame { box-shadow: 0 0 0 2px var(--ice), 0 8px 30px rgba(0,0,0,.5); }
 
@@ -539,7 +540,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 <div class="scrim" id="keys" hidden>
   <div class="sheet small" role="dialog" aria-labelledby="keysTitle">
     <div><h2 id="keysTitle">Keyboard shortcuts</h2><dl class="keys" id="keysList"></dl></div>
-    <div class="sf"><span class="ver mono">Spotframe @@BUILD@@</span><button class="btn" id="bugBtn" hidden>Report a bug…</button><button class="btn pri" id="keysClose">Done</button></div>
+    <div class="sf"><span class="ver mono">Build @@BUILD@@</span><button class="btn" id="bugBtn" hidden>Report a bug…</button><button class="btn pri" id="keysClose">Done</button></div>
   </div>
 </div>
 
@@ -891,7 +892,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const n = S.notes.length; if (!n) return;
     if (S.mode !== "idle") cancelNote();
     confirmDelete(n === 1 ? "Clear 1 note?" : `Clear all ${n} notes?`,
-      `This deletes every note on ${S.video.name} and its frame picture. It can't be undone.`, "Clear all notes", S.notes.slice());
+      n === 1 ? `This deletes the note on ${S.video.name} and its frame picture. It can't be undone.` : `This deletes all ${n} notes on ${S.video.name} and their frame pictures. It can't be undone.`, "Clear all notes", S.notes.slice());
   };
 
   /* ---------- switching videos with work in progress ---------- */
@@ -2214,7 +2215,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   /* ---------- clearing old reviews ---------- */
-  // Reviews not changed in 30 days (a video dropped mid-round, say), with their frame pictures and review
+  // Reviews not changed in 30 days (a video dropped mid-round, say), with their frame pictures and playable
   // copies, go to the Trash after one confirm. Reviews still in use are kept whatever their age: the one on
   // screen, the one it answers and the ones its carried notes' pictures are in, videos waiting under Yours,
   // and rounds Claude is on or has answered.
@@ -2248,7 +2249,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const n = old.length, one = n === 1, bytes = old.reduce((a, r) => a + r.bytes, 0);
     dismissAsk();
     $("cfTitle").textContent = `Clear ${n} old review${one ? "" : "s"}?`;
-    $("cfBody").textContent = `${one ? "1 review" : n + " reviews"} you haven't changed in 30 days, with ${one ? "its" : "their"} frame pictures${old.some((r) => r.copy) ? " and review copies" : ""}: ${sizeText(bytes)}. ${one ? "It moves" : "They move"} to the Trash, so you can still get ${one ? "it" : "them"} back.`;
+    $("cfBody").textContent = `${one ? "1 review" : n + " reviews"} you haven't changed in 30 days, with ${one ? "its" : "their"} frame pictures${old.some((r) => r.copy) ? " and playable copies" : ""}: ${sizeText(bytes)}. ${one ? "It moves" : "They move"} to the Trash, so you can still get ${one ? "it" : "them"} back.`;
     $("cfSend").hidden = true;
     $("cfOk").textContent = "Move to Trash"; $("cfOk").className = "btn pri";
     const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
@@ -2262,7 +2263,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       }
       if (moved) toast(`Moved ${moved} old review${moved === 1 ? "" : "s"} to the Trash.`);
     };
-    $("confirm").hidden = false; $("cfCancel").focus();
+    // The dialog itself takes the focus: a ring on Cancel beside the blue button would make both look like the main one.
+    $("confirm").hidden = false; $("confirm").firstElementChild.focus();
   }
 
   /* ---------- Mac menus, notifications, Dock badge, menu bar item ---------- */
@@ -2514,7 +2516,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   async function init() {
     // Open video appears only once file access is confirmed (startDesktop), so every review is saved where Claude can read it.
-    gate({ title: "Starting Spotframe", text: "Checking that Spotframe can save your notes where Claude can read them.", first: "Wait a moment" });
+    gate({ title: "Starting…", text: "", first: "Wait a moment" });
     renderSkill(); renderRoute();
     const claude = window.claude;
     const why = "It saves your notes and frames where Claude can read them, and opens the new versions Claude renders.";

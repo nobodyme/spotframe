@@ -525,7 +525,7 @@ try {
   check("Report a Bug opens GitHub's bug form with only the build and macOS version filled in",
     /^open 'https:\/\/github\.com\/nobodyme\/spotframe\/issues\/new\?template=bug\.yml&build=[0-9a-f]{7,}(%2B)?&macos=26\.1'$/.test(bugOpen || ""), bugOpen);
   await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
-  check("The shortcuts sheet shows the build and offers Report a bug", /^Spotframe [0-9a-f]{7,}\+?$/.test(await text(page, "#keys .ver")) && (await visible(page, "#bugBtn")), await text(page, "#keys .sf"));
+  check("The shortcuts sheet names the build as Build <hash> and offers Report a bug", /^Build [0-9a-f]{7,}\+?$/.test(await text(page, "#keys .ver")) && (await visible(page, "#bugBtn")), await text(page, "#keys .sf"));
   // One sheet at a time: opening the setup sheet from the menu closes the shortcuts, and the other way round.
   await clickMenu(page, ["Help", "Set Up Claude Code…"]);
   const sheets = async () => `shortcuts ${await visible(page, "#keys")}, setup ${await visible(page, "#setup")}`;
@@ -778,7 +778,7 @@ try {
     JSON.stringify(readJSON(path.join(v2dir, "review.json"))?.notes.find((n) => n.text === "temp c")));
   await page.click("#clearBtn");
   const cl = await confirmDialog(page);
-  check("Clear all asks to confirm", cl && cl.title === "Clear all 3 notes?", JSON.stringify(cl));
+  check("Clear all asks to confirm, naming the notes and their frame pictures", cl && cl.title === "Clear all 3 notes?" && cl.body === "This deletes all 3 notes on clip-v2.mp4 and their frame pictures. It can't be undone.", JSON.stringify(cl));
   await page.click("#cfOk");
   check("Clear all removes every note", await until(async () => (await noteCount(page)) === 0));
   check("Clear all removes the notes and frames from disk", await until(() => readJSON(path.join(v2dir, "review.json"))?.notes.length === 0 && fs.readdirSync(path.join(v2dir, "frames")).length === 0, 2000));
@@ -1600,11 +1600,12 @@ try {
   await clickMenu(page, ["File", "Clear Old Reviews…"]);
   const od = await confirmDialog(page);
   check("Clear Old Reviews… says how many reviews older than 30 days and how much space",
-    od && od.title === "Clear 2 old reviews?" && od.body === "2 reviews you haven't changed in 30 days, with their frame pictures and review copies: 3 MB. They move to the Trash, so you can still get them back."
+    od && od.title === "Clear 2 old reviews?" && od.body === "2 reviews you haven't changed in 30 days, with their frame pictures and playable copies: 3 MB. They move to the Trash, so you can still get them back."
       && JSON.stringify(od.buttons) === JSON.stringify(["Cancel", "Move to Trash"]), JSON.stringify(od));
+  check("Clear Old Reviews… doesn't put the focus on Cancel, so it doesn't look like a second main button", await page.evaluate(() => document.activeElement && document.activeElement.id !== "cfCancel"));
   await page.click("#cfOk");
   const trashed = await until(async () => { const t = await sfState(page, "trashed"); return t && t.length === 3 ? t : null; }, 3000);
-  check("Move to Trash trashes those reviews and their review copies, and keeps recent ones",
+  check("Move to Trash trashes those reviews and their playable copies, and keeps recent ones",
     !!trashed && ["~/.spotframe/reviews/dropped-abc", "~/.spotframe/copies/dropped-abc.mp4", "~/.spotframe/reviews/older-def"].every((p) => trashed.includes(p)) && !trashed.some((p) => p.includes("recent-ghi")),
     JSON.stringify(await sfState(page, "trashed")));
   // Old reviews still in use: the one a new version on screen answers, one that holds the picture of a note carried
