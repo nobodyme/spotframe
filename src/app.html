@@ -1377,7 +1377,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     note({ type: "write", rect, focus: "field" });
   });
-  ov.addEventListener("pointercancel", () => { press = null; });
+  // The system took the pointer (a gesture, a sheet): the drag ends as Esc would end it.
+  ov.addEventListener("pointercancel", () => { press = null; if (S.note.kind === "dragging") note({ type: "aside" }); });
 
   function autosize() {
     const ta = $("cText"); ta.style.height = "30px"; ta.style.height = Math.min(96, ta.scrollHeight) + "px";

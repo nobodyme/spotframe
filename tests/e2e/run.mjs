@@ -309,6 +309,17 @@ try {
       await text(page, "#cTarget"));
     await page.keyboard.press("Escape");
     check("Esc drops that box", (await noteCount(page)) === 3 && (await page.locator("#ov .box").count()) === 0);
+    // The system can take the pointer away mid-drag (a gesture, a sheet): the drag ends there, and later moves don't draw.
+    await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(fb.x + fb.width * 0.4, fb.y + fb.height * 0.4, { steps: 4 });
+    await page.evaluate(() => document.getElementById("ov").dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: 1 })));
+    await page.mouse.move(fb.x + fb.width * 0.7, fb.y + fb.height * 0.7, { steps: 4 });
+    const midCancel = await page.evaluate(() => ({ boxes: document.querySelectorAll("#ov .box").length, drawing: document.getElementById("frame").classList.contains("drawing") }));
+    await page.mouse.up();
+    check("A drag the system cancels ends there: no box follows the pointer and releasing starts no note",
+      midCancel.boxes === 0 && !midCancel.drawing && !(await page.evaluate(() => document.getElementById("composer").classList.contains("active"))) && (await page.locator("#ov .box").count()) === 0,
+      `after cancel ${JSON.stringify(midCancel)}, after release: composer active ${await page.evaluate(() => document.getElementById("composer").classList.contains("active"))}`);
     // A draft whose note field lost focus still answers the keyboard and the Play button.
     await page.evaluate(() => { document.getElementById("v").currentTime = 1; });
     const st = await page.locator("#stage").boundingBox();

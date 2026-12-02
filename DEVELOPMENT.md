@@ -35,7 +35,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | `write` (field, Add, mic; release; Return while aiming) | writing | writing | writing | writing |
 | `aim` (N) | aiming | | | aiming |
 | `drag` (a press that moves, or a press while aiming) | dragging | dragging | | dragging |
-| `aside` (every seek and step, select a note, Esc while aiming or dragging) | | none, or writing if text | none, or writing if text | none, or writing if text |
+| `aside` (every seek and step, select a note, Esc while aiming or dragging, a cancelled drag) | | none, or writing if text | none, or writing if text | none, or writing if text |
 | `cancel` (Esc in the field, save, play, another video) | | none | none | none |
 | `dictate` (mic, typing while dictating) / `heard` (a finished phrase) | | sets / extends the draft's dictation base | same | same |
 
