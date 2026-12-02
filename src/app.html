@@ -276,8 +276,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note .acts button:hover { background: var(--hover); color: var(--t1); }
 .note p { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .side[data-view="text"] .note p { -webkit-line-clamp: 3; }
-/* A long note is cut short in the list; the selected one shows in full. */
-.note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; }
+/* A long note is cut short in the list; the selected one shows in full, a very long one in a box that scrolls. */
+.note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; max-height: 18em; overflow-y: auto; overscroll-behavior: contain; }
 .note textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; background: var(--well); border: 0; box-shadow: inset 0 0 0 1px var(--ice); border-radius: 6px; padding: 6px 8px; outline: none; font-size: 13px; line-height: 1.4; }
 .note .editrow { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
 .note .ctag { justify-self: start; font-size: 11px; font-weight: 500; color: var(--warn); background: rgba(255,138,76,.12); padding: 2px 6px; border-radius: 5px; }

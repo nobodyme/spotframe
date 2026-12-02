@@ -1236,6 +1236,23 @@ try {
     const endNote = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(LONG), "review.json"))?.notes?.[0], 3000);
     check("A note written at the end is saved on the last frame, and listed there", endNote?.tc === "00:00:03:29" && (await text(page, "#noteList > li:first-child .meta > span:nth-child(2)")) === "00:03:29" && (await text(page, "#tcNow")) === "00:03:29",
       `${endNote?.tc}, listed ${await text(page, "#noteList > li:first-child .meta > span:nth-child(2)")}, transport ${await text(page, "#tcNow")}`);
+    // A very long note doesn't take over the notes column: a few lines in the list, and when selected a box that scrolls.
+    await page.evaluate(() => { document.getElementById("v").currentTime = 1; });
+    await sleep(200);
+    await page.click("#cText");
+    await page.keyboard.insertText("L".repeat(3000));
+    await page.keyboard.press("Enter");
+    await until(async () => (await noteCount(page)) === 2, 3000);
+    const longNote = () => page.evaluate(() => {
+      const li = [...document.querySelectorAll("#noteList > li")].find((x) => x.textContent.includes("LLLL")), p = li.querySelector("p");
+      return { sel: li.classList.contains("sel"), li: Math.round(li.getBoundingClientRect().height), lines: Math.round(p.clientHeight / parseFloat(getComputedStyle(p).lineHeight)), scrolls: p.scrollHeight > p.clientHeight + 1, column: document.getElementById("scroll").clientHeight };
+    });
+    const selLong = await longNote();
+    check("A very long note, selected, shows in a box that scrolls and takes at most half the notes column", selLong.sel && selLong.scrolls && selLong.li <= selLong.column / 2, JSON.stringify(selLong));
+    await focusStage(page);
+    await page.keyboard.press("Escape");
+    const restLong = await until(async () => { const l = await longNote(); return !l.sel ? l : null; }, 2000);
+    check("Not selected, it shows at most six lines", !!restLong && restLong.lines <= 6, JSON.stringify(restLong));
   }
   check("No script errors in the window session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
@@ -2134,15 +2151,16 @@ try {
     !!big && Buffer.byteLength(big) <= 4096 && !(await sfState(page, "refused")) && big.includes("Fix the bell here") && big.includes("the full message is in review.json"),
     `${big ? Buffer.byteLength(big) + " bytes" : "no comment"}; refused ${await sfState(page, "refused")}; toast: ${await text(page, "#toast")}`);
   check("The review file keeps the whole message", readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "review.json"))?.message?.text.length === 1200);
-  // A long note is cut to a few lines in the list; selecting it shows all of it.
+  // A long note is cut to a few lines in the list; selecting it shows all of it, scrolling inside the note once it's very long.
   await typedNote(page, "A long note about the pacing of this section. ".repeat(12) + "END");
   await until(async () => (await noteCount(page)) === 2, 3000);
   const longLi = page.locator("#noteList > li", { hasText: "A long note about the pacing" });
   const clamp = () => longLi.locator("p").evaluate((p) => p.scrollHeight > p.clientHeight + 1);
+  const readable = () => longLi.locator("p").evaluate((p) => { p.scrollTop = p.scrollHeight; const r = p.getBoundingClientRect(), end = document.createRange(); end.selectNodeContents(p); const e = [...end.getClientRects()].pop(); p.scrollTop = 0; return getComputedStyle(p).webkitLineClamp === "none" && !!e && e.bottom <= r.bottom + 1; });
   await page.locator("#noteList > li").first().click();
   const cutWhenNotSelected = await clamp();
   await longLi.click();
-  check("A long note is cut short in the list and shown in full once selected", cutWhenNotSelected && !(await clamp()), `cut when not selected: ${cutWhenNotSelected}, cut when selected: ${await clamp()}`);
+  check("A long note is cut short in the list and, once selected, can be read to its end", cutWhenNotSelected && (await readable()), `cut when not selected: ${cutWhenNotSelected}, readable when selected: ${await readable()}`);
   // A note written at the very end belongs to the last frame, not to one past it.
   const savedNote = (words) => until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "review.json"))?.notes.find((n) => n.text === words), 3000);
   await page.evaluate(() => { const v = document.getElementById("v"); v.currentTime = v.duration; });
