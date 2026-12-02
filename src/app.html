@@ -29,9 +29,11 @@ svg { display: block; }
 
 .app { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: 60px minmax(0, 1fr) auto 34px; grid-template-areas: "top top" "stage side" "deck side" "hint hint"; }
 .hint { grid-area: hint; display: flex; align-items: center; gap: 18px; padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); background: var(--well); box-shadow: inset 0 1px 0 var(--bd); font-size: 12px; color: var(--t2); white-space: nowrap; overflow: hidden; }
-.hint span { display: flex; align-items: center; gap: 3px; }
+/* The shortcuts wrap inside a strip one row high: one that doesn't fit drops to a row out of sight, whole, rather than being cut mid-word. */
+.hint .hkeys { flex: 1; min-width: 0; height: 34px; display: flex; flex-wrap: wrap; column-gap: 18px; overflow: hidden; }
+.hint span { display: flex; align-items: center; gap: 3px; height: 34px; }
 .hint .sep { color: var(--t3); }
-.hint .meta { margin-left: auto; color: var(--t3); font: 11px var(--mono); }
+.hint .meta { flex: none; color: var(--t3); font: 11px var(--mono); }
 .hint kbd, .keys kbd { display: inline-block; min-width: 13px; text-align: center; font: 500 11px/1 var(--mono); color: var(--t1); background: var(--raised); padding: 3px 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--bd2), inset 0 -1px 0 rgba(0,0,0,.45); }
 .hint kbd:last-of-type { margin-right: 4px; }
 .app.focus { grid-template-columns: minmax(0, 1fr) 0; }
@@ -477,6 +479,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   </aside>
 
   <footer class="hint" aria-label="Keyboard shortcuts">
+    <div class="hkeys">
     <span><kbd>Space</kbd>Play / pause</span>
     <span><kbd>N</kbd>Add a note</span>
     <span><kbd>,</kbd><kbd>.</kbd>Step one frame</span>
@@ -485,6 +488,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     <span><kbd>C</kbd>Compare last render</span>
     <span><kbd>⌘</kbd><kbd>]</kbd>Next that needs you</span>
     <span><kbd>⌘</kbd><kbd>B</kbd>Hide notes</span>
+    </div>
     <span class="meta" id="hintMeta"></span>
   </footer>
 </div>
@@ -570,7 +574,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Review ids stay in plain characters (they're folder names, and Claude passes them to the helper). A name with
   // letters outside those would lose them, and two such names could collide, so it also gets a short hash of the full name.
   const nameHash = (name) => { let h = 5381; for (const ch of name) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(36).slice(-4); };
-  const reviewId = (name, size) => `${slug(name)}${/[^\x00-\x7F]/.test(name) ? "-" + nameHash(name) : ""}-${size.toString(36)}`;
+  // A file's name can reach us with its accents stored either way (é as one character or as e + accent): one id for both.
+  const reviewId = (name, size) => { name = name.normalize("NFC"); return `${slug(name)}${/[^\x00-\x7F]/.test(name) ? "-" + nameHash(name) : ""}-${size.toString(36)}`; };
   const dirOf = (id) => `${ROOT}/reviews/${id}`;
   const basename = (p) => p.split("/").pop();
   const errText = (e) => (e && e.message) || String(e);
@@ -916,6 +921,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const probe = document.createElement("video");
     probe.muted = true; probe.preload = "auto"; probe.src = v.src;
     try { await new Promise((res, rej) => { probe.onloadeddata = res; probe.onerror = rej; }); } catch { return; }
+    if (token !== S.stripToken) return;
     const W = 160, H = Math.round(W * (probe.videoHeight / probe.videoWidth || 9 / 16));
     const sprite = document.createElement("canvas"); sprite.width = W * STRIP_N; sprite.height = H;
     const g = sprite.getContext("2d");
@@ -2264,7 +2270,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     ]).catch(() => {});
   }
   $("keysList").append(el("dt", null, "Drag"), el("dd", null, "Box an area on the paused picture"));
-  document.querySelectorAll(".hint > span:not(.meta)").forEach((sp) => {
+  document.querySelectorAll(".hint .hkeys > span").forEach((sp) => {
     const dt = el("dt"); sp.querySelectorAll("kbd").forEach((k) => dt.appendChild(k.cloneNode(true)));
     $("keysList").append(dt, el("dd", null, [...sp.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join("").trim()));
   });

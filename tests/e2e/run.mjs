@@ -867,6 +867,11 @@ try {
   const idA = (await statusOf({ path: cjk1, previous: null }))?.review, idB = (await statusOf({ path: cjk2, previous: null }))?.review;
   check("Two videos of the same size named in non-Latin letters get different review ids, in plain characters",
     !!idA && !!idB && idA !== idB && /^[A-Za-z0-9._-]+$/.test(idA) && /^[A-Za-z0-9._-]+$/.test(idB), `${idA} / ${idB}`);
+  // The same name can arrive with its accents stored as one character or as letter + accent: it is still one video.
+  const nfc = path.join(s.home, "one", "café".normalize("NFC") + ".mp4"), nfd = path.join(s.home, "two", "café".normalize("NFD") + ".mp4");
+  for (const f of [nfc, nfd]) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.copyFileSync(CLIP, f); }
+  const idC = (await statusOf({ path: nfc, previous: null }))?.review, idD = (await statusOf({ path: nfd, previous: null }))?.review;
+  check("A name with an accent gets the same review id however the accent is stored", !!idC && idC === idD, `${idC} / ${idD}`);
   check("No script errors in the no-ffmpeg session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -1029,7 +1034,18 @@ try {
       return document.activeElement === last && r.top >= 0 && r.bottom <= innerHeight && document.querySelector("#swPop .vlist").scrollTop > 0;
     }), await page.evaluate(() => `scrolled ${document.querySelector("#swPop .vlist").scrollTop}, focus on ${document.activeElement.tagName} ${document.activeElement.textContent}`));
   await page.keyboard.press("Escape");
+  // The smallest window can't fit every shortcut in the hint bar: one that doesn't fit is left out whole, the frame size stays.
+  const hintBar = () => page.evaluate(() => {
+    const bar = document.querySelector(".hint").getBoundingClientRect();
+    const seen = (e) => { const r = e.getBoundingClientRect(); return !r.width || r.left >= bar.right || r.top >= bar.bottom - 1 ? "out" : r.right <= bar.right + 0.5 && r.bottom <= bar.bottom + 0.5 ? "in" : "cut"; };
+    return { keys: [...document.querySelectorAll(".hint span:not(.meta)")].map(seen), size: seen(document.getElementById("hintMeta")) + " " + document.getElementById("hintMeta").textContent };
+  });
+  const small = await hintBar();
+  check("In a 960 px wide window, the hint bar leaves out whole shortcuts that don't fit, last ones first, and keeps the frame size",
+    !small.keys.includes("cut") && small.keys.slice(0, 4).every((k) => k === "in") && small.keys.join().replace(/^(in,?)+/, "").split(",").every((k) => k === "out" || k === "") && /^in \d+×\d+ · /.test(small.size), JSON.stringify(small));
   await page.setViewportSize({ width: 1360, height: 860 });
+  const wide = await until(async () => { const h = await hintBar(); return h.keys.length === 8 && h.keys.every((k) => k === "in") && h.size.startsWith("in ") ? h : null; }, 2000);
+  check("At the usual width, every shortcut shows", !!wide, JSON.stringify(await hintBar()));
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
