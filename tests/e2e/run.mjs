@@ -1522,6 +1522,13 @@ try {
   check("Round three's send names the note that is still wrong, and the review carries it on",
     !!round3 && /last render: 1 still wrong, 1 fixed, 0 not checked/.test(round3) && /Still wrong, redo these[^]*wrong twice/.test(round3)
       && JSON.stringify(roundFile(t3)?.carried.map((n) => [n.text, n.from])) === JSON.stringify([["wrong twice", reviewIdFor(t1)]]), round3 + " / " + JSON.stringify(roundFile(t3)?.carried));
+  // Claude renders round three again (a second render answering the same review): the marks already made stay.
+  const t3b = path.join(s.home, "v3b", "cut-v3.mp4");
+  fs.mkdirSync(path.dirname(t3b), { recursive: true }); fs.copyFileSync(CLIP, t3b); fs.appendFileSync(t3b, Buffer.alloc(24));
+  await nextVersion(t3b, t2);
+  check("A second render of the same round keeps the Fixed and Still wrong marks made on the first",
+    await until(async () => (await text(page, "#prevCount")) === "1 fixed · 1 still wrong", 3000) && roundFile(t3b)?.previous?.checks?.[roundFile(t2)?.notes.find((n) => n.text === "new in round two")?.id] === "fixed",
+    `${await text(page, "#prevCount")} / ${JSON.stringify(roundFile(t3b)?.previous)}`);
   // A mark made on the version on screen while another video, with notes of its own, is still opening (its notes are
   // being read): the mark goes to the version it was made on, and the other video's notes stay as they were.
   const t1Review = `~/.spotframe/reviews/${reviewIdFor(t1)}/review.json`, lateId = roundFile(t2)?.notes.find((n) => n.text === "new in round two")?.id;
@@ -1534,8 +1541,8 @@ try {
   await page.evaluate((f) => window.__sf.release(f), t1Review);
   await onScreen(t1);
   check("A mark made while another video's notes are being read lands on the version it was made on, and the other video keeps its notes",
-    await until(async () => (await noteCount(page)) === 2 && roundFile(t1)?.notes.length === 2 && roundFile(t3)?.previous?.checks?.[lateId] === "still-wrong", 3000),
-    `${await noteCount(page)} on screen, ${roundFile(t1)?.notes.length} in its file, mark ${roundFile(t3)?.previous?.checks?.[lateId]}`);
+    await until(async () => (await noteCount(page)) === 2 && roundFile(t1)?.notes.length === 2 && roundFile(t3b)?.previous?.checks?.[lateId] === "still-wrong", 3000),
+    `${await noteCount(page)} on screen, ${roundFile(t1)?.notes.length} in its file, mark ${roundFile(t3b)?.previous?.checks?.[lateId]}`);
   check("No script errors in the third-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

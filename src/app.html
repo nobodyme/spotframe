@@ -829,6 +829,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         if (!(data && "skill" in data) && p.skill) skill = p.skill;
       } catch (e) { prevError = e; }
     }
+    // A second render of the same round keeps the marks made on the render before it, for the notes it still lists.
+    if (linked && prev) previous.checks = keepMarks(await earlierMarks(previousId, id), prev);
     return {
       blob, id, fps, fpsKnown: !!rate, linked, prevError,
       video: { name: meta.name, size: meta.size, path: meta.path || null, duration: dims.duration, width: dims.width, height: dims.height, fps: +fps.toFixed(3) },
@@ -836,6 +838,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       changedAt: (data && data.changedAt) || 0, sentAt: (data && data.sentAt) || 0, lastSent: (data && data.lastSent) || [],
     };
   }
+  // The marks made on an earlier render that answers the same review: one left with notes to check, or the one its
+  // round opened last. The render on screen is read when the screen changes, so a mark made meanwhile counts too.
+  async function earlierMarks(pid, id) {
+    const ids = Object.entries(loadMap("fn:pending")).filter(([k, u]) => u.answers === pid).map(([k]) => k);
+    const r = roundOf(pid), st = r && r.path ? await S.fs.stat(r.path).catch(() => null) : null;
+    if (st && !st.isDirectory) ids.push(reviewId(basename(r.path), st.size));
+    for (const k of ids.filter((k) => k !== id)) {
+      const d = await S.fs.readFile(dirOf(k) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
+      if (d && d.previous && d.previous.review === pid && d.previous.checks) return d.previous.checks;
+    }
+    return {};
+  }
+  const keepMarks = (checks, prev) => Object.fromEntries(Object.entries(checks || {}).filter(([k]) => prev.notes.some((n) => n.id === k)));
   // Leaves the video on screen and puts the next one in its place in one go: nothing awaits in between, so a click or a
   // save belongs to one video or the other. S.screenN counts the screens: code that awaits and then touches the
   // screen checks it is still the one it started on.
@@ -849,6 +864,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     // Leaving a video leaves its round as it is: it goes on being followed in the background until its new version
     // arrives (Claude saying it's ready doesn't end it), and a new version goes on watching the review it answers.
+    // The render on screen answers the same review as the next one: its marks, as they are now, carry on.
+    if (next.linked && next.prev && S.previous && S.previous.review === next.previous.review) next.previous.checks = { ...next.previous.checks, ...keepMarks(S.previous.checks, next.prev) };
     const n = ++S.screenN;
     if (v.src) URL.revokeObjectURL(v.src);
     Object.assign(S, {
