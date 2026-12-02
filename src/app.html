@@ -287,9 +287,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 /* Edit and delete sit over the end of the top line, so a long one ("· frame") can't push them out of the panel. */
 .note .acts { position: absolute; top: 5px; right: 6px; display: flex; gap: 2px; padding-left: 4px; border-radius: 6px; background: var(--raised); opacity: 0; transition: opacity .12s; }
 .note:hover .acts, .note.sel .acts, .note .acts:focus-within { opacity: 1; }
-/* While the buttons show, the top line makes room for them: "· frame" steps aside, the rest stays readable. */
-.note:hover .meta, .note.sel .meta, .note:focus-within .meta { padding-right: 54px; }
-.note:hover .meta .kind, .note.sel .meta .kind, .note:focus-within .meta .kind { display: none; }
+/* While the buttons show, the top line makes room for them: "· frame" steps aside, the rest stays readable. A Last
+   render card has no such buttons, so its top line stays as it is. */
+.note:has(.acts):hover .meta, .note.sel:has(.acts) .meta, .note:has(.acts):focus-within .meta { padding-right: 54px; }
+.note:has(.acts):hover .meta .kind, .note.sel:has(.acts) .meta .kind, .note:has(.acts):focus-within .meta .kind { display: none; }
 .note .acts button { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; color: var(--t3); }
 .note .acts button:hover { background: var(--hover); color: var(--t1); }
 .note p { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
