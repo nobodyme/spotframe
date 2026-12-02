@@ -437,10 +437,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   <footer class="deck">
     <div class="ctl">
       <div class="l">
-        <button class="ib" id="compareBtn" aria-pressed="false" title="Compare with the last render (C)" disabled>
+        <button class="ib" id="compareBtn" aria-pressed="false" title="Compare with the last render (C)" aria-label="Compare with the last render" disabled hidden>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 3v10" stroke="currentColor" stroke-width="1.3"/><path d="M2.4 3.6H8v8.8H2.4z" fill="currentColor" opacity=".3"/></svg>
         </button>
-        <button class="ib" id="focusBtn" aria-pressed="false" title="Hide notes (⌘B)">
+        <button class="ib" id="focusBtn" aria-pressed="true" title="Hide notes (⌘B)" aria-label="Notes panel">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 2.5v11" stroke="currentColor" stroke-width="1.3"/></svg>
         </button>
       </div>
@@ -1803,6 +1803,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("prevSec").hidden = !(S.prev && S.prev.notes.length);
     // The shortcut bar offers Compare only where there's a last render to compare with.
     $("hkCompare").hidden = $("prevSec").hidden;
+    // So does the Compare button: hidden, not greyed, on a version with nothing earlier.
+    $("compareBtn").hidden = $("prevSec").hidden;
     if (S.prev) {
       const checks = (S.previous && S.previous.checks) || {};
       const c = checkCounts();
@@ -2012,7 +2014,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const now = performance.now(), other = from === "key" ? "menu" : from === "menu" ? "key" : null;
     if (other && now - lastToggle[other] < 250) return;
     if (from in lastToggle) lastToggle[from] = now;
-    const on = $("app").classList.toggle("focus"); $("focusBtn").setAttribute("aria-pressed", String(on)); requestAnimationFrame(fit); buildMenu();
+    // The notes panel button looks on while the panel shows.
+    const on = $("app").classList.toggle("focus"); $("focusBtn").setAttribute("aria-pressed", String(!on)); requestAnimationFrame(fit); buildMenu();
     const word = on ? "Show notes" : "Hide notes";
     $("hkNotes").lastChild.textContent = word; $("focusBtn").title = word + " (⌘B)";
   }

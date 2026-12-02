@@ -268,6 +268,9 @@ try {
     await until(async () => { const c = await chip(); return c.text === "v1" && c.tip === "Version 1: the first version you reviewed" && !c.mono; }, 2000), JSON.stringify(await chip()));
   check("Duration reads 00:00:04:00: hours, minutes, seconds and frames, as saved and sent to Claude", (await text(page, "#tcDur")) === "00:00:04:00", await text(page, "#tcDur"));
   check("The note field shows under the picture", await visible(page, "#composer"));
+  check("On a first version there's nothing to compare with: the Compare button is hidden, not greyed", !(await visible(page, "#compareBtn")) && (await visible(page, "#focusBtn")));
+  const panelBtn = () => page.evaluate(() => { const b = document.getElementById("focusBtn"); return `${b.getAttribute("aria-pressed")} ${b.getAttribute("aria-label")} ${b.title}`; });
+  check("The notes panel button looks on while the panel shows, and its tooltip names it and its key", (await panelBtn()) === "true Notes panel Hide notes (⌘B)", await panelBtn());
   check("On a first version with nothing else waiting, the shortcut bar leaves out Compare last render and Next that needs you",
     await until(async () => { const h = await hintShown(); return !/Compare last render|Next that needs you/.test(h) && /Hide notes/.test(h); }, 2000), await hintShown());
   check("With a video open, the transport, shortcut bar, notes panel, Attach skill and Open video… are back",
@@ -554,6 +557,7 @@ try {
   await focusStage(page);
   await page.keyboard.press("Meta+b");
   check("⌘B hides the notes panel", await until(async () => !(await visible(page, "#side"))));
+  check("With the panel hidden, its button looks off and offers to show it", /^false Notes panel Show notes/.test(await panelBtn()), await panelBtn());
   check("With the notes hidden, the shortcut bar says ⌘B shows them", /Show notes/.test(await hintShown()) && !/Hide notes/.test(await hintShown()), await hintShown());
   await page.keyboard.press("Meta+b");
   check("⌘B shows it again", await until(() => visible(page, "#side")));
@@ -828,6 +832,7 @@ try {
 
   section = "Compare";
   check("On a new version with a Last render list, the shortcut bar offers Compare last render", /Compare last render/.test(await hintShown()), await hintShown());
+  check("…and the Compare button shows, with a tooltip that names it and its key", (await visible(page, "#compareBtn")) && (await page.getAttribute("#compareBtn", "title")) === "Compare with the last render (C)");
   const p0 = page.locator("#prevList > li").first();
   await p0.locator("p").click();
   check("Clicking an earlier note shows its box", await until(async () => (await page.locator("#ov .box.prev").count()) === 1));
