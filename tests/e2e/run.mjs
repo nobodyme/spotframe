@@ -2370,6 +2370,26 @@ try {
   { const n = await nSent(); await page.keyboard.press("Enter"); await page.click("#sendBtn");
     check("Return then Send at once: the note still being saved goes with that Send",
       await until(async () => (await nSent()) === n + 1, 4000) && (await lastSent()).includes("saved just before Send"), await lastSent()); }
+  // Whatever goes wrong inside a Send, it ends: here a note saved without text (a hand edit of review.json) breaks the comment.
+  const textless = path.join(s.home, "textless.mp4");
+  fs.copyFileSync(CLIP, textless); fs.appendFileSync(textless, Buffer.alloc(48));
+  const textlessDir = path.join(s.home, ".spotframe/reviews", reviewIdFor(textless));
+  fs.mkdirSync(path.join(textlessDir, "frames"), { recursive: true });
+  fs.writeFileSync(path.join(textlessDir, "review.json"), JSON.stringify({ version: 1, video: null, skill: null, message: null, notes: [{ id: "n1", t: 1, tc: "00:00:01:00", rect: null, frame: "frames/n1.jpg" }], previous: null, carried: [], sentAt: 0, lastSent: null }));
+  await openVideo(page, textless);
+  await typedNote(page, "a real note");
+  await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes", 3000);
+  const label = await text(page, "#sendBtn"), nb = await nSent();
+  await page.click("#sendBtn");
+  check("A Send that breaks inside ends: the line says it wasn't sent, Send comes back as it was, and no note is marked sent",
+    await until(async () => (await text(page, "#routeFail")) === "Something went wrong. Not sent." && (await text(page, "#sendBtn")) === label && !(await page.isDisabled("#sendBtn")), 3000)
+      && (await nSent()) === nb && (await page.locator("#noteList .sentmark").count()) === 0,
+    `${await text(page, "#routeFail")} / ${await text(page, "#sendBtn")} / ${await nSent()} sent`);
+  await page.reload();
+  await openVideo(page, textless);
+  await sleep(500);
+  check("After a reload it still isn't shown as sent", !/^Sent/.test(await text(page, "#sendBtn")) && (await page.locator("#noteList .sentmark").count()) === 0 && !readJSON(path.join(textlessDir, "review.json"))?.lastSent,
+    `${await text(page, "#sendBtn")} / lastSent ${JSON.stringify(readJSON(path.join(textlessDir, "review.json"))?.lastSent)}`);
   check("No script errors in the send-edges session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

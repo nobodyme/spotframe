@@ -2432,6 +2432,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const message = $("msgText").value.trim(), asked = replying();
     // A message while Claude needs you is the answer to its question (null: not a reply).
     const reply = asked && message ? asked.report.detail || "" : null;
+    // Whatever goes wrong inside a Send, it ends: nothing is marked sent, and the line over the message box says so.
+    const broke = "Something went wrong. Not sent.";
+    let text;
+    try { text = reply !== null ? replyText(reply, u, !!prevList, message, acked) : commentText(u, !!prevList, message, acked); }
+    catch (e) { console.warn(e); S.sendFail = { id: rid, text: broke }; renderSend(); return; }
     S.sentAt = Date.now();
     // The screen follows this review's round from now on: the one it followed for the review this version answers ends.
     if (was && was.id !== rid) roundEvent(was.id, { type: "end" });
@@ -2441,7 +2446,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     roundEvent(rid, { type: "send", name, path: S.video.path, at: S.sentAt, said: reply !== null ? message : S.message ? S.message.text : null, reply: reply !== null });
     S.lastSent = sentSnapshot();
     const saved = save(); render();
-    const text = reply !== null ? replyText(reply, u, !!prevList, message, acked) : commentText(u, !!prevList, message, acked);
     const done = JSON.stringify({ review: rid, dir: dirOf(rid), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() });
     const sent = (via, prompt) => {
       // Claude's reports on the Send before this one go only now that this one is out.
