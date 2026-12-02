@@ -2176,10 +2176,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   $("openBtn").onclick = () => { if (!needsConfirm()) return pick(); askOpen(null, pick); };
   $("emptyOpen").onclick = pick;
   $("filePick").onchange = (e) => { openPicked(e.target.files[0], true); e.target.value = ""; };
-  stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("dragover"); });
+  // A video dropped anywhere on the window opens, as one dropped on the picture does. A drop never takes the window away
+  // from the app, and one on a dialog or sheet does nothing; an open popover closes first.
+  stage.addEventListener("dragover", () => stage.classList.add("dragover"));
   stage.addEventListener("dragleave", () => stage.classList.remove("dragover"));
-  stage.addEventListener("drop", (e) => {
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => {
     e.preventDefault(); stage.classList.remove("dragover");
+    if (S.overlay && MODAL.includes(S.overlay.kind)) return;
+    if (S.overlay) overlay(null);
     if (S.gated) { toast(S.gated + ", so your notes and frames reach Claude.", 5000); return; }
     openPicked(e.dataTransfer.files[0]);
   });

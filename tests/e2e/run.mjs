@@ -1301,6 +1301,32 @@ try {
     await page.keyboard.press("Escape");
     const restLong = await until(async () => { const l = await longNote(); return !l.sel ? l : null; }, 2000);
     check("Not selected, it shows at most six lines", !!restLong && restLong.lines <= 6, JSON.stringify(restLong));
+    // A video dropped anywhere on the window opens; one dropped on a sheet does nothing, and no drop leaves the page.
+    const b64 = fs.readFileSync(CLIP).toString("base64");
+    const drop = (sel, name) => page.evaluate(([sel, name, b64]) => {
+      const t = document.querySelector(sel), r = t.getBoundingClientRect(), dt = new DataTransfer();
+      dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name, { type: "video/mp4" }));
+      const opts = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      const over = new DragEvent("dragover", opts), d = new DragEvent("drop", opts);
+      t.dispatchEvent(over); t.dispatchEvent(d);
+      return over.defaultPrevented && d.defaultPrevented;
+    }, [sel, name, b64]);
+    const onScreen = () => page.evaluate(() => document.getElementById("fileLabel").title);
+    const sidePrevented = await drop("#side", "dropped-side.mp4");
+    check("A video dropped on the notes panel opens", sidePrevented && await until(async () => (await onScreen()) === "dropped-side.mp4", 5000), `${sidePrevented} ${await onScreen()}`);
+    await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+    await until(() => visible(page, "#keys"), 2000);
+    const sheetPrevented = await drop("#keys .sheet", "dropped-sheet.mp4");
+    await sleep(1000);
+    check("A video dropped on a sheet does nothing, and doesn't leave the page", sheetPrevented && (await onScreen()) === "dropped-side.mp4" && (await visible(page, "#keys")), `${sheetPrevented} ${await onScreen()}`);
+    await page.keyboard.press("Escape");
+    await page.click("#cText");
+    await page.keyboard.type("half a note");
+    const topPrevented = await drop(".top", "dropped-top.mp4");
+    const asked = await confirmDialog(page);
+    check("A video dropped on the title bar with a note half written asks first, as a drop on the picture does",
+      topPrevented && asked?.title === "Open dropped-top.mp4?" && asked?.buttons.includes("Add note first"), `${topPrevented} ${JSON.stringify(asked)}`);
+    if (asked) await page.click("#cfCancel");
   }
   check("No script errors in the window session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
