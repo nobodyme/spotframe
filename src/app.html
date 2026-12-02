@@ -701,7 +701,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     rememberPlace();
     // Leaving a video whose round is still going keeps following it in the background.
     // A new version of a review ends that review's round, whether or not its ready step was read yet.
-    if (S.id && S.trackSince && meta.previous !== roundId() && !(S.progress && S.progress.step === "ready")) keepRound({ id: roundId(), name: S.video.name, path: S.video.path, since: S.trackSince, progress: S.progress, stage: S.lastStep });
+    if (S.id && S.trackSince && meta.previous !== roundId() && !(S.progress && S.progress.step === "ready")) keepRound({ id: roundId(), name: S.video.name, path: S.video.path, since: S.trackSince, progress: S.progress, stage: S.lastStep, claude: S.claude });
     if (meta.previous) { dropRound(meta.previous); dropReady(meta.previous); }
     const rate = await frameRate(blob);
     latest();
@@ -741,7 +741,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     dropRound(S.id); dropRound(roundId());
     if (round && !S.resumeRound) { S.trackSince = round.since; S.progress = round.progress; S.resumeRound = true; }
     if (round) S.lastStep = round.stage || 0;
-    setClaude(S.resumeRound ? "sent" : "idle");
+    // The route the Send took comes back with it: sent to Claude Code, or a prompt to paste.
+    setClaude(S.resumeRound ? (round && round.claude) || "sent" : "idle");
     render();
     // The notes list starts at its top, wherever the last video's was left: on a new version, that's where Last render shows.
     $("scroll").scrollTop = 0;

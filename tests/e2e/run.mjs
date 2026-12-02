@@ -1422,6 +1422,18 @@ try {
   check("With no session attached, Send copies the prompt to paste and writes done.json",
     await until(() => readJSON(path.join(s.home, ".spotframe/done.json"))?.review === reviewIdFor(CLIP), 3000)
       && JSON.stringify(await copied(page)) === JSON.stringify([`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`]), JSON.stringify(await copied(page)));
+  // Away and back: the review still went out as a prompt to paste, not to a Claude Code session.
+  const other = path.join(s.home, "other.mp4");
+  fs.copyFileSync(CLIP, other); fs.appendFileSync(other, Buffer.alloc(8));
+  await openVideo(page, other);
+  await onScreen(other);
+  await openVideo(page, CLIP);
+  await onScreen(CLIP);
+  await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 90000; });
+  const unpicked = await until(async () => { const d = await stepsNow(); return d && /min ago/.test(await text(page, "#steps .ptime")) ? d : null; }, 3000);
+  await page.evaluate(() => { Date.now = window.__realNow; });
+  check("Back on a review sent with no session attached, it still says nobody picked it up, not that Claude Code has it",
+    /^Sent \| Not picked up yet/.test(unpicked || ""), String(unpicked));
   check("No script errors in the no-session session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
