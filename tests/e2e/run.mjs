@@ -1107,6 +1107,15 @@ try {
   for (const f of [nfc, nfd]) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.copyFileSync(CLIP, f); }
   const idC = (await statusOf({ path: nfc, previous: null }))?.review, idD = (await statusOf({ path: nfd, previous: null }))?.review;
   check("A name with an accent gets the same review id however the accent is stored", !!idC && idC === idD, `${idC} / ${idD}`);
+  // The review id Spotframe gives Claude for a video nobody wrote notes on is one it knows the next time.
+  const plain1 = path.join(s.home, "plain-v1.mp4"), plain2 = path.join(s.home, "plain-v2.mp4");
+  fs.copyFileSync(CLIP, plain1); fs.appendFileSync(plain1, Buffer.alloc(96)); fs.copyFileSync(CLIP, plain2); fs.appendFileSync(plain2, Buffer.alloc(104));
+  const given = (await statusOf({ path: plain1, previous: null }))?.review;
+  const givenNext = await statusOf({ path: plain2, previous: given });
+  check("A review id Spotframe gave Claude for a video with no notes is known: the next version opens as v2 with an empty Last render, and nothing says it wasn't found",
+    !!given && givenNext?.state === "loaded" && !givenNext.message && await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === plain2 && (await text(page, "#roundChip")) === "v2", 3000)
+      && !(await visible(page, "#banner")) && (await page.locator("#prevList > li").count()) === 0,
+    `${given} / ${JSON.stringify(givenNext)} / ${await text(page, "#roundChip")} / ${await text(page, "#bannerText")}`);
   check("No script errors in the no-ffmpeg session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -1940,7 +1949,8 @@ try {
     await claudeRequest(s.home, req);
   };
   const answer = () => readJSON(path.join(s.home, ".spotframe/status.json"));
-  await openVideo(page, o1);
+  // Claude opened o1, so the review id it holds for it names a review that exists.
+  await inbox({ path: o1, previous: null });
   await onScreen(o1);
   // Claude's new version is still loading (its file is being read, held here) when the person opens another video.
   const holdRead = (f) => page.evaluate((f) => window.__sf.hold(f), f), releaseRead = (f) => page.evaluate((f) => window.__sf.release(f), f);
@@ -1952,11 +1962,13 @@ try {
   await releaseRead(o2);
   check("A video you open while Claude's new version is still loading is the one that opens", await onScreen(o3), await page.evaluate(() => document.getElementById("fileLabel").title));
   check("Claude's new version isn't lost: it waits in the bar, and Claude is told",
-    await until(async () => (await text(page, "#readyText")) === "New version of one-v2.mp4 is ready" && answer()?.state === "queued", 4000), `${await text(page, "#readyBar")} / ${JSON.stringify(answer())}`);
+    await until(async () => (await text(page, "#readyText")) === "New version of one.mp4 is ready (v2)" && answer()?.state === "queued", 4000), `${await text(page, "#readyBar")} / ${JSON.stringify(answer())}`);
   // A second new version waits too: the bar names the latest, and the count of the others opens the switcher.
   await inbox({ path: o4, previous: "elsewhere-review" });
-  check("With two new versions waiting, the bar's count of the others opens the switcher",
-    await until(async () => (await text(page, "#readyText")) === "New version of after.mp4 is ready (1 more)", 3000)
+  check("A video naming a review Spotframe doesn't know waits as what it is, and Claude hears the review wasn't found",
+    await until(() => answer()?.state === "queued" && /elsewhere-review wasn't found/.test(answer().message || ""), 3000), JSON.stringify(answer()));
+  check("With two waiting, the bar names the latest without calling it a new version, and its count of the others opens the switcher",
+    await until(async () => (await text(page, "#readyText")) === "Claude sent after.mp4 (1 more)", 3000)
       && await page.click("#readyText button").then(() => until(() => visible(page, "#swPop"), 2000), () => false), `${await text(page, "#readyText")} / switcher ${await visible(page, "#swPop")}`);
   await page.keyboard.press("Escape");
   await inbox({ path: o4, previous: null });
@@ -1995,7 +2007,7 @@ try {
   await openVideo(page, o4);
   await onScreen(o4);
   check("Once it's open, however it was opened, it leaves the bar",
-    await until(async () => (await text(page, "#readyText")) === "New version of one-v2.mp4 is ready" && !(await roundIds()).includes(o4), 2000), `${await text(page, "#readyText")} / ${JSON.stringify(await roundIds())}`);
+    await until(async () => (await text(page, "#readyText")) === "New version of one.mp4 is ready (v2)" && !(await roundIds()).includes(o4), 2000), `${await text(page, "#readyText")} / ${JSON.stringify(await roundIds())}`);
   check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:02:00", 3000), await text(page, "#tcNow"));
   // A note written while the video you picked is still loading: you're asked when it arrives, not left without the note.
   await holdRead(o3);

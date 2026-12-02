@@ -808,6 +808,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function finishOpen(req, out, e, mine, next) {
     if (mine) { S.opening = null; showOpening(null); }
     if (out === "loaded") {
+      // The review id Claude is given names a review that exists, notes or not, so a next version can answer it.
+      if (req.by === "claude" && next.fresh) save();
       tellClaude(req, { state: "loaded", path: req.path, review: S.id, ...(next.lost ? { message: `review ${next.lost} wasn't found, so it opened without the earlier notes` } : {}) });
       if (req.by === "claude") toast("Claude opened " + req.name);
       if (req.previous) {
@@ -920,7 +922,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // A second render of the same round keeps the marks made on the render before it, for the notes it still lists.
     if (linked && prev) previous.checks = keepMarks(await earlierMarks(previousId, id), prev);
     return {
-      blob, id, fps, fpsKnown: !!rate, linked, prevError, unreadable, lost,
+      blob, id, fps, fpsKnown: !!rate, linked, prevError, unreadable, lost, fresh: !data && !unreadable,
       // With the review it answers unreadable, the notes this one carries stay as its file has them.
       carriedKeep: (prevError || lost) && data && Array.isArray(data.carried) ? data.carried : null,
       // and so does its version number.
@@ -1412,11 +1414,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   const BUSY = "the person is in the middle of something in Spotframe; it offers this video in a bar, to open when they're ready";
   async function offerReady(req, message) {
-    // The bar says which video this is a new version of: the one the review was on. A video that answers no review is
-    // offered as itself, kept under its path.
-    const p = req.previous ? await S.fs.readFile(dirOf(req.previous) + "/review.json", "utf8").then(JSON.parse).catch(() => null) : null;
-    roundEvent(req.previous || req.path, { type: "answer", path: req.path, name: basename(req.path), of: !req.previous ? null : p && p.video ? p.video.name : basename(req.path), version: p ? p.version + 1 : null, check: p ? (p.notes || []).length + (p.carried || []).length : 0, at: Date.now() });
-    await tellClaude(req, { state: "queued", path: req.path, review: req.previous, message: message || "the person is on another video; Spotframe offers this one to open when they're ready" });
+    // The bar says which video this is a new version of: the one the review was on. A video that answers no review, or
+    // names one that isn't there, is offered as itself, kept under its path, and Claude hears the review wasn't found.
+    let p = null, lost = null;
+    if (req.previous) p = await S.fs.readFile(dirOf(req.previous) + "/review.json", "utf8").then(JSON.parse).catch((e) => { if (errText(e).startsWith("ENOENT")) lost = req.previous; return null; });
+    const of = req.previous && !lost ? (p && p.video ? p.video.name : basename(req.path)) : null;
+    roundEvent(of ? req.previous : req.path, { type: "answer", path: req.path, name: basename(req.path), of, version: p ? p.version + 1 : null, check: p ? (p.notes || []).length + (p.carried || []).length : 0, at: Date.now() });
+    message = message || "the person is on another video; Spotframe offers this one to open when they're ready";
+    await tellClaude(req, { state: "queued", path: req.path, review: lost ? null : req.previous, message: lost ? `review ${lost} wasn't found, so it will open without the earlier notes; ${message}` : message });
   }
   // The latest new version waiting, and how many others wait: that count opens the switcher, which lists them.
   let readySig = "";

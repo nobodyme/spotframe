@@ -610,6 +610,11 @@ const I = (...a) => shot("I", ...a);
 await run("I", "errors", async () => {
   const s = await start(); const { page, home, sf } = s;
   const V = filmAs(home, "harbor-launch.mp4", film("harbor-v1"));
+  // Claude answers with a review id that doesn't exist, with nothing on screen: the video opens and a bar says so.
+  const W = filmAs(home, "tide-promo-v2.mp4", film("tide-v2"));
+  writeOpen(sf, W, "tide-promo-zzzz"); await waitStatus(sf, ["loaded"]); await waitAlert(page, /couldn't be found/); await sleep(400);
+  await I(page, "wrong-review-id", `Claude's new version names a review that doesn't exist: the video opens with no Last render list, and a bar says “${await text(page, "#bannerText")}”.`, "Claude running the helper with a wrong review id while nothing is on screen.");
+  await hideToast(page);
   await openVideo(page, V); await settle(page);
   writeOpen(sf, path.join(home, "Movies/harbor-launch-v2.mp4"), null); await waitAlert(page, /isn't at that path/);
   await I(page, "file-gone", "Claude asks to open a file that isn't there.", "Claude running the helper with a path that doesn't exist.");
@@ -622,11 +627,10 @@ await run("I", "errors", async () => {
   await I(page, "unplayable-no-ffmpeg", "A video the app can't play, on a Mac without ffmpeg.", "choosing a file Chromium can't decode in Open video…, with no ffmpeg found.");
   await hideToast(page);
   const V2 = filmAs(home, "harbor-launch-v2.mp4", film("harbor-v2"));
-  // Claude answers with a review id that doesn't exist. With a video on screen the version first waits in the bar.
-  writeOpen(sf, V2, "harbor-launch-zzzz"); await waitStatus(sf, ["queued"]);
+  // Claude answers with a review id that doesn't exist while a video is on screen: it waits in the bar as itself.
+  writeOpen(sf, V2, "harbor-launch-zzzz"); await waitStatus(sf, ["queued"]); await until(() => visible(page, "#readyBar")); await sleep(300);
+  await I(page, "wrong-review-id-waiting", "Claude's video names a review that doesn't exist while another video is on screen: the bar offers it as “Claude sent harbor-launch-v2.mp4”, not as a new version.", "Claude running the helper with a wrong review id.");
   await page.click("#readyBtn"); await until(async () => (await text(page, "#fileLabel")).includes("v2"), 8000); await sleep(400);
-  await waitAlert(page, /couldn't be found/);
-  await I(page, "wrong-review-id", `Claude's new version names a review that doesn't exist: the video opens with no Last render list, and a bar says “${await text(page, "#bannerText")}”.`, "Claude running the helper with a wrong review id, then pressing Open in the bar.");
   // A video whose saved notes are damaged: it opens with no notes, and a bar says they were kept.
   const damaged = filmAs(home, "damaged-notes.mp4", film("tide-v2"));
   const damagedDir = path.join(sf, "reviews", reviewIdFor(damaged));

@@ -35,8 +35,9 @@ If one of these asks for approval, the setup isn't done: tell the person to clic
    sh ~/.claude/skills/spotframe/spotframe.sh open "/abs/path/video.mp4" [previous-review-id]
    ```
 2. Read the answer:
-   - `loaded`: go on. If its `message` says the review wasn't found, the review id was wrong: the video opened without the earlier notes. Tell the person.
+   - `loaded`: go on. `review` is this video's review id: give it as `previous` when you open its next render.
    - `queued`: the person is on another video or in the middle of something, so Spotframe offers this one in a bar, to open when they're ready. Tell them it's waiting there, and don't send it again.
+   - With `loaded` or `queued`, a `message` saying the review wasn't found means the review id was wrong: the video opens without the earlier notes. Tell the person.
    - `error` saying ffmpeg isn't installed: the app can't play this file and makes a playable copy only with ffmpeg. Ask the person to run `brew install ffmpeg`, then open it again.
    - `no answer`: Spotframe isn't open or has no file access. Ask the person to open it; it picks up `open.json` when it starts, so don't send it again.
    - `not sent`: Spotframe hasn't picked up the video it was sent before this one, so this one wasn't sent. Ask the person to open Spotframe, then run the helper again.
