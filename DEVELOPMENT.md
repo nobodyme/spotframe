@@ -26,6 +26,14 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | Rounds | A sent review keeps being followed after you open another video (`localStorage` `fn:rounds`); its new version waits in a bar (`fn:ready`) and `status.json` says `queued` |
 | Review copies | `~/.spotframe/copies/<review id>.mp4`: an H.264 copy ffmpeg makes of a video the app can't play or read. `status.json` says `copying` meanwhile |
 
+## Overlays
+
+At most one dialog, sheet or popover is open, and `S.overlay` says which: `null`, or `{ kind, close(result), focus() }` with `kind` one of `confirm`, `setup`, `keys`, `switch`, `skill`, `route`. `overlay(next, result)` is the only thing that changes it. It shows that overlay, hides the others (and sets `aria-expanded` on the button that opened a popover), and tells the one it replaces how it ended: `"replaced"`, or the result passed with `overlay(null, result)` (`"cancel"` by default). Don't read or write the `hidden` of these elements; read `S.overlay`.
+
+`ask({ title, body, ok, danger, send, focus })` opens the confirm dialog and returns a promise of the answer: `"ok"`, `"send"`, `"cancel"` (Cancel, Esc, or the video it was about leaving the screen) or `"replaced"` (another dialog took its place). Every producer (`confirmDelete`, `askOpen`, `clearOldReviews`) just awaits it; the three buttons are wired once. `askOpen` also keeps `settled` on the overlay: the promise of Claude's own "declined" status, which `tick` awaits before it writes `asking` over a dialog it replaces.
+
+`overlayKey` is the first thing the document keydown handler asks: a modal (`confirm`, `setup`, `keys`) swallows every key, the switcher takes its arrows, and Esc closes a popover. One `pointerdown` listener closes a popover when the click is outside it and its button.
+
 ## Testing
 
 ```bash

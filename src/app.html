@@ -557,6 +557,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     video: null, id: null, notes: [], lastSent: [], previous: null, prev: null, skill: null,
     mode: "idle", draft: null, edit: null, sel: null, compare: false, urls: {}, fps: DEFAULT_FPS, fpsKnown: false,
     claude: "idle", busy: false, strip: null, stripToken: 0,
+    overlay: null,
   };
   const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
 
@@ -694,7 +695,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // The open before this one may be waiting for its video, which will never load now.
     if (openWait) openWait(overtaken());
     // A dialog still open asks about the video that is leaving the screen: it closes, as Cancel would.
-    if (!$("confirm").hidden) $("cfCancel").click();
+    if (S.overlay && S.overlay.kind === "confirm") overlay(null);
     if (S.mode !== "idle") cancelNote();
     if (commitEdit()) { await save(); latest(); }
     if (v.src) URL.revokeObjectURL(v.src);
@@ -806,10 +807,44 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     notePending();
   }
 
-  // The dialog on screen may be one Claude's video raised: Claude was told the person is being asked, so it is owed
-  // a final answer. onDismiss gives it when that dialog goes without one, cancelled or replaced by another dialog.
-  let onDismiss = null;
-  function dismissAsk() { const f = onDismiss; onDismiss = null; return f ? f() : undefined; }
+  /* ---------- dialogs, sheets and popovers ---------- */
+  // S.overlay is the one thing in charge of the keyboard: null, or { kind, close(result), focus() }. Only overlay()
+  // changes it: it shows that one, hides the rest and tells the one it replaces how it ended ("replaced") or the
+  // result it was given ("cancel" unless a caller says more). Nothing else reads or writes a dialog's `hidden`.
+  const OVERLAYS = {
+    confirm: { el: "confirm" }, setup: { el: "setup" }, keys: { el: "keys" },
+    switch: { el: "swPop", btn: "swBtn" }, skill: { el: "skillPop", btn: "skillBtn" }, route: { el: "routePop", btn: "routeBtn" },
+  };
+  const MODAL = ["confirm", "setup", "keys"];
+  function overlay(next, result = "cancel") {
+    const cur = S.overlay;
+    S.overlay = next || null;
+    for (const [kind, o] of Object.entries(OVERLAYS)) {
+      const on = !!next && next.kind === kind;
+      $(o.el).hidden = !on;
+      if (o.btn) $(o.btn).setAttribute("aria-expanded", String(on));
+    }
+    if (cur && cur.close) cur.close(next ? "replaced" : result);
+    if (next && next.focus) next.focus();
+  }
+  // A question for the confirm dialog: { title, body, ok, danger, send, focus }. The answer is "ok", "send",
+  // "cancel" (Cancel or Esc, or the video it was about leaving the screen) or "replaced" (another dialog took its place).
+  function ask(q) {
+    return new Promise((res) => {
+      $("cfTitle").textContent = q.title; $("cfBody").textContent = q.body;
+      $("cfSend").hidden = !q.send; if (q.send) $("cfSend").textContent = q.send;
+      $("cfOk").textContent = q.ok; $("cfOk").className = "btn " + (q.danger ? "danger" : "pri");
+      overlay({ kind: "confirm", close: (r) => { stage.focus({ preventScroll: true }); res(r); }, focus: () => q.focus.focus() });
+    });
+  }
+  const answer = (r) => { if (S.overlay && S.overlay.kind === "confirm") overlay(null, r); };
+  $("cfOk").addEventListener("click", () => answer("ok"));
+  $("cfSend").addEventListener("click", () => answer("send"));
+  $("cfCancel").addEventListener("click", () => answer("cancel"));
+  document.addEventListener("pointerdown", (e) => {
+    const o = S.overlay && OVERLAYS[S.overlay.kind];
+    if (o && o.btn && !e.target.closest(`#${o.el}, #${o.btn}`)) overlay(null);
+  });
 
   let preConfirmed = false;
   async function openPicked(file, viaPicker) {
@@ -836,23 +871,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   /* ---------- deleting notes ---------- */
   // Asks first in the app's own dialog, then removes the notes and their frame pictures.
-  function confirmDelete(title, body, okLabel, notes) {
-    dismissAsk();
-    $("cfTitle").textContent = title; $("cfBody").textContent = body;
-    $("cfSend").hidden = true;
-    $("cfOk").textContent = okLabel; $("cfOk").className = "btn danger";
-    const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
-    $("cfCancel").onclick = done;
-    $("cfOk").onclick = async () => {
-      done();
-      const ids = new Set(notes.map((x) => x.id));
-      S.notes = S.notes.filter((x) => !ids.has(x.id));
-      if (S.sel && ids.has(S.sel)) { S.sel = null; drawBox(undefined); }
-      for (const x of notes) S.fs.rm(dirOf(S.id) + "/" + x.frame, { force: true }).catch(() => {});
-      await save(); render();
-      toast(notes.length === 1 ? "Note deleted." : `Cleared ${notes.length} notes.`);
-    };
-    $("confirm").hidden = false; $("cfCancel").focus();
+  async function confirmDelete(title, body, okLabel, notes) {
+    if (await ask({ title, body, ok: okLabel, danger: true, focus: $("cfCancel") }) !== "ok") return;
+    const ids = new Set(notes.map((x) => x.id));
+    S.notes = S.notes.filter((x) => !ids.has(x.id));
+    if (S.sel && ids.has(S.sel)) { S.sel = null; drawBox(undefined); }
+    for (const x of notes) S.fs.rm(dirOf(S.id) + "/" + x.frame, { force: true }).catch(() => {});
+    await save(); render();
+    toast(notes.length === 1 ? "Note deleted." : `Cleared ${notes.length} notes.`);
   }
   $("clearBtn").onclick = () => {
     const n = S.notes.length; if (!n) return;
@@ -888,27 +914,28 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const needsConfirm = (opts = {}) => !!S.video && (hasDraft() || (!!opts.reply && hasUnsent()));
   function askOpen(name, proceed, opts = {}) {
     if (!needsConfirm(opts)) return proceed();
-    dismissAsk(); onDismiss = opts.onCancel || null;
     const parts = [], unsent = !!opts.reply && hasUnsent();
     const fresh = S.notes.filter((x) => Date.parse(x.createdAt) > (S.sentAt || 0)).length, one = fresh === 1;
     if (unsent && fresh) parts.push(`You have ${fresh} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
     // No new note: what's unsent is an edit, a deletion or a changed check.
     else if (unsent) parts.push("Your changes to the notes haven't been sent. They stay saved with this version.");
     if (hasDraft()) parts.push("The note you're writing now will be lost.");
-    $("cfTitle").textContent = opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?";
-    $("cfBody").textContent = parts.join(" ");
-    // Sending first is offered only while Send itself is on.
-    $("cfSend").hidden = !(unsent && !$("sendBtn").disabled);
-    $("cfSend").textContent = fresh ? `Send note${one ? "" : "s"} first` : "Send changes first";
-    $("cfOk").textContent = opts.reply ? "Open new version" : name ? "Open video" : "Choose video…"; $("cfOk").className = "btn pri";
-    const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
-    $("cfOk").onclick = () => { onDismiss = null; done(); proceed(); };
-    $("cfSend").onclick = () => { onDismiss = null; const was = S.sentAt; $("sendBtn").click(); done(); proceed(S.sentAt !== was); };
-    $("cfCancel").onclick = () => { done(); dismissAsk(); };
-    $("confirm").hidden = false;
-    // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
-    // then no button takes the focus, so a key meant for the note presses nothing.
-    (opts.onCancel && hasDraft() ? $("confirm").firstElementChild : $("cfOk")).focus();
+    const answered = ask({
+      title: opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?",
+      body: parts.join(" "),
+      // Sending first is offered only while Send itself is on.
+      send: unsent && !$("sendBtn").disabled ? (fresh ? `Send note${one ? "" : "s"} first` : "Send changes first") : null,
+      ok: opts.reply ? "Open new version" : name ? "Open video" : "Choose video…",
+      // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
+      // then no button takes the focus, so a key meant for the note presses nothing.
+      focus: opts.onCancel && hasDraft() ? $("confirm").firstElementChild : $("cfOk"),
+    });
+    // Claude was told the person is being asked, so it is owed a final answer: cancelled or replaced, it gets one.
+    S.overlay.settled = answered.then(async (a) => {
+      if (a === "ok") proceed();
+      else if (a === "send") { const was = S.sentAt; $("sendBtn").click(); proceed(S.sentAt !== was); }
+      else if (opts.onCancel) await opts.onCancel();
+    });
   }
 
   /* ---------- filmstrip ---------- */
@@ -1088,7 +1115,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           else if (needsConfirm({ reply })) {
             // Claude hears at once that you're being asked, rather than waiting on your answer. A dialog still up
             // from an earlier request is answered first, so its answer can't land on top of this one.
-            await dismissAsk();
+            const cur = S.overlay;
+            if (cur && cur.kind === "confirm") { overlay(null); await cur.settled; }
             await writeStatus({ state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
             askOpen(basename(req.path), go, { fromClaude: true, reply, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
           }
@@ -1203,7 +1231,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function refreshSwitch() {
     const n = needsYou().length;
     $("needBadge").hidden = !n; $("needBadge").textContent = n ? String(n) : "";
-    if (!$("swPop").hidden) renderSwitch();
+    if (S.overlay && S.overlay.kind === "switch") renderSwitch();
   }
   async function switchRows() {
     const threads = S.fs ? await S.fs.readFile(ROOT + "/threads.json", "utf8").then(JSON.parse).catch(() => ({})) : {};
@@ -1251,29 +1279,27 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const b = el("button", "vrow" + (r.here ? " here" : "")); b.setAttribute("role", "menuitem"); b.dataset.key = r.group + "/" + r.name;
       const what = el("span", "vwhat"); what.append(el("span", "vname", r.name), el("span", "vsub", r.sub));
       b.append(el("i", "vdot " + r.dot), what, el("span", "vend" + (r.act ? " act" : ""), endOf(r)));
-      if (r.here) b.disabled = true; else b.onclick = () => { closeSwitch(); r.go(); };
+      if (r.here) b.disabled = true; else b.onclick = () => { overlay(null); r.go(); };
       list.appendChild(b);
     }
     pop.append(list, el("div", "vsep"));
     const foot = el("div", "vfoot");
-    const open = el("button", "btn"); open.append("Open Video… ", el("kbd", null, "⌘O")); open.dataset.key = "open"; open.onclick = () => { closeSwitch(); $("openBtn").click(); };
-    const next = el("button", "btn"); next.append("Next that needs you ", el("kbd", null, "⌘]")); next.dataset.key = "next"; next.onclick = () => { closeSwitch(); nextNeedsYou(); };
+    const open = el("button", "btn"); open.append("Open Video… ", el("kbd", null, "⌘O")); open.dataset.key = "open"; open.onclick = () => { overlay(null); $("openBtn").click(); };
+    const next = el("button", "btn"); next.append("Next that needs you ", el("kbd", null, "⌘]")); next.dataset.key = "next"; next.onclick = () => { overlay(null); nextNeedsYou(); };
     foot.append(open, next); pop.appendChild(foot);
     list.scrollTop = top;
     if (key) ([...pop.querySelectorAll("button:not(:disabled)")].find((b) => b.dataset.key === key) || open).focus();
   }
-  function closeSwitch() { $("swPop").hidden = true; $("swBtn").setAttribute("aria-expanded", "false"); }
   async function toggleSwitch() {
     if (!S.video) return;
-    if (!$("swPop").hidden) return closeSwitch();
-    closeSkill(); closeRoute();
+    if (S.overlay && S.overlay.kind === "switch") return overlay(null);
     await renderSwitch();
-    $("swPop").hidden = false; $("swBtn").setAttribute("aria-expanded", "true");
-    const first = $("swPop").querySelector(".vrow:not(:disabled)") || $("swPop").querySelector(".vfoot .btn");
-    if (first) first.focus();
+    overlay({ kind: "switch", focus: () => {
+      const first = $("swPop").querySelector(".vrow:not(:disabled)") || $("swPop").querySelector(".vfoot .btn");
+      if (first) first.focus();
+    } });
   }
   $("swBtn").onclick = () => toggleSwitch();
-  document.addEventListener("pointerdown", (e) => { if (!$("swPop").hidden && !e.target.closest("#swPop, #swBtn")) closeSwitch(); });
   // One press of ⌘] or ⌘P can reach both this page and the Go menu; the second within a quarter second is the same press.
   const lastAct = {};
   const once = (k, f) => { const now = performance.now(); if (now - (lastAct[k] || 0) < 250) return; lastAct[k] = now; f(); };
@@ -1711,22 +1737,25 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   seekEl.addEventListener("pointermove", (e) => { if (!seekEl.onpointermove) hover(e); });
   seekEl.addEventListener("pointerleave", () => { $("hoverTip").hidden = true; });
 
+  // The open overlay's own keys. True when it took the key, or when it keeps every plain key from the player behind.
+  function overlayKey(e) {
+    const kind = S.overlay.kind;
+    if (MODAL.includes(kind)) { if (e.key === "Escape") overlay(null); return true; }
+    if (kind === "switch") {
+      const items = [...$("swPop").querySelectorAll("button:not(:disabled)")], i = items.indexOf(document.activeElement);
+      if (e.key === "Escape") { e.preventDefault(); overlay(null); return true; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const j = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length; items[j] && items[j].focus(); return true; }
+      // Return and Space press the focused row, as buttons do; no other plain key reaches the player behind.
+      return !e.metaKey && !e.ctrlKey;
+    }
+    if (e.key === "Escape") { overlay(null); return true; }
+    return false;
+  }
   document.addEventListener("keydown", (e) => {
     const inField = e.target.closest && e.target.closest("textarea, input");
-    if (!$("confirm").hidden) { if (e.key === "Escape") $("cfCancel").click(); return; }
-    if (!$("setup").hidden) { if (e.key === "Escape") $("setup").hidden = true; return; }
-    if (!$("keys").hidden) { if (e.key === "Escape") $("keys").hidden = true; return; }
-    if (!$("swPop").hidden) {
-      const items = [...$("swPop").querySelectorAll("button:not(:disabled)")], i = items.indexOf(document.activeElement);
-      if (e.key === "Escape") { e.preventDefault(); closeSwitch(); return; }
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const j = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length; items[j] && items[j].focus(); return; }
-      // Return and Space press the focused row, as buttons do; no other plain key reaches the player behind.
-      if (!e.metaKey && !e.ctrlKey) return;
-    }
+    if (S.overlay && overlayKey(e)) return;
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === "]") { e.preventDefault(); once("next", nextNeedsYou); return; }
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "p" || e.key === "P")) { e.preventDefault(); once("switch", toggleSwitch); return; }
-    if (!$("skillPop").hidden && e.key === "Escape") { closeSkill(); return; }
-    if (!$("routePop").hidden && e.key === "Escape") { closeRoute(); return; }
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "b" || e.key === "B")) { e.preventDefault(); toggleNotes("key"); return; }
     if (inField) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1796,27 +1825,25 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.skill = s; lsSet("fn:skill", JSON.stringify(s)); renderSkill();
     if (S.id) await save();
   }
-  function closeSkill() { $("skillPop").hidden = true; $("skillBtn").setAttribute("aria-expanded", "false"); }
   $("skillBtn").onclick = async () => {
-    const pop = $("skillPop");
-    if (!pop.hidden) { closeSkill(); return; }
-    pop.hidden = false; $("skillBtn").setAttribute("aria-expanded", "true");
-    renderSkill(); $("skillName").focus();
+    if (S.overlay && S.overlay.kind === "skill") { overlay(null); return; }
+    renderSkill();
+    overlay({ kind: "skill", focus: () => $("skillName").focus() });
     const sugg = $("skillSugg"); sugg.textContent = "";
     if (S.fs) {
       const ents = await S.fs.readdir("~/.claude/skills").catch(() => []);
       ents.filter((d) => d.isDirectory && d.name !== "spotframe").slice(0, 12).forEach((d) => {
-        const b = el("button", null, d.name); b.onclick = () => { setSkill({ name: d.name }); closeSkill(); toast("Claude will use the " + d.name + " skill."); }; sugg.appendChild(b);
+        const b = el("button", null, d.name); b.onclick = () => { setSkill({ name: d.name }); overlay(null); toast("Claude will use the " + d.name + " skill."); }; sugg.appendChild(b);
       });
     }
   };
   $("skillName").addEventListener("keydown", (e) => {
     // Esc cancels: the box goes back to the skill that's attached, so closing it attaches nothing half typed.
     if (e.key === "Escape") renderSkill();
-    if (e.key === "Enter") { e.preventDefault(); const n = $("skillName").value.trim(); setSkill(n ? { name: n } : null); closeSkill(); if (n) toast("Claude will use the " + n + " skill."); }
+    if (e.key === "Enter") { e.preventDefault(); const n = $("skillName").value.trim(); setSkill(n ? { name: n } : null); overlay(null); if (n) toast("Claude will use the " + n + " skill."); }
   });
   $("skillName").addEventListener("change", () => { const n = $("skillName").value.trim(); if (n && (!S.skill || S.skill.name !== n)) setSkill({ name: n }); });
-  $("skillNone").onclick = () => { setSkill(null); closeSkill(); };
+  $("skillNone").onclick = () => { setSkill(null); overlay(null); };
   $("skillPick").onclick = async () => {
     if (!(S.desk && S.desk.childProcess)) { toast("Choose skill file… works in the installed app with file access."); return; }
     if (!S.fs) {
@@ -1828,10 +1855,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const r = await S.desk.childProcess.exec(`osascript -e 'POSIX path of (choose file with prompt "Choose the skill Claude should use (a SKILL.md or any guide)")'`, { timeout: 300000 });
       const path = (r.stdout || "").trim();
       if (r.code !== 0 || !path) return;
-      await setSkill({ path }); closeSkill(); toast("Claude will use " + skillText(S.skill) + ".");
+      await setSkill({ path }); if (S.overlay && S.overlay.kind === "skill") overlay(null); toast("Claude will use " + skillText(S.skill) + ".");
     } catch (e) { if (!/-128|cancel/i.test(errText(e))) toast("Couldn't open the file picker: " + errText(e), 6000); }
   };
-  document.addEventListener("pointerdown", (e) => { if (!$("skillPop").hidden && !e.target.closest("#skillPop, #skillBtn")) closeSkill(); });
 
   /* ---------- where Send goes ---------- */
   // The platform routes a review sent as a comment to the Claude Code session this app is attached to.
@@ -1863,12 +1889,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           : "Send copies a prompt for you to paste into a chat with Claude. To send straight to Claude Code, attach Spotframe to a session with /artifacts, or paste the app's link into that chat.";
   }
   $("routeBtn").onclick = () => {
-    const pop = $("routePop"); const open = pop.hidden;
-    closeSkill(); pop.hidden = !open; $("routeBtn").setAttribute("aria-expanded", String(open));
-    if (open) checkRoutes();
+    if (S.overlay && S.overlay.kind === "route") { overlay(null); return; }
+    overlay({ kind: "route" });
+    checkRoutes();
   };
-  const closeRoute = () => { $("routePop").hidden = true; $("routeBtn").setAttribute("aria-expanded", "false"); };
-  document.addEventListener("pointerdown", (e) => { if (!$("routePop").hidden && !e.target.closest("#routePop, #routeBtn")) closeRoute(); });
 
   /* ---------- sending to Claude ---------- */
   function setClaude(state) {
@@ -2109,14 +2133,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function skipSetup() { lsSet("fn:setupSkip", skipKey()); renderStart(); }
   // Opening the sheet reads the setup again, so it reflects settings changed since Spotframe started.
   // One sheet at a time: the shortcuts sheet closes when this one opens, and this one when that opens.
-  const openSetup = async () => { closeSkill(); $("keys").hidden = true; await refreshSetup(); $("skillPreview").textContent = SKILL; $("setup").hidden = false; $("setupWrite").focus(); };
+  const openSetup = async () => { await refreshSetup(); $("skillPreview").textContent = SKILL; overlay({ kind: "setup", focus: () => $("setupWrite").focus() }); };
   const toggleMore = (btn, box) => () => { box.hidden = !box.hidden; btn.setAttribute("aria-expanded", String(!box.hidden)); btn.textContent = btn.textContent.replace(/[›‹]$/, box.hidden ? "›" : "‹"); };
   $("scriptMore").onclick = toggleMore($("scriptMore"), $("scriptExplain"));
   $("guideMore").onclick = toggleMore($("guideMore"), $("skillPreview"));
   $("setupBtn").onclick = openSetup;
-  $("setupClose").onclick = () => { $("setup").hidden = true; if (S.setup && S.setup.state !== "ready") skipSetup(); };
+  $("setupClose").onclick = () => { overlay(null); if (S.setup && S.setup.state !== "ready") skipSetup(); };
   $("setupWrite").onclick = async () => {
-    if (S.setup && S.setup.state === "ready") { $("setup").hidden = true; return; }
+    if (S.setup && S.setup.state === "ready") { overlay(null); return; }
     try {
       // Check the settings first, so a file we won't touch leaves nothing half set up.
       const st = await readSettings();
@@ -2129,7 +2153,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         settings.permissions.allow = [...(settings.permissions.allow || []), ...add];
         await S.fs.writeFile(SETTINGS_PATH, JSON.stringify(settings, null, 2) + "\n", "utf8");
       }
-      await refreshSetup(); $("setup").hidden = true; toast("Claude Code is set up for Spotframe. Sessions you start from now on use it.");
+      await refreshSetup(); overlay(null); toast("Claude Code is set up for Spotframe. Sessions you start from now on use it.");
     } catch (e) { $("setupState").textContent = "Couldn't write it: " + errText(e); }
   };
 
@@ -2196,23 +2220,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const old = await oldReviews();
     if (!old.length) { toast("No reviews older than 30 days."); return; }
     const n = old.length, one = n === 1, bytes = old.reduce((a, r) => a + r.bytes, 0);
-    dismissAsk();
-    $("cfTitle").textContent = `Clear ${n} old review${one ? "" : "s"}?`;
-    $("cfBody").textContent = `${one ? "1 review" : n + " reviews"} you haven't changed in 30 days, with ${one ? "its" : "their"} frame pictures${old.some((r) => r.copy) ? " and review copies" : ""}: ${sizeText(bytes)}. ${one ? "It moves" : "They move"} to the Trash, so you can still get ${one ? "it" : "them"} back.`;
-    $("cfSend").hidden = true;
-    $("cfOk").textContent = "Move to Trash"; $("cfOk").className = "btn pri";
-    const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
-    $("cfCancel").onclick = done;
-    $("cfOk").onclick = async () => {
-      done();
-      let moved = 0;
-      for (const r of old) {
-        try { for (const p of r.paths) await S.desk.shell.trashItem(p); moved++; }
-        catch (e) { toast("Couldn't move a review to the Trash: " + errText(e), 7000); break; }
-      }
-      if (moved) toast(`Moved ${moved} old review${moved === 1 ? "" : "s"} to the Trash.`);
-    };
-    $("confirm").hidden = false; $("cfCancel").focus();
+    const body = `${one ? "1 review" : n + " reviews"} you haven't changed in 30 days, with ${one ? "its" : "their"} frame pictures${old.some((r) => r.copy) ? " and review copies" : ""}: ${sizeText(bytes)}. ${one ? "It moves" : "They move"} to the Trash, so you can still get ${one ? "it" : "them"} back.`;
+    if (await ask({ title: `Clear ${n} old review${one ? "" : "s"}?`, body, ok: "Move to Trash", focus: $("cfCancel") }) !== "ok") return;
+    let moved = 0;
+    for (const r of old) {
+      try { for (const p of r.paths) await S.desk.shell.trashItem(p); moved++; }
+      catch (e) { toast("Couldn't move a review to the Trash: " + errText(e), 7000); break; }
+    }
+    if (moved) toast(`Moved ${moved} old review${moved === 1 ? "" : "s"} to the Trash.`);
   }
 
   /* ---------- Mac menus, notifications, Dock badge, menu bar item ---------- */
@@ -2262,7 +2277,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       ] },
       { role: "windowMenu" },
       { label: "Help", submenu: [
-        { label: "Keyboard Shortcuts", click: () => { $("setup").hidden = true; $("keys").hidden = false; $("keysClose").focus(); } },
+        { label: "Keyboard Shortcuts", click: () => overlay({ kind: "keys", focus: () => $("keysClose").focus() }) },
         { label: "Set Up Claude Code…", click: () => $("setupBtn").click() },
         { type: "separator" },
         { label: "Report a Bug…", click: () => once("bug", reportBug) },
@@ -2274,7 +2289,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const dt = el("dt"); sp.querySelectorAll("kbd").forEach((k) => dt.appendChild(k.cloneNode(true)));
     $("keysList").append(dt, el("dd", null, [...sp.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join("").trim()));
   });
-  $("keysClose").onclick = () => { $("keys").hidden = true; };
+  $("keysClose").onclick = () => overlay(null);
 
   // Notifications only when you're in another app: in Spotframe the step list already says it.
   function notify(body) {
