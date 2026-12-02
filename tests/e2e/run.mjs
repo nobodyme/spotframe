@@ -410,6 +410,9 @@ try {
   await first.hover();
   await first.locator('button[aria-label="Edit note"]').click();
   check("Edit opens one text box", (await first.locator("textarea").count()) === 1, await first.locator("textarea").count());
+  check("Starting an edit selects that note, and only it: its frame and box show",
+    await until(async () => (await page.locator("#noteList > li.sel").count()) === 1 && (await first.evaluate((li) => li.classList.contains("sel"))) && (await text(page, "#tcNow")) === "00:00:15" && (await page.locator("#ov .box").count()) === 1, 2000),
+    `${await page.locator("#noteList > li.sel").count()} selected, at ${await text(page, "#tcNow")}`);
   check("Edit shows one Save / Cancel row", (await first.locator(".editrow").count()) === 1, await first.locator(".editrow").count());
   const editBtn = first.locator('button[aria-label="Edit note"]');
   if (await editBtn.isVisible().catch(() => false)) await editBtn.click().catch(() => {});

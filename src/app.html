@@ -1605,8 +1605,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     acts.append(edit, del); meta.appendChild(acts);
     const editing = !!S.edit && S.edit.id === n.id;
     edit.onclick = () => {
-      // One edit box at a time: opening another saves the first.
-      if (!editing) { if (commitEdit()) save(); S.edit = { id: n.id, text: n.text }; render(); }
+      // One edit box at a time: opening another saves the first. The note being edited is the selected one, with its frame and box.
+      if (!editing) { if (commitEdit()) save(); S.edit = { id: n.id, text: n.text }; selectNote(n, false); }
       $("noteList").querySelector("textarea").focus();
     };
     if (editing) {
