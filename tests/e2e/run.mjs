@@ -889,6 +889,16 @@ try {
   check("A file that isn't there gets a plain answer, without error codes",
     goneStatus?.message === "it isn't at that path any more. It may have been moved or deleted." && (await text(page, "#toast")) === "Couldn't open gone.mp4: it isn't at that path any more. It may have been moved or deleted.",
     JSON.stringify(goneStatus) + " / " + await text(page, "#toast"));
+  // Claude's new version names an earlier review that can't be found: it opens, and the person and Claude are told.
+  const orphan = path.join(s.home, "orphan-v2.mp4");
+  fs.copyFileSync(CLIP, orphan); fs.appendFileSync(orphan, Buffer.alloc(4));
+  await claudeRequest(s.home, { path: orphan, previous: "no-such-review-1" });
+  const orphanStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.path === orphan && j.state !== "loading" ? j : null; }, 4000);
+  check("A new version whose earlier review can't be found opens, and a line says its earlier notes couldn't be found",
+    await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === orphan && (await visible(page, "#banner"))
+      && (await text(page, "#bannerText")) === "The notes on the version before this one couldn't be found, so they aren't listed under Last render.", 3000),
+    `${await page.evaluate(() => document.getElementById("fileLabel").title)} / ${await text(page, "#bannerText")}`);
+  check("Claude hears it loaded, and that the review it named wasn't found", orphanStatus?.state === "loaded" && /no-such-review-1 wasn't found/.test(orphanStatus.message || ""), JSON.stringify(orphanStatus));
   // A video left with an unsent note, then deleted: picking it in the switcher says so and drops it from the list.
   const doomed = path.join(s.home, "doomed.mp4");
   fs.copyFileSync(CLIP, doomed);

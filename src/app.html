@@ -714,9 +714,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     showOpening("Opening " + req.name + "…");
     const told = tellClaude(req, { state: "loading", path: req.path });
     (async () => {
-      let out = "loaded", err = null;
+      let out = "loaded", err = null, next = null;
       try {
-        const next = await buildScreen(req, (text) => { if (mine()) showOpening(text); });
+        next = await buildScreen(req, (text) => { if (mine()) showOpening(text); });
         if (!mine()) out = "overtaken";
         else if (hasDraft() && $("cText").value !== req.draftSeen) {
           tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
@@ -727,7 +727,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         }
         if (out === "loaded") commitScreen(next);
       } catch (e) { out = "error"; err = e; }
-      finishOpen(req, out, err, mine());
+      finishOpen(req, out, err, mine(), next);
     })();
     return told;
   }
@@ -738,10 +738,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   });
   // How an open ended, said once: on screen, to Claude if Claude asked for it, and in the lists. out is "loaded",
   // "overtaken" (a later open took its place), "kept" (the person kept the video on screen) or "error".
-  function finishOpen(req, out, e, mine) {
+  function finishOpen(req, out, e, mine, next) {
     if (mine) { S.opening = null; showOpening(null); }
     if (out === "loaded") {
-      tellClaude(req, { state: "loaded", path: req.path, review: S.id });
+      tellClaude(req, { state: "loaded", path: req.path, review: S.id, ...(next.lost ? { message: `review ${next.lost} wasn't found, so it opened without the earlier notes` } : {}) });
       if (req.by === "claude") toast("Claude opened " + req.name);
       if (req.previous) {
         // An earlier answer to the same review, left only with checks to make, is replaced by this one.
@@ -825,9 +825,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     try { data = JSON.parse(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
     catch (e) { if (!errText(e).startsWith("ENOENT")) { console.warn(e); unreadable = true; } }
     const previousId = req.previous || null;
-    let previous = (data && data.previous) || null, prev = null, prevError = null;
+    let previous = (data && data.previous) || null, prev = null, prevError = null, lost = null;
     let skill = data && "skill" in data ? data.skill : defaultSkill();
-    const linked = !!previousId && previousId !== id && (!previous || previous.review !== previousId);
+    let linked = !!previousId && previousId !== id && (!previous || previous.review !== previousId);
     if (linked) previous = { review: previousId, checks: {} };
     if (previous) {
       try {
@@ -837,14 +837,18 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         const own = (p.notes || []).map((n) => ({ ...n, from: previous.review }));
         prev = { notes: [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t), video: p.video || null };
         if (!(data && "skill" in data) && p.skill) skill = p.skill;
-      } catch (e) { prevError = e; }
+      } catch (e) {
+        // Claude named a review that isn't there: the video opens without a Last render list, and says so.
+        if (linked && errText(e).startsWith("ENOENT")) { lost = previousId; linked = false; previous = (data && data.previous) || null; }
+        else prevError = e;
+      }
     }
     // A second render of the same round keeps the marks made on the render before it, for the notes it still lists.
     if (linked && prev) previous.checks = keepMarks(await earlierMarks(previousId, id), prev);
     return {
-      blob, id, fps, fpsKnown: !!rate, linked, prevError, unreadable,
+      blob, id, fps, fpsKnown: !!rate, linked, prevError, unreadable, lost,
       // With the review it answers unreadable, the notes this one carries stay as its file has them.
-      carriedKeep: prevError && data && Array.isArray(data.carried) ? data.carried : null,
+      carriedKeep: (prevError || lost) && data && Array.isArray(data.carried) ? data.carried : null,
       video: { name: meta.name, size: meta.size, path: meta.path || null, duration: dims.duration, width: dims.width, height: dims.height, fps: +fps.toFixed(3) },
       notes: (data && data.notes) || [], previous, prev, skill, message: (data && data.message) || null,
       changedAt: (data && data.changedAt) || 0, sentAt: (data && data.sentAt) || 0, lastSent: (data && data.lastSent) || [],
@@ -885,7 +889,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       skill: next.skill, message: next.message, changedAt: next.changedAt, sentAt: next.sentAt, lastSent: next.lastSent, sel: null,
       unreadable: next.unreadable, carriedKeep: next.carriedKeep,
     });
-    banner(next.unreadable ? "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list." : null);
+    banner(next.unreadable ? "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list."
+      : next.lost ? "The notes on the version before this one couldn't be found, so they aren't listed under Last render." : null);
     setCompare(false);
     $("msgText").value = lsGet("fn:msg:" + S.id) || "";
     // What needs the player's own copy of the video waits for it: the marks, the filmstrip, and the place you left it at.

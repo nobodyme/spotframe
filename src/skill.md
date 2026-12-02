@@ -35,7 +35,7 @@ If one of these asks for approval, the setup isn't done: tell the person to clic
    sh ~/.claude/skills/spotframe/spotframe.sh open "/abs/path/video.mp4" [previous-review-id]
    ```
 2. Read the answer:
-   - `loaded`: go on.
+   - `loaded`: go on. If its `message` says the review wasn't found, the review id was wrong: the video opened without the earlier notes. Tell the person.
    - `queued`: the person is on another video; Spotframe offers this one in a bar. Tell them it's waiting there, and don't send it again.
    - `asking`: the person has unsent notes or a note half written, so Spotframe is asking them before it opens this. It opens if they agree; if not, a new version waits in the bar. Tell them it's waiting on their answer in Spotframe, and don't send it again.
    - `error` saying ffmpeg isn't installed: the app can't play this file and makes a playable copy only with ffmpeg. Ask the person to run `brew install ffmpeg`, then open it again.
