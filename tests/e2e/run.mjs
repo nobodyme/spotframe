@@ -1195,6 +1195,55 @@ try {
   check("No script errors in the consent session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
+  /* ================= 13d4. Sending again after a change ================= */
+  section = "Send changes";
+  s = await session("changes", { access: "granted" });
+  page = s.page;
+  const chg = path.join(s.home, "chg.mp4");
+  fs.copyFileSync(CLIP, chg);
+  const chgDir = path.join(s.home, ".spotframe/reviews", reviewIdFor(chg));
+  const sendLabel = async () => (await text(page, "#sendBtn")) + ((await page.isDisabled("#sendBtn")) ? " (off)" : "");
+  const sendNow = async () => { const n = (await comments(page)).length; await page.click("#sendBtn", { timeout: 2000 }).catch(() => {}); return until(async () => (await comments(page))[n], 3000); };
+  const noteLi = async (i) => { const li = page.locator("#noteList > li").nth(i); await li.hover(); return li; };
+  const editNote = async (i, words) => { const li = await noteLi(i); await li.locator('button[aria-label="Edit note"]').click(); await li.locator("textarea").fill(words); await li.locator("textarea").press("Enter"); };
+  const deleteNote = async (i) => { const li = await noteLi(i); await li.locator('button[aria-label="Delete note"]').click(); await confirmDialog(page); await page.click("#cfOk"); };
+  const noteLine = (c, words) => (c || "").split("\n").find((l) => l.startsWith("- ") && l.includes(words)) || "";
+  await openVideo(page, chg);
+  await noteAt(0.5, "one"); await noteAt(1.5, "two"); await noteAt(2.5, "three");
+  await sendNow();
+  // Before Claude has reported on the first Send: a note is reworded and another added.
+  await editNote(0, "one, reworded");
+  check("After a Send, editing a note turns Send back on as Send changes", await until(async () => (await sendLabel()) === "Send changes", 2000), await sendLabel());
+  await noteAt(3.2, "four");
+  let again = await sendNow();
+  check("A second Send marks the note edited since the first [edited], the new one [new], and no other",
+    noteLine(again, "one, reworded").startsWith("- [edited] ") && noteLine(again, "four").startsWith("- [new] ") && noteLine(again, "two").startsWith("- 00:"), again);
+  check("Its top lines count both, and don't say Claude has the rest when Claude never reported on the first Send",
+    !!again && again.includes("\n1 note is new and 1 is edited since the last Send, marked [new] and [edited].\n") && !again.includes("You already have the rest"), again);
+  // Claude reports on that Send; then one note is deleted and another reworded.
+  fs.writeFileSync(path.join(chgDir, "progress.json"), JSON.stringify({ step: "received", detail: "Read 4 notes" }));
+  await until(async () => (await stepsNow()) === "Claude has it | Read 4 notes", 3000);
+  await deleteNote(1);
+  check("After a Send, deleting a note leaves Send on as Send changes", await until(async () => (await sendLabel()) === "Send changes", 2000), await sendLabel());
+  await editNote(1, "three, reworded");
+  again = await sendNow();
+  check("The next Send lists the deleted note as withdrawn, with its timecode",
+    !!again && /\nWithdrawn since the last Send[^\n]*:\n- 00:00:01:15: two\n/.test(again) && noteLine(again, "four").startsWith("- 00:"), again);
+  check("With Claude on the round, it says Claude has the rest and to make the changes in that round",
+    !!again && again.includes("\n1 note is edited since the last Send, marked [edited]. You already have the rest: make these changes in the round you're on.\n"), again);
+  // Clear all after a Send: no notes are left, and the withdrawal can still go out.
+  await page.click("#clearBtn");
+  await confirmDialog(page);
+  await page.click("#cfOk");
+  check("After a Send, Clear all leaves Send on as Send changes, with no notes left",
+    await until(async () => (await noteCount(page)) === 0 && (await sendLabel()) === "Send changes", 2000), `${await noteCount(page)} notes / ${await sendLabel()}`);
+  again = await sendNow();
+  check("That Send tells Claude every note was withdrawn",
+    !!again && again.startsWith("Spotframe review of chg.mp4: 0 notes") && /\nWithdrawn since the last Send[^\n]*:\n- 00:00:00:15: one, reworded\n- 00:00:02:15: three, reworded\n- 00:00:03:06: four\n/.test(again), again);
+  check("Once the withdrawal is sent, Send is off again", await until(async () => (await sendLabel()).startsWith("Sent ✓") && (await sendLabel()).endsWith("(off)"), 2000), await sendLabel());
+  check("No script errors in the send-changes session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
   /* ================= 13e. Clearing old reviews ================= */
   section = "Old reviews";
   s = await session("old", { access: "granted" });

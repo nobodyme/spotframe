@@ -51,7 +51,7 @@ If one of these asks for approval, the setup isn't done: tell the person to clic
 
 A review arrives as a comment on the Spotframe artifact starting with `Spotframe review of`, as the end of the helper's wait, or pasted by the person (`Apply the Spotframe review in ~/.spotframe/reviews/<id>/`).
 
-1. Report `received` (see "Report progress"), and if it came as a comment, reply in its thread in one line that you're on it. The review id is the folder name in the comment's "Review folder" line. Notes marked `[new]` were added since the last Send.
+1. Report `received` (see "Report progress"), and if it came as a comment, reply in its thread in one line that you're on it. The review id is the folder name in the comment's "Review folder" line. Notes marked `[new]` were added since the last Send, and ones marked `[edited]` reworded.
 2. Read `reviews/<id>/review.json`:
    - `skill`: the skill the person picked for this review, or null. `{"name"}`: load it with the Skill tool. `{"path"}`: read that file and follow it, with any files it points to. Load it before step 3; if a named skill isn't available, ask the person instead of guessing.
    - `message`: `{text, at}` or null: the person's message with this Send ("Message from the reviewer" in a comment). Read it first: it's their direction for the whole round, or a request on its own.
@@ -65,10 +65,16 @@ A review arrives as a comment on the Spotframe artifact starting with `Spotframe
 
 ## A second Send during a round
 
-The person can send again before your new version is out, to add notes they just spotted (marked `[new]`; you already have the rest).
+The person can send again before your new version is out. The comment says what changed since the last Send, and whether you already have the rest:
 
-- **It reaches you while you're still working:** fold the new notes into the round you're on: one re-render, not two. Report `working` with "Added 1 new note to this round".
-- **It reaches you after you've opened the new version** (a message that arrives mid-turn can wait until the turn ends): apply only the `[new]` notes on top of that version, render once more, and open it with the same review id as before. Spotframe puts it in place of the earlier render.
+- `[new]`: a note they just spotted. Add it.
+- `[edited]`: a note they reworded. The new text replaces the old.
+- "Withdrawn since the last Send": notes they deleted. Leave them out, and take the change back if you already made it.
+
+Then:
+
+- **It reaches you while you're still working:** fold the changes into the round you're on: one re-render, not two. Report `working` with "Added 1 new note to this round".
+- **It reaches you after you've opened the new version** (a message that arrives mid-turn can wait until the turn ends): apply only what changed on top of that version, render once more, and open it with the same review id as before. Spotframe puts it in place of the earlier render.
 
 Either way, say so in the new comment thread, and resolve both threads when the last version is out.
 
