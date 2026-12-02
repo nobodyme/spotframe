@@ -920,11 +920,20 @@ try {
   check("Dragging on the paused picture, without N, saves a boxed note",
     await until(() => readJSON(path.join(v2dir, "review.json"))?.notes.find((n) => n.text === "temp c")?.rect?.w > 0.2, 3000),
     JSON.stringify(readJSON(path.join(v2dir, "review.json"))?.notes.find((n) => n.text === "temp c")));
+  // The note being written isn't one of the notes Clear all deletes: Cancel leaves it as it was, and so does OK.
+  await page.click("#cText");
+  await page.keyboard.type("half-written");
+  await page.click("#clearBtn");
+  await confirmDialog(page);
+  await page.click("#cfCancel");
+  check("Cancel on Clear all leaves the note being written as it was",
+    await until(async () => (await page.inputValue("#cText")) === "half-written" && !(await visible(page, "#confirm")), 2000) && (await noteCount(page)) === 3, await page.inputValue("#cText"));
   await page.click("#clearBtn");
   const cl = await confirmDialog(page);
   check("Clear all asks to confirm, naming the notes and their frame pictures", cl && cl.title === "Clear all 3 notes?" && cl.body === "This deletes all 3 notes on clip-v2.mp4 and their frame pictures. It can't be undone.", JSON.stringify(cl));
   await page.click("#cfOk");
   check("Clear all removes every note", await until(async () => (await noteCount(page)) === 0));
+  check("Clear all leaves the note being written in the note field", (await page.inputValue("#cText")) === "half-written", await page.inputValue("#cText"));
   check("Clear all removes the notes and frames from disk", await until(() => readJSON(path.join(v2dir, "review.json"))?.notes.length === 0 && fs.readdirSync(path.join(v2dir, "frames")).length === 0, 2000));
   await shot(page, "06-done");
   check("No script errors in the main session", s.errors.length === 0, s.errors.join(" | "));

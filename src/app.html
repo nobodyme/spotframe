@@ -1123,7 +1123,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   $("clearBtn").onclick = () => {
     const n = S.notes.length; if (!n) return;
-    note({ type: "cancel", focus: "stage" });
+    // A box being aimed or dragged gives way; a note being written isn't one of the notes it clears, and stays.
+    note({ type: "aside" });
     confirmDelete(n === 1 ? "Clear 1 note?" : `Clear all ${n} notes?`,
       n === 1 ? `This deletes the note on ${S.video.name} and its frame picture. It can't be undone.` : `This deletes all ${n} notes on ${S.video.name} and their frame pictures. It can't be undone.`, "Clear all notes", S.notes.slice());
   };
