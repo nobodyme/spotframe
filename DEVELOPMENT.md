@@ -28,7 +28,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 
 ## Note taking
 
-`S.note` is the one value for where a note being written stands, and `note(ev)` the one function that changes it: the pure `nextNote(was, ev)` picks the next state and `renderNote` derives the rest (the drawing cursor, the note field's highlight, the box, the timecode label, the hint, and focus only when the event names it). Every state but `none` holds the draft `{t, rect}` (`rect` null is the whole frame) and, while dictating into it, `dict: {base}`: the text before the phrase being heard, so a phrase that arrives after the note was saved or cancelled is dropped. The text lives only in the note field. Editing a saved note (`S.edit`) is separate.
+`S.note` is the one value for where a note being written stands, and `note(ev)` the one function that changes it: the pure `nextNote(was, ev)` picks the next state and `renderNote` derives the rest (the drawing cursor, the note field's highlight, the box, the timecode label, the hint, and focus only when the event names it). Every state but `none` holds the draft `{t, rect}` (`rect` null is the whole frame) and, while dictating into it, `dict: {base}`: the text before the phrase being heard, so a phrase that arrives after the note was saved or cancelled is dropped. The text lives only in the note field. Editing a saved note (`S.edit`) is separate. Code outside note taking reads it through `hasDraft()` and the read-only `S.mode` (`idle`, `draw`, `compose`).
 
 | Event | none | aiming | dragging | writing |
 |---|---|---|---|---|
