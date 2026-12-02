@@ -385,7 +385,7 @@ await run("E", "send and progress", async () => {
   await E2(page, "progress-long-detail", "A long progress detail: three lines, then cut with “…”.", "Claude writing a 240-character detail (the guide asks for under 80).");
   writeProgress(sf, id, "error", "Two logo files in assets/: logo-white.svg and logo-gold.svg. Which one should the title card use?");
   await progressShown(page, "Claude needs you");
-  await E4(page, "claude-needs-you", "Claude is stuck: “Claude needs you” in orange with its question, “Answer here or in Claude Code.”, and the message box reads “Reply to Claude…”.", "Claude writing step “error” with a question.");
+  await E4(page, "claude-needs-you", "Claude is stuck: “Claude needs you” in orange with its question and “Answer here or in Claude Code.” above the reply box (“Reply to Claude…”), with “Send reply” off under it.", "Claude writing step “error” with a question.");
   await page.click("#msgText"); await page.keyboard.insertText("Use the gold one, it matches the end card."); await settle(page);
   await E4(page, "claude-needs-you-reply-typed", "A reply typed: Send reads “Send reply”.", "typing in the message box.");
   await small(page, async () => { await settle(page); await E4(page, "small-claude-needs-you-reply-typed", "The same in the smallest window.", "resizing to 960×600."); });

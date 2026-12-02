@@ -305,7 +305,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .prog .bars i { height: 5px; border-radius: 3px; background: var(--raised); }
 .prog .bars i.done { background: var(--ok); }
 .prog .bars i.cur { background: linear-gradient(90deg, var(--ice) 0 40%, rgba(110,168,255,.35) 40% 100%); background-size: 250% 100%; animation: progSweep 1.6s linear infinite; }
-.prog .bars i.err { background: #e5484d; }
+.prog .bars i.err { background: var(--warn); }
+/* While Claude needs you, its question sits over the reply box: read first, answered right under it. */
+.sendbar > .foot { padding: 0; box-shadow: none; }
 @keyframes progSweep { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 .prog .prow { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
 .prog .pname { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 500; color: var(--t1); }
@@ -1875,6 +1877,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const st = (enabled, label) => ({ enabled, label, first: label + " first" });
     if (sendingHere()) return st(false, "Sending…");
     if (!S.video) return st(false, idle);
+    // Claude needs you: until something is typed, the button says what it will send.
+    if (replying() && !u.changed && !u.message) return st(false, cp ? "Copy for Claude (reply)" : "Send reply");
     if (S.lastSent && !u.changed && !u.message) return st(false, !delivered() ? idle : allFixed(u) ? "All fixed ✓" : "Sent ✓ · add a note or message to send again");
     if (parts.length) return st(true, cp ? `Copy for Claude (${parts.join(" + ")})` : "Send " + parts.join(" + "));
     if (allFixed(u)) return st(false, "All fixed ✓");
@@ -2263,6 +2267,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("said").hidden = !said; $("said").textContent = said;
     renderSteps(on && !copied ? r : null);
     $("foot").hidden = !on;
+    // Claude's question on the video on screen goes above the box you answer it in; otherwise the progress sits under Send.
+    const ask = on && !copied && r.phase === "blocked" && r.id === S.id, row = document.querySelector(".sendrow"), bar = document.querySelector(".sendbar");
+    if (ask && row.nextElementSibling !== $("foot")) row.after($("foot"));
+    else if (!ask && bar.nextElementSibling !== $("foot")) bar.after($("foot"));
   }
 
   // Claude reports each stage in the review folder's progress.json; the app shows it as steps.

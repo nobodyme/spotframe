@@ -721,6 +721,13 @@ try {
     await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on clip.mp4: Need your call on note 2"), 3000), JSON.stringify(await sfState(page, "notifications")));
   await setFocus(page, true);
   check("When Claude needs you, the part turns red, the line says so and where to answer", await until(async () => { const g = await prog(); return g.state === "err" && g.name === "Claude needs you" && g.detail === "Need your call on note 2" && g.bars.includes("err") && /Answer here or in Claude Code\./.test(await text(page, "#steps")); }, 3000), JSON.stringify(await prog()));
+  // You read Claude's question before the box you answer it in: question, then the reply box, then its button.
+  const replyLayout = () => page.evaluate(() => { const r = (id) => document.querySelector(id).getBoundingClientRect(), cs = (sel) => getComputedStyle(document.querySelector(sel));
+    return { ask: r("#steps .pask").bottom, question: r("#steps .pdetail").top, box: r("#msgText"), btn: r("#sendBtn").top, bar: cs("#steps .bars i.err").backgroundColor, name: cs("#steps .pname").color }; });
+  check("When Claude needs you, its question and Answer here come above the reply box, with Send right under the box",
+    await until(async () => { const l = await replyLayout(); return l.question < l.box.top && l.ask <= l.box.top && l.btn >= l.box.bottom && l.btn - l.box.bottom < 20; }, 2000), JSON.stringify(await replyLayout()));
+  check("The part of the bar that needs you and the Claude needs you label are the same colour", (await replyLayout()).bar === (await replyLayout()).name, JSON.stringify(await replyLayout()));
+  check("Before a reply is typed, Send reads Send reply, off", (await text(page, "#sendBtn")) === "Send reply" && (await page.isDisabled("#sendBtn")), await text(page, "#sendBtn"));
   progress("working", "Back on it");
   await shot(page, "04-sent");
 
