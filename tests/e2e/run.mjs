@@ -1328,13 +1328,14 @@ try {
   await page.click("#swBtn");
   check("The switcher lists the blocked video under Needs you, and the one on screen under Yours",
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Needs you", "a.mp4 | Claude needs you: “Which intro cut?”", "# Yours", "b.mp4 | On screen · 1 note not sent"]), 2000), JSON.stringify(await swRows()));
+  check("With a video needing you, the switcher's footer offers Next that needs you", (await page.$$eval("#swPop .vfoot button", (bs) => bs.map((b) => b.textContent))).includes("Next that needs you ⌘]"));
   check("Claude's question has an Answer on its row, as a new version has Open", (await text(page, '#swPop .vrow:has-text("a.mp4") .vend')) === "Answer", await text(page, '#swPop .vrow:has-text("a.mp4") .vend'));
   // From the keyboard: the list isn't rebuilt between updates, so focus stays where the arrow keys put it.
   await page.keyboard.press("ArrowDown");
   await page.evaluate(() => { document.activeElement.__kept = true; });
   await sleep(2300);
   check("The switcher keeps keyboard focus on the same row while it's open",
-    await page.evaluate(() => document.activeElement.__kept === true && document.activeElement.textContent.startsWith("Open Video")), await page.evaluate(() => document.activeElement.tagName + " " + document.activeElement.textContent));
+    await page.evaluate(() => document.activeElement.__kept === true && document.activeElement.textContent.startsWith("Open video…")), await page.evaluate(() => document.activeElement.tagName + " " + document.activeElement.textContent));
   const chose = await choosers();
   await page.keyboard.press("Space");
   check("Space presses the focused row, and doesn't play the video behind the switcher",
@@ -1391,6 +1392,8 @@ try {
   check("A new version left before its earlier notes were checked stays in the switcher, with how many are left",
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Yours", "b.mp4 | On screen · 1 note not sent", "a.mp4 | 1 note to check"]), 2000), JSON.stringify(await swRows()));
   check("Switching away from a version with a note still to check keeps it on the Dock badge", (await sfState(page, "badge")) === "1", await sfState(page, "badge"));
+  const swFoot = () => page.$$eval("#swPop .vfoot button", (bs) => bs.map((b) => b.textContent));
+  check("With nothing needing you, the switcher offers Open video… (as in the toolbar) and not Next that needs you", JSON.stringify(await swFoot()) === JSON.stringify(["Open video… ⌘O"]), JSON.stringify(await swFoot()));
   await page.click('#swPop .vrow:has-text("a.mp4")');
   check("Picking it reopens that version with the note to check",
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));

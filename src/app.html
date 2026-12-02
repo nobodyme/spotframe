@@ -1593,9 +1593,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     pop.append(list, el("div", "vsep"));
     const foot = el("div", "vfoot");
-    const open = el("button", "btn"); open.append("Open Video… ", el("kbd", null, "⌘O")); open.dataset.key = "open"; open.onclick = () => { overlay(null); $("openBtn").click(); };
+    const open = el("button", "btn"); open.append("Open video… ", el("kbd", null, "⌘O")); open.dataset.key = "open"; open.onclick = () => { overlay(null); $("openBtn").click(); };
     const next = el("button", "btn"); next.append("Next that needs you ", el("kbd", null, "⌘]")); next.dataset.key = "next"; next.onclick = () => { overlay(null); nextNeedsYou(); };
-    foot.append(open, next); pop.appendChild(foot);
+    // Next that needs you only when something does.
+    foot.append(open); if (needsYou().length) foot.append(next); pop.appendChild(foot);
     list.scrollTop = top;
     if (key) ([...pop.querySelectorAll("button:not(:disabled)")].find((b) => b.dataset.key === key) || open).focus();
   }
