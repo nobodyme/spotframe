@@ -936,6 +936,26 @@ try {
   check("A dictated note saves like a typed one",
     await until(() => readJSON(path.join(s.home, ".spotframe/reviews", dictRid, "review.json"))?.notes?.[0]?.text === "make the logo bigger", 3000),
     JSON.stringify(readJSON(path.join(s.home, ".spotframe/reviews", dictRid, "review.json"))?.notes));
+  // The runtime can deliver the last phrase after it was told to stop: by then the note is saved or cancelled.
+  const listening = (n) => until(async () => (await sfState(page, "dict")).starts === n && await page.evaluate(() => document.getElementById("micBtn").classList.contains("on")), 2000);
+  await page.evaluate(() => { document.getElementById("v").currentTime = 2; });
+  await sleep(200);
+  await page.click("#micBtn");
+  await listening(2);
+  await say("partial", "too dark");
+  await page.keyboard.press("Enter");
+  await until(async () => (await noteCount(page)) === 2, 3000);
+  await say("final", "too dark here");
+  const afterSave = await field();
+  await page.click("#micBtn");
+  await listening(3);
+  await say("partial", "never mind");
+  await page.keyboard.press("Escape");
+  await say("final", "never mind that");
+  await page.click("#cText");
+  check("Dictated words that arrive after the note was saved or cancelled don't come back in the note field",
+    afterSave === "" && (await field()) === "", `after Return "${afterSave}", after Esc "${await field()}"`);
+  await page.keyboard.press("Escape");
   check("No script errors in the dictation session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

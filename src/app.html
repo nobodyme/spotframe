@@ -1290,17 +1290,22 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("cTarget").textContent = (d ? (d.rect ? "box · " : "frame · ") : "") + short(d ? d.t : v.currentTime);
   }
   // S.note is where note taking stands: none, aiming (after N), dragging a box, or writing. Every state but none holds
-  // the draft, { t, rect }: rect null is the whole frame. The text itself lives in the note field.
-  // Events: write (rect undefined keeps the draft's box; null or a box marks the frame on screen), aim, drag, aside, cancel.
+  // the draft, { t, rect }: rect null is the whole frame, and, once you dictate into it, dict: { base }, the text before
+  // the phrase being heard. The text itself lives in the note field.
+  // Events: write (rect undefined keeps the draft's box; null or a box marks the frame on screen), aim, drag, aside, cancel,
+  // and for dictation, dictate (a new base) and heard (a finished phrase).
   function nextNote(was, ev) {
-    const draft = was.draft || { t: ev.at, rect: null };
+    const draft = was.draft || { t: ev.at, rect: null }, dict = was.dict || null;
     switch (ev.type) {
-      case "write": return { kind: "writing", draft: ev.rect === undefined ? draft : { t: ev.at, rect: ev.rect } };
-      case "aim": return was.kind === "aiming" || was.kind === "dragging" ? was : { kind: "aiming", draft };
-      case "drag": return was.kind === "dragging" ? was : { kind: "dragging", draft, from: ev.from };
+      case "write": return { kind: "writing", draft: ev.rect === undefined ? draft : { t: ev.at, rect: ev.rect }, dict };
+      case "aim": return was.kind === "aiming" || was.kind === "dragging" ? was : { kind: "aiming", draft, dict };
+      case "drag": return was.kind === "dragging" ? was : { kind: "dragging", draft, dict, from: ev.from };
       // Selecting a note or seeking drops a draft with nothing typed. One with text stays in the note field, pinned to its frame.
-      case "aside": return was.kind === "none" ? was : ev.typed ? { kind: "writing", draft } : NO_NOTE;
+      case "aside": return was.kind === "none" ? was : ev.typed ? { kind: "writing", draft, dict } : NO_NOTE;
       case "cancel": return was.kind === "none" ? was : NO_NOTE;
+      // What dictation hears belongs to the note it started in: once that note is saved or cancelled, it's dropped.
+      case "dictate": return was.kind === "none" ? was : { ...was, dict: { base: ev.base } };
+      case "heard": return dict ? { ...was, dict: { base: dict.base + ev.text + " " } } : was;
     }
     return was;
   }
@@ -1313,6 +1318,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   function renderNote(was, ev) {
     const now = S.note, ta = $("cText");
+    if (ev.type === "dictate") return;
+    if (ev.type === "heard") { ta.value = now.dict.base; autosize(); return; }
     if (["write", "aim", "drag"].includes(ev.type)) { v.pause(); setCompare(false); }
     frame.classList.toggle("drawing", now.kind === "aiming" || now.kind === "dragging");
     $("composer").classList.toggle("active", now.kind !== "none");
@@ -2363,14 +2370,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   /* ---------- dictation ---------- */
-  let dictating = false, dictBase = "";
+  let dictating = false;
+  const spaced = (t) => (t && !/\s$/.test(t) ? t + " " : t);
   $("micBtn").onclick = () => {
     if (!S.dict) return;
     if (dictating) { S.dict.stop().catch(() => {}); return; }
-    const cur = $("cText").value;
-    dictBase = cur && !/\s$/.test(cur) ? cur + " " : cur;
-    S.dict.start().catch((e) => { if (e && e.code === "not_granted") $("micBtn").hidden = true; });
     if (S.note.kind === "none" && S.video) note({ type: "write", focus: "field" }); else $("cText").focus();
+    note({ type: "dictate", base: spaced($("cText").value) });
+    S.dict.start().catch((e) => { if (e && e.code === "not_granted") $("micBtn").hidden = true; });
   };
 
   /* ---------- start ---------- */
@@ -2480,8 +2487,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     checkRoutes(); setInterval(checkRoutes, 15000); window.addEventListener("focus", checkRoutes);
     if (dict) {
       $("micBtn").hidden = false;
-      dict.onPartial(({ text }) => { if (dictating) { $("cText").value = dictBase + text; autosize(); } });
-      dict.onFinal(({ text }) => { dictBase += text + " "; $("cText").value = dictBase; autosize(); });
+      dict.onPartial(({ text }) => { if (dictating && S.note.dict) { $("cText").value = S.note.dict.base + text; autosize(); } });
+      dict.onFinal(({ text }) => note({ type: "heard", text }));
       dict.onState(({ state }) => { dictating = state === "listening"; $("micBtn").classList.toggle("on", dictating); $("micBtn").setAttribute("aria-label", dictating ? "Stop dictating" : "Dictate"); });
     }
     if (desk && desk.fs) {
