@@ -2330,6 +2330,15 @@ try {
     (await page.inputValue("#msgText")) === "typed while sending" && JSON.stringify(await draftSaved()) === JSON.stringify(["typed while sending"]),
     `${await page.inputValue("#msgText")} / ${JSON.stringify(await draftSaved())}`);
   await page.fill("#msgText", "");
+  // A later Send with an empty message box leaves the round's message as it was.
+  await page.fill("#msgText", "");
+  await typedNote(page, "edge two");
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note", 3000);
+  { const n = await nSent(); await page.click("#sendBtn"); await until(async () => (await nSent()) === n + 1, 3000); }
+  await sleep(300);
+  check("A second Send with no message keeps the round's message, in review.json and in You said",
+    readJSON(path.join(edgeDir, "review.json"))?.message?.text === "first message" && (await text(page, "#said")) === "You said: first message",
+    `${JSON.stringify(readJSON(path.join(edgeDir, "review.json"))?.message)} / ${await text(page, "#said")}`);
   check("No script errors in the send-edges session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

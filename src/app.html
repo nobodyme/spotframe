@@ -2418,9 +2418,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.sentAt = Date.now();
     // The screen follows this review's round from now on: the one it followed for the review this version answers ends.
     if (was && was.id !== rid) roundEvent(was.id, { type: "end" });
-    roundEvent(rid, { type: "send", name, path: S.video.path, at: S.sentAt, said: message, reply: reply !== null });
-    // review.json keeps the message for the whole round; a reply goes in its own comment.
-    if (reply === null) S.message = message ? { text: message, at: new Date(S.sentAt).toISOString() } : null;
+    // review.json keeps the message for the whole round, until a new one replaces it; a reply goes in its own comment.
+    if (reply === null && message) S.message = { text: message, at: new Date(S.sentAt).toISOString() };
+    // "You said" shows the reply, or the round's message.
+    roundEvent(rid, { type: "send", name, path: S.video.path, at: S.sentAt, said: reply !== null ? message : S.message ? S.message.text : null, reply: reply !== null });
     S.lastSent = sentSnapshot();
     const saved = save(); render();
     const text = reply !== null ? replyText(reply, u, !!prevList, message, acked) : commentText(u, !!prevList, message, acked);
