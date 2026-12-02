@@ -385,7 +385,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <div class="ov" id="ov"></div>
     </div>
     <div class="composer" id="composer" hidden>
-      <span class="target" id="cTarget">00:00:00:00</span>
+      <span class="target" id="cTarget">00:00:00</span>
       <textarea id="cText" rows="1" placeholder="Write a note at this frame…  or drag on the picture to box an area"></textarea>
       <button class="ic" id="micBtn" hidden aria-label="Dictate" title="Dictate">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M3.2 7.5a4.8 4.8 0 0 0 9.6 0M8 12.4v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
@@ -418,7 +418,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         <button class="ib" id="backFrame" title="Back one frame (,)" aria-label="Back one frame" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button class="ib play" id="playBtn" aria-label="Play" disabled><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" id="playIco"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg></button>
         <button class="ib" id="fwdFrame" title="Forward one frame (.)" aria-label="Forward one frame" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <div class="tcbox"><span id="tcNow" style="color:var(--t1)">00:00:00:00</span> <span>/ <span id="tcDur">00:00:00:00</span></span></div>
+        <div class="tcbox"><span id="tcNow" style="color:var(--t1)">00:00:00</span> <span>/ <span id="tcDur">00:00:00</span></span></div>
       </div>
       <div class="r">
         <button class="rate" id="rateBtn" title="Playback speed" disabled>1×</button>
@@ -568,7 +568,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const f = Math.floor((t || 0) * fps + 1e-6), s = Math.floor(f / nominal);
     return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f % nominal)}`;
   }
-  const short = (t) => tc(t).replace(/^00:/, "");
+  // On screen, one format everywhere: MM:SS:FF for a video under an hour, the full HH:MM:SS:FF for a longer one.
+  // What is saved and sent to Claude is always the full tc().
+  const short = (t) => (S.video && S.video.duration >= 3600 ? tc(t) : tc(t).slice(3));
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
   const slug = (s) => s.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "video";
   // Review ids stay in plain characters (they're folder names, and Claude passes them to the helper). A name with
@@ -726,7 +728,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     label.append(el("span", null, name.length > 18 ? name.slice(0, -10) : ""), el("b", null, (name.length > 18 ? name.slice(-10) : name) + ext));
     label.title = meta.path || meta.name;
     ["playBtn", "backFrame", "fwdFrame", "rateBtn"].forEach((id) => { $(id).disabled = false; });
-    $("tcDur").textContent = tc(v.duration);
+    $("tcDur").textContent = short(v.duration);
     $("hintMeta").textContent = `${v.videoWidth}×${v.videoHeight} · ${+S.fps.toFixed(3)} fps${S.fpsKnown ? "" : " (assumed)"}`;
     seekEl.setAttribute("aria-valuemax", String(Math.round(v.duration)));
     $("toast").hidden = true;
@@ -1629,9 +1631,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   function showTime() {
     const d = v.duration || 0, t = v.currentTime || 0, p = d ? (t / d) * 100 : 0;
-    $("tcNow").textContent = tc(t);
+    $("tcNow").textContent = short(t);
     $("fill").style.width = p + "%"; $("past").style.width = p + "%"; $("head").style.left = p + "%";
-    seekEl.setAttribute("aria-valuenow", String(Math.round(t))); seekEl.setAttribute("aria-valuetext", tc(t));
+    seekEl.setAttribute("aria-valuenow", String(Math.round(t))); seekEl.setAttribute("aria-valuetext", short(t));
     if (S.mode === "idle") updateTarget();
   }
   (function loop() { if (!v.paused) showTime(); requestAnimationFrame(loop); })();
@@ -2225,7 +2227,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const showFolder = () => { if (!S.id) return; S.fs.mkdir(dirOf(S.id), { recursive: true }).then(() => S.desk.shell.showItemInFolder(dirOf(S.id))).catch((e) => toast(errText(e))); };
   const showFrame = (rid, n) => S.desk.shell.showItemInFolder(dirOf(rid) + "/" + n.frame).catch((e) => toast("Couldn't show the frame: " + errText(e)));
   // A menu pick isn't a click in the page, so the browser clipboard may refuse it; pbcopy doesn't.
-  const copyTimecode = (tc) => S.desk.childProcess.exec("pbcopy", { input: tc }).then((r) => toast(r.code === 0 ? "Copied " + tc : "Couldn't copy the timecode.")).catch(() => toast("Couldn't copy the timecode."));
+  const copyTimecode = (tc) => S.desk.childProcess.exec("pbcopy", { input: tc }).then((r) => toast(r.code === 0 ? "Timecode copied." : "Couldn't copy the timecode.")).catch(() => toast("Couldn't copy the timecode."));
   function noteMenu(li, items) {
     li.addEventListener("contextmenu", (e) => {
       if (!(S.desk && S.desk.Menu && S.fs)) return;
