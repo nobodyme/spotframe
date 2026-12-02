@@ -140,11 +140,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .btn.route.fail .rdot { background: var(--warn); box-shadow: none; }
 .btn.route .fail { color: var(--warn); }
 /* Beside a Send that couldn't reach Claude Code: copy it to paste instead. */
-.sendrow:has(#routeCopy:not([hidden])) .btn.route { width: auto; flex: 1; margin-right: 0; }
+.sendrow:has(#routeCopy:not([hidden]), #routeTurnOn:not([hidden])) .btn.route { width: auto; flex: 1; margin-right: 0; }
 /* A failure is read whole: it wraps rather than being cut. */
 .btn.route.fail { height: auto; min-height: 28px; padding-top: 3px; padding-bottom: 3px; }
 .btn.route .w.fail { white-space: normal; line-height: 1.35; }
-#routeCopy { flex: none; height: 24px; margin-top: -4px; padding: 0 8px; font-size: 12px; }
+#routeCopy, #routeTurnOn { flex: none; height: 24px; margin-top: -4px; padding: 0 8px; font-size: 12px; }
 .pop .lbl { font-size: 11px; font-weight: 600; color: var(--t3); margin-bottom: -4px; }
 .pop .btn.pick { background: var(--raised); color: var(--t1); }
 .pop .btn.pick:hover { background: var(--hover); }
@@ -525,6 +525,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <div class="sendrow">
         <button class="btn route" id="routeBtn" aria-haspopup="dialog" aria-expanded="false" title="Where Send goes"><span class="rdot" aria-hidden="true"></span><span class="w" id="routeLabel">Sends to <b>Claude Code</b></span><span class="w fail" id="routeFail" hidden></span><span class="info" aria-hidden="true">i</span></button>
         <button class="btn sec" id="routeCopy" hidden>Copy for Claude</button>
+        <button class="btn sec" id="routeTurnOn" hidden>Turn on</button>
       </div>
       <textarea class="msg" id="msgText" rows="2" placeholder="Message to Claude (optional): what these changes are about as a whole" aria-label="Message to Claude"></textarea>
       <button class="btn pri send" id="sendBtn" disabled>Send to Claude</button>
@@ -1138,8 +1139,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // The notes that couldn't be read go beside the new ones, not under them.
       if (aside) await S.fs.copyFile(dir + "/review.json", `${dir}/review-unreadable-${Date.now()}.json`);
       await S.fs.writeFile(dir + "/review.json", JSON.stringify(data, null, 2), "utf8");
-    } catch (e) { if (aside && S.screenN === screen) S.unreadable = true; console.warn(e); saveFailed("Couldn't save your notes. They stay on screen, and Spotframe tries again with your next change.", save); }
+    } catch (e) { if (aside && S.screenN === screen) S.unreadable = true; console.warn(e); saveFailed("Couldn't save your notes. They stay on screen, and Spotframe tries again with your next change.", save); notePending(); return false; }
     notePending();
+    return true;
   }
 
   /* ---------- dialogs, sheets and popovers ---------- */
@@ -1909,6 +1911,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Saving frees the note field at once, so the next note can start straight away; the
   // frame is grabbed first, and the slow part (encoding, writing to disk) runs in order behind.
   let saveQueue = Promise.resolve();
+  const framesLeft = new Map();   // "<review>/<note>" → writes that note's frame picture again
   function saveNote() {
     if (S.note.kind !== "writing") return;
     const text = $("cText").value.trim();
@@ -1928,8 +1931,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         await S.fs.mkdir(dirOf(rid) + "/frames", { recursive: true });
         await S.fs.writeFile(dirOf(rid) + "/" + saved.frame, new Uint8Array(await blob.arrayBuffer()));
       };
+      // A frame picture that couldn't be written is tried again when access comes back, and before a Send.
+      const again = async () => { await writeFrame(); framesLeft.delete(rid + "/" + id); };
       try { await writeFrame(); }
-      catch (e) { console.warn(e); saveFailed("Couldn't save this note's frame picture. The note is kept, but Claude won't see the picture.", writeFrame); }
+      catch (e) { console.warn(e); framesLeft.set(rid + "/" + id, again); saveFailed("Couldn't save this note's frame picture. The note is kept, but Claude won't see the picture.", again); }
       if (S.screenN !== screen) return;
       S.notes.push(saved); S.notes.sort((a, b) => a.t - b.t);
       await save(); render();
@@ -2052,6 +2057,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("routeBtn").classList.toggle("fail", !!f);
     $("routeLabel").hidden = !!f; $("routeFail").hidden = !f; $("routeFail").textContent = f;
     $("routeCopy").hidden = !(fail && fail.copy && routeKind() === "code" && !sendingHere());
+    $("routeTurnOn").hidden = !(fail && fail.access);
     // With nothing sent straight from here (claudeHere null: not asked yet), a copied review Claude has reported on was
     // picked up: the line says so until its round ends.
     const r = shownRound(), picked = routeKind() === "copy" && !!r && r.via === "copy" && !!r.report && r.phase !== "opened" && r.phase !== "sending";
@@ -2679,7 +2685,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const screen = S.screenN;
     sendHeld = true;
     try { await saveQueue; } finally { sendHeld = false; }
-    if (S.screenN === screen && !sendingHere()) sendNow(kind);
+    // Resolves once the review is saved and on its way, or the Send has failed.
+    if (S.screenN === screen && !sendingHere()) await sendNow(kind);
   }
   function sendNow(kind) {
     commitEdit();
@@ -2726,10 +2733,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       roundEvent(rid, { type: "sent", via, prompt }); render();
     };
     // On screen, the line over the message box says it, once: no toast. Off screen, a toast says which video's review didn't go.
-    const fail = async (short, offerCopy = false) => {
+    const fail = async (short, offerCopy = false, access = false) => {
       const here = S.id === rid;
       let msg = null;
-      S.sendFail = { id: rid, text: short, copy: offerCopy };
+      S.sendFail = { id: rid, text: short, copy: offerCopy, access };
       // A Send that didn't go leaves the round before it as it was: Claude may still be working on that one.
       if (here) { S.sentAt = prevSent; S.message = prevMessage; S.lastSent = prevList; save(); }
       else {
@@ -2746,27 +2753,36 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       }
       roundEvent(rid, { type: "sendFailed", here }); render(); if (msg) toast(msg, 7000);
     };
-    if (kind === "code") {
-      S.comments.anchorFor($("side"))
-        .then((anchor) => S.comments.sendToClaude({ anchor, text }))
-        .then(() => sent("code"))
-        .catch((e) => {
+    let going; const onItsWay = new Promise((res) => { going = res; });
+    (async () => {
+      // Claude is told review.json has every note in full and frames/ a picture for each: nothing goes out until they're
+      // saved. A frame picture that failed before is tried once more. If saving fails, the Send fails.
+      let ok = await saved;
+      for (const [k, again] of [...framesLeft]) if (k.startsWith(rid + "/")) ok = (await again().then(() => true, (e) => { console.warn(e); return false; })) && ok;
+      if (!ok) {
+        const off = !!S.desk && (await accessState(S.desk)) !== "granted";
+        fail(off ? ACCESS_OFF : "Couldn't save your notes. Not sent.", false, off);
+        return going();
+      }
+      going();
+      if (kind === "code") {
+        try { await S.comments.sendToClaude({ anchor: await S.comments.anchorFor($("side")), text }); }
+        catch (e) {
           // Declining the desktop app's "comment as you" prompt isn't a connection problem: say what to do instead.
           const why = `${(e && e.code) || ""} ${errText(e)}`;
           if (/consent_required/.test(why)) fail("Not sent. Press Send again and choose Allow.");
           else fail("Couldn't reach Claude Code. Not sent.", true);
           checkRoutes();
-        });
-      return;
-    }
-    copy(prompt);
-    (async () => {
-      try {
-        await saved;
-        if (reply === null) await S.fs.writeFile(DONE, done, "utf8");
-        sent("copy", prompt);
-      } catch (e) { console.warn(e); fail("Couldn't save your notes for Claude. Try again."); }
+          return;
+        }
+        return sent("code");
+      }
+      copy(prompt);
+      try { if (reply === null) await S.fs.writeFile(DONE, done, "utf8"); }
+      catch (e) { console.warn(e); return fail("Couldn't save your notes. Not sent."); }
+      sent("copy", prompt);
     })();
+    return onItsWay;
   }
 
   // Copy again: the prompt for the round on screen that went out as one.
@@ -3247,13 +3263,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Turn on. Once it's on again (Turn on, or Spotframe → Permissions and back to the window), the bar goes and the
   // saves that failed run again.
   let accessRetry = [];
+  const ACCESS_OFF = "Spotframe's file access is off, so your notes can't be saved.";
   async function saveFailed(text, retry) {
     if (!S.desk || (await accessState(S.desk)) === "granted") return alertMsg(text);
     accessRetry.push(retry);
-    banner("Spotframe's file access is off, so your notes can't be saved.", "Turn on", async () => { await requestAccess(); accessBack(); });
+    banner(ACCESS_OFF, "Turn on", async () => { await requestAccess(); accessBack(); });
   }
+  // A Send stopped because file access was off has the same Turn on beside its line.
+  $("routeTurnOn").onclick = async () => { await requestAccess(); accessBack(); };
   async function accessBack() {
-    if (!accessRetry.length || (await accessState(S.desk)) !== "granted") return;
+    if (!S.desk || (await accessState(S.desk)) !== "granted") return;
+    // The line that said file access was off goes: Send can go now.
+    if (S.sendFail && S.sendFail.access) { S.sendFail = null; renderSend(); }
+    if (!accessRetry.length) return;
     const todo = accessRetry; accessRetry = [];
     banner(null);
     for (const f of todo) await f().catch((e) => console.warn(e));

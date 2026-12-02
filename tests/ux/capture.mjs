@@ -178,6 +178,10 @@ await run("A", "file access lost", async () => {
   await waitAlert(page, /file access is off/);
   await A(page, "access-lost-bar", "File access was turned off while the app ran: the error bar says notes can't be saved, with Turn on.", "turning file access off with a video open, then adding a note.");
   await small(page, () => shot("K", page, "small-access-lost-bar", "The file-access-off bar, in the smallest window.", "resizing to 960×600."));
+  await page.click("#sendBtn");
+  await need(until(() => visible(page, "#routeTurnOn"), 4000), "Turn on over the message box"); await settle(page);
+  await A(page, "send-access-off", "Send with file access off: nothing is posted; the line over the message box says file access is off, with Turn on beside it, and Send keeps its label.", "pressing Send with file access off.");
+  await small(page, () => shot("K", page, "small-send-access-off", "Send with file access off, in the smallest window.", "resizing to 960×600."));
   await done(s, "file access lost");
 });
 

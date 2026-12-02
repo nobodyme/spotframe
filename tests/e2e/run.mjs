@@ -1089,6 +1089,33 @@ try {
     await until(async () => !(await visible(page, "#banner")) && readJSON(path.join(lostDir() || "/none", "review.json"))?.notes.length === 1
       && fs.readdirSync(path.join(lostDir(), "frames")).length === 1, 3000),
     `${await text(page, "#banner")} / ${lostDir() && fs.existsSync(path.join(lostDir(), "review.json")) ? fs.readFileSync(path.join(lostDir(), "review.json"), "utf8").slice(0, 200) : "no review"}`);
+  // Send goes only once the review and its frames are saved: with file access off, nothing is posted and nothing is marked sent.
+  await page.evaluate(() => window.__sf.setAccess("denied"));
+  await typedNote(page, "written with access off");
+  await until(async () => (await text(page, "#bannerText")) === "Spotframe's file access is off, so your notes can't be saved.", 3000);
+  const nOff = (await comments(page)).length;
+  await page.click("#sendBtn");
+  check("With file access off, Send posts nothing: the line over the message box says so with Turn on, and no note is marked sent",
+    await until(async () => (await text(page, "#routeFail")) === "Spotframe's file access is off, so your notes can't be saved." && (await visible(page, "#routeTurnOn")) && (await text(page, "#sendBtn")) === "Send 2 notes", 3000)
+      && (await comments(page)).length === nOff && (await page.locator("#noteList .sentmark").count()) === 0,
+    `${await text(page, "#routeFail")} / ${await visible(page, "#routeTurnOn")} / ${await text(page, "#sendBtn")} / ${(await comments(page)).length - nOff} posted`);
+  await page.evaluate(() => window.__sf.setAccess("granted"));
+  await page.click("#routeTurnOn");
+  await until(async () => !(await visible(page, "#routeFail")) && !(await visible(page, "#banner")), 3000);
+  await page.click("#sendBtn");
+  check("Turned back on, Send posts the review, with both notes and their frames saved first",
+    await until(async () => (await comments(page)).length === nOff + 1, 3000) && readJSON(path.join(lostDir(), "review.json"))?.notes.length === 2 && fs.readdirSync(path.join(lostDir(), "frames")).length === 2,
+    `${(await comments(page)).length - nOff} posted / ${readJSON(path.join(lostDir(), "review.json"))?.notes.length} notes / ${fs.readdirSync(path.join(lostDir(), "frames")).length} frames`);
+  // Any other failure to save the review stops the Send too.
+  await typedNote(page, "the save breaks");
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note", 3000);
+  await page.evaluate(() => { const b = window.__fsBridge; window.__fsBridge = (op, p, arg) => (op === "writeFile" && /review\.json$/.test(p) ? Promise.reject(new Error("EIO: disk on fire")) : b(op, p, arg)); window.__unbreak = () => { window.__fsBridge = b; }; });
+  const nBroke = (await comments(page)).length;
+  await page.click("#sendBtn");
+  check("When the review can't be saved, Send posts nothing and the line says Couldn't save your notes. Not sent.",
+    await until(async () => (await text(page, "#routeFail")) === "Couldn't save your notes. Not sent." && (await text(page, "#sendBtn")) === "Send 1 new note", 3000) && (await comments(page)).length === nBroke,
+    `${await text(page, "#routeFail")} / ${await text(page, "#sendBtn")}`);
+  await page.evaluate(() => window.__unbreak());
   check("No script errors in the access-lost session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
