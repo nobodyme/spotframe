@@ -2305,12 +2305,23 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // In the installed app one ⌘B press can reach both this page and the View menu's item, so a toggle
   // from one of them right after a toggle from the other is the same press.
   const lastToggle = { key: 0, menu: 0 };
+  let notesBack = null;   // the notes field you were typing in when ⌘B hid them
   function toggleNotes(from) {
     const now = performance.now(), other = from === "key" ? "menu" : from === "menu" ? "key" : null;
     if (other && now - lastToggle[other] < 250) return;
     if (from in lastToggle) lastToggle[from] = now;
+    // Hiding the notes while typing in one of their fields gives the keyboard to the player; showing them gives it back
+    // (a reason field is found again by its note, as the list may have been redrawn meanwhile).
+    const a = document.activeElement, typing = !!a && $("side").contains(a) && a.matches("textarea, input");
     // The notes panel button looks on while the panel shows.
-    const on = $("app").classList.toggle("focus"); $("focusBtn").setAttribute("aria-pressed", String(!on)); requestAnimationFrame(fit); buildMenu();
+    const on = $("app").classList.toggle("focus");
+    if (on && typing) { notesBack = a.matches("textarea.why") ? { why: a.closest("li").dataset.id } : { el: a }; stage.focus({ preventScroll: true }); }
+    else if (!on && notesBack) {
+      // Only when you show them, and only if the keyboard is still where hiding put it: nothing Claude does moves it.
+      const b = notesBack.why ? $("prevList").querySelector(`li[data-id="${notesBack.why}"] textarea.why`) : notesBack.el, now = document.activeElement;
+      notesBack = null;
+      if (from && (!now || now === stage || now === document.body) && b && b.isConnected && !b.disabled) b.focus({ preventScroll: true });
+    } $("focusBtn").setAttribute("aria-pressed", String(!on)); requestAnimationFrame(fit); buildMenu();
     $("hkNotes").lastChild.textContent = on ? "Show notes" : "Hide notes";
     renderPanelDot();
   }

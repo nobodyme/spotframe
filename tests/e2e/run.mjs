@@ -2884,6 +2884,18 @@ try {
     await until(async () => (await page.getAttribute("#focusBtn", "title")) === "Show notes · new version ready (⌘B)", 2000), await page.getAttribute("#focusBtn", "title"));
   await page.keyboard.press("Meta+b");
   await page.click("#readyX");
+  // ⌘B while typing in the message box: hiding the notes gives the keyboard to the player; showing them gives it back.
+  await page.click("#msgText");
+  await page.keyboard.type("abc");
+  await page.keyboard.press("Meta+b");
+  const focusNow = () => page.evaluate(() => document.activeElement && (document.activeElement.id || document.activeElement.tagName));
+  check("⌘B while typing in the message box hides the notes and gives the keyboard to the player",
+    await until(async () => !(await visible(page, "#side")) && (await focusNow()) === "stage", 2000), await focusNow());
+  await page.keyboard.press("Meta+b");
+  await page.keyboard.type("d");
+  check("⌘B again shows the notes and puts the keyboard back in the message box",
+    await until(async () => (await visible(page, "#side")) && (await focusNow()) === "msgText", 2000) && (await page.inputValue("#msgText")) === "abcd", `${await focusNow()} / ${await page.inputValue("#msgText")}`);
+  await page.fill("#msgText", "");
   // A note written in the note field but not added yet counts: Send names it, and adds it first.
   await page.click("#cText");
   await page.keyboard.type("   ");
