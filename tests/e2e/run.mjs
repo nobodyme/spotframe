@@ -45,7 +45,8 @@ const text = (page, sel) => page.textContent(sel).then((t) => (t || "").trim()).
 const noteCount = (page) => page.locator("#noteList > li").count();
 async function openVideo(page, file) {
   await page.evaluate((f) => { window.__sf.nextPick = f; }, file);
-  await page.click("#openBtn");
+  // On the start screen Open video… is in the card; with a video open, in the title bar.
+  await page.click((await visible(page, "#openBtn")) ? "#openBtn" : '#empty button:visible:has-text("Open video…")');
   return until(() => page.evaluate(() => { const v = document.getElementById("v"); return v && v.readyState >= 2 && !document.getElementById("frame").hidden; }), 8000);
 }
 async function focusStage(page) { await page.focus("#stage"); }
@@ -128,13 +129,19 @@ try {
   // The start screen lists only the steps that still need you, then a video. With none left it's the plain drop screen.
   const plainStart = async () => !(await visible(page, "#startList")) && (await visible(page, "#emptyOpen"));
   const startSteps = () => page.$$eval("#startList li", (lis) => lis.map((li) => [li.className, li.querySelector("b").textContent, [...li.querySelectorAll(".acts button")].map((b) => b.textContent).join("+")].join(" | ")));
-  check("Before Claude Code is set up, the start screen offers the setup or Skip, then Open video; file access, already on, isn't listed",
-    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Skip+Set up…", "now | Open a video | Open video…"]), 3000),
+  check("Before Claude Code is set up, the start screen offers the setup or Not now, then Open video; file access, already on, isn't listed",
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up…", "now | Open a video | Open video…"]), 3000),
     JSON.stringify(await startSteps()));
   check("There's no setup banner over the start screen any more", !(await visible(page, "#banner")), await text(page, "#banner"));
-  const hint = await text(page, ".hint");
-  check("Hint bar lists the shortcuts", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Hide notes"].every((k) => hint.includes(k)), hint);
-  check("Send's destination reads Sends to Claude Code, with an info icon that says it opens more", (await until(async () => (await text(page, "#routeLabel")) === "Sends to Claude Code", 3000)) && (await visible(page, "#routeBtn .info")), await text(page, "#routeLabel"));
+  // The shortcut bar shows only the shortcuts that apply; the Keyboard Shortcuts sheet keeps them all.
+  const hintShown = () => page.$$eval(".hint .hkeys > span", (ss) => ss.filter((x) => !x.hidden).map((x) => x.textContent.trim()).join(" | "));
+  const keysList = await text(page, "#keysList");
+  check("The Keyboard Shortcuts sheet lists every shortcut", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Next that needs you", "Hide notes"].every((k) => keysList.includes(k)), keysList);
+  // With no video, the start screen is the title bar and the card: nothing that only works on a video.
+  const startBits = () => page.evaluate(() => ["#empty", ".deck", ".hint", "#side", "#skillBtn", "#openBtn"].map((q) => {
+    const e = document.querySelector(q), r = e.getBoundingClientRect(); return q + ":" + (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"); }).join(" "));
+  check("The start screen shows only the logo and the card: no transport, shortcut bar, notes panel, Attach skill or second Open video…",
+    await until(async () => (await startBits()) === "#empty:true .deck:false .hint:false #side:false #skillBtn:false #openBtn:false", 2000), await startBits());
   check("Send is disabled with no video", await page.isDisabled("#sendBtn"));
   check("A Dock badge left from an earlier run clears when nothing is left to check", await until(async () => (await sfState(page, "badge")) === "", 2000), await sfState(page, "badge"));
   await shot(page, "01-launch");
@@ -163,9 +170,10 @@ try {
   const RULES = ["Read(~/.spotframe/**)", "Edit(~/.spotframe/**)", "Bash(sh ~/.claude/skills/spotframe/spotframe.sh *)"];
   fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
   fs.writeFileSync(settingsFile, JSON.stringify({ model: "opus", permissions: { allow: ["Bash(ls)"], deny: ["Read(./.env)"] } }, null, 2));
+  // The start screen has no skill menu: the setup sheet opens from Help, as it does at any time.
   const runSetup = async () => {
-    await page.click("#skillBtn");
-    await page.click("#setupBtn");
+    await clickMenu(page, ["Help", "Set Up Claude Code…"]);
+    await until(() => visible(page, "#setup"), 2000);
     await page.click("#setupWrite");
   };
   await runSetup();
@@ -177,19 +185,36 @@ try {
   check("Set up installs the guide and its helper",
     fs.existsSync(path.join(s.home, ".claude/skills/spotframe/SKILL.md")) && fs.existsSync(path.join(s.home, ".claude/skills/spotframe/spotframe.sh"))
     && fs.readFileSync(path.join(s.home, ".claude/skills/spotframe/spotframe.sh"), "utf8") === fs.readFileSync(path.join(BUILD, "spotframe.sh"), "utf8"));
-  check("Once set up, the skill menu says Claude is ready", await until(async () => (await text(page, "#guideText")).includes("ready"), 2000), await text(page, "#guideText"));
+  check("Once set up, the skill menu has no setup row (Help → Set Up Claude Code… still opens the sheet)", await until(() => page.$eval("#guideRow", (e) => e.hidden), 2000), await text(page, "#guideRow"));
   check("Once set up, nothing is left to decide and the start screen is the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
+  // Reopened when everything is in place, the sheet is no request: each permission is marked as on.
+  await clickMenu(page, ["Help", "Set Up Claude Code…"]);
+  const readySheet = await until(() => visible(page, "#setup"), 2000) && await page.evaluate(() => ({
+    on: ["permNotes", "permOpen"].map((id) => !!document.querySelector(`#${id} .ontag`)?.offsetParent),
+    intro: document.getElementById("setupIntro").textContent, buttons: [...document.querySelectorAll("#setup .sf button")].filter((b) => b.offsetParent).map((b) => b.textContent) }));
+  check("With everything set up, the sheet marks both permissions On, says Claude Code has them, and offers only Done",
+    !!readySheet && readySheet.on.join() === "true,true" && /^Claude Code has two permissions/.test(readySheet.intro) && readySheet.buttons.join() === "Done", JSON.stringify(readySheet));
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await runSetup();
   await sleep(300);
   check("Setting up again adds no duplicate rules", readJSON(settingsFile)?.permissions.allow.length === 4, JSON.stringify(readJSON(settingsFile)));
   await page.keyboard.press("Escape");
   fs.writeFileSync(settingsFile, "{ not json");
-  await runSetup();
-  check("A settings file that isn't valid JSON is left as it is, and the sheet says so",
-    await until(async () => (await text(page, "#setupState")).includes("isn't valid JSON"), 2000) && fs.readFileSync(settingsFile, "utf8") === "{ not json",
-    await text(page, "#setupState"));
-  await page.click("#setupClose");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  check("A settings file that can't be read gets a start-screen row in plain words, without the path or \"JSON\", and Not now",
+    await until(async () => /^Claude Code's settings file is damaged.*Claude Code will ask you each time instead/.test(await text(page, "#startList li:first-child .w")), 2000)
+      && (await startSteps())[0].endsWith("| Not now+Details…")
+      && !/json|~\//i.test(await text(page, "#startList")), await text(page, "#startList"));
+  await clickMenu(page, ["Help", "Set Up Claude Code…"]);
+  const badSheet = async () => (await until(() => visible(page, "#setup"), 2000)) && page.evaluate(() => ({
+    text: document.querySelector("#setup .sbody").innerText, buttons: [...document.querySelectorAll("#setup .sf button")].filter((b) => b.offsetParent).map((b) => b.textContent) }));
+  const bad = await badSheet();
+  check("With that file, the setup sheet offers no Allow: it says the file is damaged and Claude Code will ask each time, with one button to close and the path on a line of its own",
+    !!bad && JSON.stringify(bad.buttons) === '["OK"]' && /^Claude Code's settings file is damaged\n/.test(bad.text) && /will ask you each time instead/.test(bad.text)
+      && /\n.*~\/\.claude\/settings\.json/.test(bad.text) && !/Allow|valid JSON|two permissions/.test(bad.text), JSON.stringify(bad));
+  await page.click("#setupWrite");
+  check("OK closes it and leaves the file as it is", await until(async () => !(await visible(page, "#setup")), 2000) && fs.readFileSync(settingsFile, "utf8") === "{ not json");
   // Rules in place, guide out of date (a new Spotframe version changed it): it updates itself, no step to click.
   fs.writeFileSync(settingsFile, JSON.stringify({ permissions: { allow: RULES } }, null, 2));
   const guideFile = path.join(s.home, ".claude/skills/spotframe/SKILL.md");
@@ -203,16 +228,18 @@ try {
   fs.writeFileSync(settingsFile, JSON.stringify({ permissions: { allow: RULES.slice(0, 2) } }, null, 2));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   check("A rule the earlier setup lacked brings the step back, naming only what's new",
-    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Allow one more thing for Claude Code | Later+Review…", "now | Open a video | Open video…"]), 3000)
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Allow one more thing for Claude Code | Not now+Review…", "now | Open a video | Open video…"]), 3000)
       && (await text(page, "#startList li:first-child")).includes("show you each new version") && !(await text(page, "#startList li:first-child")).includes("read your notes"),
     JSON.stringify(await startSteps()));
-  await page.click('#startList li:first-child button:has-text("Later")');
-  check("Later skips it, and the start screen goes back to the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
-  await page.click("#skillBtn");
-  check("A skipped setup is still offered in the skill menu", (await text(page, "#setupBtn")) === "Review", await text(page, "#setupBtn"));
-  await page.click("#setupBtn");
+  await page.click('#startList li:first-child button:has-text("Not now")');
+  check("Not now skips it, and the start screen goes back to the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
+  check("A skipped setup can still be opened from Help → Set Up Claude Code…", !!(await menuItem(page, ["Help", "Set Up Claude Code…"]))?.enabled);
+  await clickMenu(page, ["Help", "Set Up Claude Code…"]);
   check("The sheet marks the new permission as New, and only that one",
     await until(async () => (await visible(page, "#setup")) && (await page.evaluate(() => document.getElementById("permOpen").classList.contains("new") && !document.getElementById("permNotes").classList.contains("new"))), 2000));
+  const oneNew = await page.evaluate(() => ({ intro: document.getElementById("setupIntro").textContent, on: ["permNotes", "permOpen"].map((id) => !!document.querySelector(`#${id} .ontag`)?.offsetParent).join() }));
+  check("With one permission new, the sheet says one more, not two, and marks the other On",
+    /^Claude Code gets one more permission,/.test(oneNew.intro) && oneNew.on === "true,false", JSON.stringify(oneNew));
   await page.click("#scriptMore");
   check("What the script does opens a plain summary", await visible(page, "#scriptExplain") && (await text(page, "#scriptExplain")).includes("Wait for you"), await text(page, "#scriptExplain"));
   await page.click("#setupWrite");
@@ -226,8 +253,19 @@ try {
   const rid = reviewIdFor(CLIP);
   const rdir = path.join(s.home, ".spotframe/reviews", rid);
   check("The file name shows in the title bar", (await text(page, "#fileLabel")).includes("clip"), await text(page, "#fileLabel"));
-  check("Duration reads 00:00:04:00", (await text(page, "#tcDur")) === "00:00:04:00", await text(page, "#tcDur"));
+  check("Duration reads 00:04:00: a video under an hour shows minutes, seconds and frames", (await text(page, "#tcDur")) === "00:04:00", await text(page, "#tcDur"));
   check("The note field shows under the picture", await visible(page, "#composer"));
+  check("On a first version with nothing else waiting, the shortcut bar leaves out Compare last render and Next that needs you",
+    await until(async () => { const h = await hintShown(); return !/Compare last render|Next that needs you/.test(h) && /Hide notes/.test(h); }, 2000), await hintShown());
+  check("With a video open, the transport, shortcut bar, notes panel, Attach skill and Open video… are back",
+    (await startBits()) === "#empty:false .deck:true .hint:true #side:true #skillBtn:true #openBtn:true", await startBits());
+  check("Send's destination reads Sends to Claude Code, with an info icon that says it opens more", (await until(async () => (await text(page, "#routeLabel")) === "Sends to Claude Code", 3000)) && (await visible(page, "#routeBtn .info")), await text(page, "#routeLabel"));
+  // Where Send goes says what Send will do and what you can do about it, without words only developers know.
+  const JARGON = /\/artifacts|app's link|app's comments|review comment/i;
+  await page.click("#routeBtn");
+  check("Where Send goes, with a session attached, says in plain words where the notes go and how to use another session",
+    await until(async () => /^Your notes go to the Claude Code session/.test(await text(page, "#routeText")) && /another session/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+  await page.click("#routeBtn");
   const tops = await until(async () => {
     const t = await page.evaluate(() => ["#frame", "#side", ".top", "#openBtn"].map((q) => document.querySelector(q).getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), h: Math.round(r.height) })));
     return Math.abs(t[0].top - t[1].top) <= 1 ? t : null;
@@ -240,11 +278,11 @@ try {
   section = "Playback";
   await focusStage(page);
   for (let i = 0; i < 15; i++) await page.keyboard.press(".");
-  check("Fifteen presses of . step to 00:00:00:15", await until(async () => (await text(page, "#tcNow")) === "00:00:00:15", 3000), await text(page, "#tcNow"));
+  check("Fifteen presses of . step to 00:00:15", await until(async () => (await text(page, "#tcNow")) === "00:00:15", 3000), await text(page, "#tcNow"));
   await page.keyboard.press(",");
-  check(", steps back one frame", await until(async () => (await text(page, "#tcNow")) === "00:00:00:14", 3000), await text(page, "#tcNow"));
+  check(", steps back one frame", await until(async () => (await text(page, "#tcNow")) === "00:00:14", 3000), await text(page, "#tcNow"));
   await page.keyboard.press("ArrowRight");
-  check("→ jumps one second", await until(async () => (await text(page, "#tcNow")).startsWith("00:00:01:1"), 3000), await text(page, "#tcNow"));
+  check("→ jumps one second", await until(async () => (await text(page, "#tcNow")).startsWith("00:01:1"), 3000), await text(page, "#tcNow"));
   await page.keyboard.press("Space");
   const playing = await until(() => page.evaluate(() => !document.getElementById("v").paused), 2000);
   await page.keyboard.press("Space");
@@ -261,6 +299,13 @@ try {
   const n1 = review && review.notes[0];
   check("The boxed note is saved to disk with its box and timecode", n1 && n1.rect && n1.rect.w > 0.2 && n1.tc === "00:00:00:15", JSON.stringify(n1));
   check("Its frame picture is saved to disk", n1 && fs.existsSync(path.join(rdir, n1.frame)));
+  // One timecode format on screen: a video under an hour drops the hours everywhere, the transport included.
+  // What is saved and sent to Claude keeps the full HH:MM:SS:FF.
+  await page.hover("#seek");
+  const shownTimes = { transport: await text(page, "#tcNow"), list: await text(page, "#noteList > li:first-child .meta > span:nth-child(2)"), hover: await text(page, "#hoverTc") };
+  check("The transport, the notes list and the seek-bar hover all read MM:SS:FF on a video under an hour",
+    shownTimes.transport === "00:00:15" && shownTimes.list === "00:00:15" && /^\d\d:\d\d:\d\d$/.test(shownTimes.hover), JSON.stringify(shownTimes));
+  await page.mouse.move(5, 300);
   check("The review records where the video is on disk, for Claude", review?.video?.path === CLIP, JSON.stringify(review?.video));
   await page.evaluate(() => { document.getElementById("v").currentTime = 1.5; });
   await sleep(300);
@@ -363,7 +408,7 @@ try {
     const sb = await page.locator("#seek").boundingBox();
     await page.mouse.click(sb.x + sb.width * 0.8, sb.y + sb.height / 2);
     await sleep(300);
-    const drawnAt = (await text(page, "#tcNow")).replace(/^00:/, "");
+    const drawnAt = await text(page, "#tcNow");
     await page.mouse.move(fb.x + fb.width * 0.6, fb.y + fb.height * 0.6);
     await page.mouse.down();
     await page.mouse.move(fb.x + fb.width * 0.8, fb.y + fb.height * 0.8, { steps: 6 });
@@ -415,6 +460,9 @@ try {
   await first.hover();
   await first.locator('button[aria-label="Edit note"]').click();
   check("Edit opens one text box", (await first.locator("textarea").count()) === 1, await first.locator("textarea").count());
+  check("Starting an edit selects that note, and only it: its frame and box show",
+    await until(async () => (await page.locator("#noteList > li.sel").count()) === 1 && (await first.evaluate((li) => li.classList.contains("sel"))) && (await text(page, "#tcNow")) === "00:00:15" && (await page.locator("#ov .box").count()) === 1, 2000),
+    `${await page.locator("#noteList > li.sel").count()} selected, at ${await text(page, "#tcNow")}`);
   check("Edit shows one Save / Cancel row", (await first.locator(".editrow").count()) === 1, await first.locator(".editrow").count());
   const editBtn = first.locator('button[aria-label="Edit note"]');
   if (await editBtn.isVisible().catch(() => false)) await editBtn.click().catch(() => {});
@@ -437,7 +485,7 @@ try {
   await page.keyboard.type(" EDITED");
   await second.locator(".th").click();
   check("Selecting a note keeps its open edit box and what was typed in it",
-    await until(async () => (await text(page, "#tcNow")) === "00:00:01:15", 2000) && (await second.locator("textarea").inputValue().catch(() => null)) === "Whole frame note two EDITED",
+    await until(async () => (await text(page, "#tcNow")) === "00:01:15", 2000) && (await second.locator("textarea").inputValue().catch(() => null)) === "Whole frame note two EDITED",
     await text(page, "#noteList > li:nth-child(2)"));
   {
     const sb = await page.locator("#seek").boundingBox();
@@ -457,6 +505,7 @@ try {
   await third.locator('button[aria-label="Delete note"]').click();
   const delDialog = await confirmDialog(page);
   check("Delete asks to confirm", delDialog && /Delete/i.test(delDialog.title), JSON.stringify(delDialog));
+  check("The delete dialog names the note's time as the transport shows it", delDialog && / at \d\d:\d\d:\d\d and /.test(delDialog.body), JSON.stringify(delDialog));
   if (delDialog) await page.click("#cfOk");
   check("Confirming deletes the note", await until(async () => (await noteCount(page)) === 2), await noteCount(page));
   // Starting and cancelling a note hides only note taking's own tips, not another message.
@@ -469,7 +518,7 @@ try {
   /* ================= 7. Selecting notes, views, panel ================= */
   section = "Views";
   await page.locator("#noteList > li").first().locator("p").click();
-  check("Clicking a note jumps to its frame", await until(async () => (await text(page, "#tcNow")) === "00:00:00:15", 3000), await text(page, "#tcNow"));
+  check("Clicking a note jumps to its frame", await until(async () => (await text(page, "#tcNow")) === "00:00:15", 3000), await text(page, "#tcNow"));
   check("Clicking a note shows its box", (await page.locator("#ov .box").count()) === 1);
   await focusStage(page);
   await page.keyboard.press("ArrowRight");
@@ -478,7 +527,7 @@ try {
   await page.keyboard.type("half a note");
   await page.locator("#noteList > li").nth(1).locator("p").click();
   check("Selecting a note keeps a half-written note in the note field",
-    await until(async () => (await text(page, "#tcNow")) === "00:00:01:15", 2000) && (await page.inputValue("#cText")) === "half a note", `${await text(page, "#tcNow")} "${await page.inputValue("#cText")}"`);
+    await until(async () => (await text(page, "#tcNow")) === "00:01:15", 2000) && (await page.inputValue("#cText")) === "half a note", `${await text(page, "#tcNow")} "${await page.inputValue("#cText")}"`);
   await page.click("#cText");
   await page.keyboard.press("Escape");
   await page.click('.seg [data-view="text"]');
@@ -487,6 +536,7 @@ try {
   await focusStage(page);
   await page.keyboard.press("Meta+b");
   check("⌘B hides the notes panel", await until(async () => !(await visible(page, "#side"))));
+  check("With the notes hidden, the shortcut bar says ⌘B shows them", /Show notes/.test(await hintShown()) && !/Hide notes/.test(await hintShown()), await hintShown());
   await page.keyboard.press("Meta+b");
   check("⌘B shows it again", await until(() => visible(page, "#side")));
   await page.click('[data-seek="film"]');
@@ -497,7 +547,20 @@ try {
   }), 8000);
   check("The filmstrip draws frames from the video", !!film, "no frames drawn");
   check("The filmstrip is wide, not squeezed (tiles keep the video's 16:9 shape)", film && film.ratio > 8, JSON.stringify(film));
+  // Hover previews never cover the transport row's timecode or the note field.
+  const rectsMeet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const tipOver = () => page.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect().toJSON(); return { tip: r("hoverTip"), pic: !document.getElementById("hoverPic").hidden, dur: r("tcDur"), now: r("tcNow"), comp: r("composer") }; });
+  const sbox = await page.locator("#seek").boundingBox();
+  const filmTip = await until(async () => { await page.mouse.move(sbox.x + sbox.width * 0.55, sbox.y + sbox.height / 2); await page.mouse.move(sbox.x + sbox.width * 0.56, sbox.y + sbox.height / 2); const g = await tipOver(); return g.pic ? g : null; }, 8000);
+  check("The filmstrip's hover preview sits clear of the note field and the timecode",
+    !!filmTip && !rectsMeet(filmTip.tip, filmTip.comp) && !rectsMeet(filmTip.tip, filmTip.dur) && !rectsMeet(filmTip.tip, filmTip.now), JSON.stringify(filmTip));
   await page.click('[data-seek="bar"]');
+  const bbox = await page.locator("#seek").boundingBox();
+  await page.mouse.move(bbox.x + bbox.width * 0.55, bbox.y + bbox.height / 2);
+  await page.mouse.move(bbox.x + bbox.width * 0.56, bbox.y + bbox.height / 2);
+  const barTip = await tipOver();
+  check("The seek bar's hover timecode doesn't cover the transport's timecodes", !rectsMeet(barTip.tip, barTip.dur) && !rectsMeet(barTip.tip, barTip.now), JSON.stringify(barTip));
+  await page.mouse.move(5, 300);
   await shot(page, "03-views");
 
   /* ================= 7b. Mac menus ================= */
@@ -516,7 +579,7 @@ try {
   check("Report a Bug opens GitHub's bug form with only the build and macOS version filled in",
     /^open 'https:\/\/github\.com\/nobodyme\/spotframe\/issues\/new\?template=bug\.yml&build=[0-9a-f]{7,}(%2B)?&macos=26\.1'$/.test(bugOpen || ""), bugOpen);
   await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
-  check("The shortcuts sheet shows the build and offers Report a bug", /^Spotframe [0-9a-f]{7,}\+?$/.test(await text(page, "#keys .ver")) && (await visible(page, "#bugBtn")), await text(page, "#keys .sf"));
+  check("The shortcuts sheet names the build as Build <hash> and offers Report a bug", /^Build [0-9a-f]{7,}\+?$/.test(await text(page, "#keys .ver")) && (await visible(page, "#bugBtn")), await text(page, "#keys .sf"));
   // One sheet at a time: opening the setup sheet from the menu closes the shortcuts, and the other way round.
   await clickMenu(page, ["Help", "Set Up Claude Code…"]);
   const sheets = async () => `shortcuts ${await visible(page, "#keys")}, setup ${await visible(page, "#setup")}`;
@@ -537,6 +600,8 @@ try {
   /* ================= 8. Attach a skill ================= */
   section = "Skill";
   await page.click("#skillBtn");
+  check("With no skill attached and Claude Code set up, the skill menu shows neither a setup row nor a remove button",
+    (await until(() => visible(page, "#skillPop"), 2000)) && !(await visible(page, "#guideRow")) && !(await visible(page, "#skillNone")), await text(page, "#skillPop"));
   await page.keyboard.type("half-typ");
   await page.keyboard.press("Escape");
   await sleep(300);
@@ -703,6 +768,7 @@ try {
   check("Back in the window, the menu bar item goes", await until(async () => (await sfState(page, "tray")) === null, 3000), JSON.stringify(await sfState(page, "tray")));
 
   section = "Compare";
+  check("On a new version with a Last render list, the shortcut bar offers Compare last render", /Compare last render/.test(await hintShown()), await hintShown());
   const p0 = page.locator("#prevList > li").first();
   await p0.locator("p").click();
   check("Clicking an earlier note shows its box", await until(async () => (await page.locator("#ov .box.prev").count()) === 1));
@@ -773,7 +839,7 @@ try {
     JSON.stringify(readJSON(path.join(v2dir, "review.json"))?.notes.find((n) => n.text === "temp c")));
   await page.click("#clearBtn");
   const cl = await confirmDialog(page);
-  check("Clear all asks to confirm", cl && cl.title === "Clear all 3 notes?", JSON.stringify(cl));
+  check("Clear all asks to confirm, naming the notes and their frame pictures", cl && cl.title === "Clear all 3 notes?" && cl.body === "This deletes all 3 notes on clip-v2.mp4 and their frame pictures. It can't be undone.", JSON.stringify(cl));
   await page.click("#cfOk");
   check("Clear all removes every note", await until(async () => (await noteCount(page)) === 0));
   check("Clear all removes the notes and frames from disk", await until(() => readJSON(path.join(v2dir, "review.json"))?.notes.length === 0 && fs.readdirSync(path.join(v2dir, "frames")).length === 0, 2000));
@@ -801,7 +867,7 @@ try {
   await page.click('#startList li:first-child button:has-text("Turn on")');
   check("Turn on file access asks once, then that step is gone and the Claude Code setup is next, with Open video ready",
     await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["now | Let Claude Code pick up your reviews", "now | Open a video"]), 4000)
-      && (await visible(page, "#openBtn")) && (await page.evaluate(() => window.__sf.permissionRequests)) === 1, JSON.stringify(await steps2()));
+      && (await visible(page, '#startList li:last-child button:has-text("Open video…")')) && (await page.evaluate(() => window.__sf.permissionRequests)) === 1, JSON.stringify(await steps2()));
   // A new version of the app asks for file access again. Claude Code was set up before, so only file access is asked for.
   const setHome = makeHome();
   fs.mkdirSync(path.join(setHome, ".claude/skills/spotframe"), { recursive: true });
@@ -846,7 +912,21 @@ try {
   await page.click('#swPop .vrow:has-text("talk.mov")', { timeout: 3000 }).catch(() => {});
   const stillListed = async () => { await page.click("#swBtn"); const ok = await until(async () => (await text(page, "#swPop")).includes("talk.mov"), 1500); await page.keyboard.press("Escape"); return ok; };
   check("A video that can't open because ffmpeg has gone stays under Yours: only a video whose own file is gone leaves the list",
-    await until(async () => (await text(page, "#toast")).startsWith("Couldn't open talk.mov: "), 4000) && await stillListed(), await text(page, "#toast"));
+    await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open talk.mov: "), 4000) && await stillListed(), await text(page, "#bannerText"));
+  check("ffmpeg failing to start is said in plain words, without its error code", /^Couldn't open talk\.mov: ffmpeg, which makes a playable copy of it, couldn't start\./.test(await text(page, "#bannerText")) && !/ENOENT|spawn/.test(await text(page, "#bannerText")), await text(page, "#bannerText"));
+  // ffmpeg starts but can't read the file: the person hears it looks damaged; ffmpeg's own output stays in the console.
+  await page.click("#bannerBtn");
+  check("OK puts an error away", await until(async () => !(await visible(page, "#banner")), 2000));
+  await page.evaluate(() => { window.__SF_CONFIG.spawnError = ""; window.__SF_CONFIG.copySource = "/no/such/source.mp4"; });
+  const broken = path.join(s.home, "broken.mov");
+  fs.writeFileSync(broken, Buffer.alloc(4096, 9));
+  await page.evaluate((f) => { window.__sf.nextPick = f; }, broken);
+  await page.click("#openBtn");
+  check("A file ffmpeg can't read either says it looks damaged, without ffmpeg's output or a path",
+    await until(async () => /^Couldn't open broken\.mov: it looks damaged/.test(await text(page, "#bannerText")), 4000) && !/ffmpeg:|ENOENT|\/no\/such/.test(await text(page, "#bannerText")), await text(page, "#bannerText"));
+  await sleep(3500);
+  check("An error you have to act on stays on screen, with OK, rather than going after a few seconds",
+    (await visible(page, "#banner")) && (await text(page, "#bannerBtn")) === "OK", await text(page, "#banner"));
   check("No script errors in the review-copy session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
   s = await session("nocopy", { access: "granted" });
@@ -855,22 +935,22 @@ try {
   fs.writeFileSync(odd2, Buffer.alloc(4096, 7));
   await openVideo(page, odd2);
   check("Without ffmpeg, the app says how to get it, naming the video once",
-    await until(async () => /^Couldn't open talk\.mov: .*brew install ffmpeg/.test(await text(page, "#toast")) && (await text(page, "#toast")).split("talk.mov").length === 2, 4000), await text(page, "#toast"));
+    await until(async () => /^Couldn't open talk\.mov: .*install ffmpeg/.test(await text(page, "#bannerText")) && (await text(page, "#bannerText")).split("talk.mov").length === 2, 4000), await text(page, "#bannerText"));
   // A file dropped on the window that can't be opened: the message names it, as it does for one opened from disk.
   await page.evaluate(() => {
     const dt = new DataTransfer();
     dt.items.add(new File([new Uint8Array(2048).fill(5)], "dropped.mp4", { type: "video/mp4" }));
     document.getElementById("stage").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
-  check("A dropped file that can't be opened says which file", await until(async () => (await text(page, "#toast")).startsWith("Couldn't open dropped.mp4: "), 4000), await text(page, "#toast"));
+  check("A dropped file that can't be opened says which file", await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open dropped.mp4: "), 4000), await text(page, "#bannerText"));
   // Claude asks for a file that has since gone: a plain answer for Claude and for the person, no error codes.
   const gone = path.join(s.home, "gone.mp4");
   fs.mkdirSync(path.join(s.home, ".spotframe"), { recursive: true });
   fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: gone, previous: null }));
   const goneStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.state === "error" ? j : null; }, 4000);
   check("A file that isn't there gets a plain answer, without error codes",
-    goneStatus?.message === "it isn't at that path any more. It may have been moved or deleted." && (await text(page, "#toast")) === "Couldn't open gone.mp4: it isn't at that path any more. It may have been moved or deleted.",
-    JSON.stringify(goneStatus) + " / " + await text(page, "#toast"));
+    goneStatus?.message === "it isn't at that path any more. It may have been moved or deleted." && (await text(page, "#bannerText")) === "Couldn't open gone.mp4: it isn't at that path any more. It may have been moved or deleted.",
+    JSON.stringify(goneStatus) + " / " + await text(page, "#bannerText"));
   // A video left with an unsent note, then deleted: picking it in the switcher says so and drops it from the list.
   const doomed = path.join(s.home, "doomed.mp4");
   fs.copyFileSync(CLIP, doomed);
@@ -881,9 +961,9 @@ try {
   await page.click("#swBtn");
   await page.click('#swPop .vrow:has-text("doomed.mp4")');
   check("A video under Yours whose file is gone says so, and leaves the switcher",
-    await until(async () => (await text(page, "#toast")).startsWith("Couldn't open doomed.mp4: it isn't at that path any more"), 3000)
+    await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open doomed.mp4: it isn't at that path any more"), 3000)
       && await until(async () => { await page.click("#swBtn"); const t = await text(page, "#swPop"); await page.keyboard.press("Escape"); return !t.includes("doomed.mp4"); }, 3000),
-    await text(page, "#toast"));
+    await text(page, "#bannerText"));
   // The same from File → Open Recent: an entry whose file is gone says so, and leaves the list.
   const lost = path.join(s.home, "lost.mp4");
   fs.copyFileSync(CLIP, lost);
@@ -896,8 +976,8 @@ try {
   const recents = async () => (await menuItem(page, ["File", "Open Recent"]))?.sub || [];
   await clickMenu(page, ["File", "Open Recent", "lost.mp4"]);
   check("An Open Recent entry whose file is gone says so, and leaves the list",
-    await until(async () => (await text(page, "#toast")).startsWith("Couldn't open lost.mp4: it isn't at that path any more"), 3000) && await until(async () => !(await recents()).includes("lost.mp4"), 2000),
-    `${await text(page, "#toast")} / ${JSON.stringify(await recents())}`);
+    await until(async () => (await text(page, "#bannerText")).startsWith("Couldn't open lost.mp4: it isn't at that path any more"), 3000) && await until(async () => !(await recents()).includes("lost.mp4"), 2000),
+    `${await text(page, "#bannerText")} / ${JSON.stringify(await recents())}`);
   // Claude sends a file that can't be played (and can't be copied without ffmpeg). The video on screen stays the
   // current one: Claude's new version of it then opens as a reply, not as "another video".
   await until(async () => (await text(page, "#fileLabel")).includes("clip"), 3000);
@@ -952,7 +1032,7 @@ try {
   check("The playback speed you chose carries over to the next video you open", (await speed()) === "0.5× / plays at 0.5", await speed());
   await focusStage(page);
   for (let i = 0; i < 24; i++) await page.keyboard.press(".");
-  check("Twenty-four presses of . step one second of a 24 fps video", await until(async () => (await text(page, "#tcNow")) === "00:00:01:00", 3000), await text(page, "#tcNow"));
+  check("Twenty-four presses of . step one second of a 24 fps video", await until(async () => (await text(page, "#tcNow")) === "00:01:00", 3000), await text(page, "#tcNow"));
   await typedNote(page, "at one second");
   const r24 = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(clip24), "review.json")), 3000);
   check("Claude gets the real frame rate and a timecode in it", r24?.video?.fps === 24 && r24?.notes?.[0]?.tc === "00:00:01:00", JSON.stringify({ fps: r24?.video?.fps, tc: r24?.notes?.[0]?.tc }));
@@ -1047,6 +1127,7 @@ try {
   check("A round on another video still notifies when Claude needs you",
     await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on a.mp4: Which intro cut?"), 3000), JSON.stringify(await sfState(page, "notifications")));
   check("The file name's badge counts the videos that need you", await until(async () => (await visible(page, "#needBadge")) && (await text(page, "#needBadge")) === "1", 3000), await text(page, "#needBadge"));
+  check("With another video needing you, the shortcut bar offers Next that needs you", /Next that needs you/.test(await hintShown()), await hintShown());
   await page.click("#swBtn");
   check("The switcher lists the blocked video under Needs you, and the one on screen under Yours",
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Needs you", "a.mp4 | Claude needs you: “Which intro cut?”", "# Yours", "b.mp4 | On screen · 1 note not sent"]), 2000), JSON.stringify(await swRows()));
@@ -1095,7 +1176,7 @@ try {
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));
   check("The bar goes once it's open", !(await visible(page, "#readyBar")));
   await page.click("#routeBtn");
-  check("Where Send goes names the video's own Claude session", await until(async () => (await text(page, "#routeText")).includes("“a.mp4 review”"), 2000), await text(page, "#routeText"));
+  check("Where Send goes names the video's own Claude session, in plain words", await until(async () => (await text(page, "#routeText")).includes("“a.mp4 review”") && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
   check("Send's destination names that session", (await text(page, "#routeLabel")) === "Sends to a.mp4 review", await text(page, "#routeLabel"));
   await page.keyboard.press("Escape");
   await page.click("#swBtn");
@@ -1103,7 +1184,7 @@ try {
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Yours", "a.mp4 | On screen · 1 note to check", "b.mp4 | 1 note not sent"]), 2000), JSON.stringify(await swRows()));
   await page.click('#swPop .vrow:has-text("b.mp4")');
   check("Picking it brings it back where you left it: same frame, its note, no dialog",
-    await until(async () => (await text(page, "#fileLabel")).includes("b.mp4") && (await text(page, "#tcNow")) === "00:00:02:15" && (await noteCount(page)) === 1, 4000) && !(await visible(page, "#confirm")),
+    await until(async () => (await text(page, "#fileLabel")).includes("b.mp4") && (await text(page, "#tcNow")) === "00:02:15" && (await noteCount(page)) === 1, 4000) && !(await visible(page, "#confirm")),
     `${await text(page, "#fileLabel")} ${await text(page, "#tcNow")} ${await noteCount(page)} notes`);
   // a.mp4's new version was left before its earlier note was checked, so it still waits on you.
   await page.click("#swBtn");
@@ -1150,14 +1231,21 @@ try {
   const hintBar = () => page.evaluate(() => {
     const bar = document.querySelector(".hint").getBoundingClientRect();
     const seen = (e) => { const r = e.getBoundingClientRect(); return !r.width || r.left >= bar.right || r.top >= bar.bottom - 1 ? "out" : r.right <= bar.right + 0.5 && r.bottom <= bar.bottom + 0.5 ? "in" : "cut"; };
-    return { keys: [...document.querySelectorAll(".hint span:not(.meta)")].map(seen), size: seen(document.getElementById("hintMeta")) + " " + document.getElementById("hintMeta").textContent };
+    return { keys: [...document.querySelectorAll(".hint .hkeys > span:not([hidden])")].map(seen), size: seen(document.getElementById("hintMeta")) + " " + document.getElementById("hintMeta").textContent };
   });
   const small = await hintBar();
+  // The smallest window: the duration keeps clear of the speed control, and the note field's hint is never cut mid-word.
+  const tight = await page.evaluate(() => {
+    const ta = document.getElementById("cText"), cs = getComputedStyle(ta), g = document.createElement("canvas").getContext("2d");
+    g.font = `${cs.fontSize} ${cs.fontFamily}`;
+    return { gap: Math.round(document.getElementById("rateBtn").getBoundingClientRect().left - document.getElementById("tcDur").getBoundingClientRect().right), hint: ta.placeholder, fits: g.measureText(ta.placeholder).width <= ta.clientWidth - 4 };
+  });
+  check("In a 960 px window the duration keeps a gap before the speed control, and the note field's hint fits whole", tight.gap >= 12 && tight.fits && tight.hint.length > 10, JSON.stringify(tight));
   check("In a 960 px wide window, the hint bar leaves out whole shortcuts that don't fit, last ones first, and keeps the frame size",
     !small.keys.includes("cut") && small.keys.slice(0, 4).every((k) => k === "in") && small.keys.join().replace(/^(in,?)+/, "").split(",").every((k) => k === "out" || k === "") && /^in \d+×\d+ · /.test(small.size), JSON.stringify(small));
   await page.setViewportSize({ width: 1360, height: 860 });
-  const wide = await until(async () => { const h = await hintBar(); return h.keys.length === 8 && h.keys.every((k) => k === "in") && h.size.startsWith("in ") ? h : null; }, 2000);
-  check("At the usual width, every shortcut shows", !!wide, JSON.stringify(await hintBar()));
+  const wide = await until(async () => { const h = await hintBar(); return h.keys.length === 7 && h.keys.every((k) => k === "in") && h.size.startsWith("in ") ? h : null; }, 2000);
+  check("At the usual width, every shortcut that applies shows (all but Compare, with no Last render here)", !!wide, JSON.stringify(await hintBar()));
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -1655,7 +1743,7 @@ try {
     !overToasts.some((t) => t.includes("another video opened")) && answer()?.state === "error" && /another video opened/.test(answer().message), `${JSON.stringify(overToasts)} / ${JSON.stringify(answer())}`);
   await openVideo(page, o4);
   await onScreen(o4);
-  check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:00:02:00", 3000), await text(page, "#tcNow"));
+  check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:02:00", 3000), await text(page, "#tcNow"));
   check("No script errors in the overlap session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -1783,6 +1871,10 @@ try {
   s = await session("nosession", { access: "granted", route: "no_session" });
   page = s.page;
   await openVideo(page, CLIP);
+  await page.click("#routeBtn");
+  check("Where Send goes, with no session attached, says Send copies a prompt to paste and how to send straight to Claude Code, in plain words",
+    await until(async () => /copies a prompt/.test(await text(page, "#routeText")) && /open Spotframe from/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+  await page.click("#routeBtn");
   await typedNote(page, "a note");
   await until(async () => (await text(page, "#sendBtn")) === "Send 1 note", 3000);
   await watchClipboard(page);
@@ -1926,11 +2018,12 @@ try {
   await clickMenu(page, ["File", "Clear Old Reviews…"]);
   const od = await confirmDialog(page);
   check("Clear Old Reviews… says how many reviews older than 30 days and how much space",
-    od && od.title === "Clear 2 old reviews?" && od.body === "2 reviews you haven't changed in 30 days, with their frame pictures and review copies: 3 MB. They move to the Trash, so you can still get them back."
+    od && od.title === "Clear 2 old reviews?" && od.body === "2 reviews you haven't changed in 30 days, with their frame pictures and playable copies: 3 MB. They move to the Trash, so you can still get them back."
       && JSON.stringify(od.buttons) === JSON.stringify(["Cancel", "Move to Trash"]), JSON.stringify(od));
+  check("Clear Old Reviews… doesn't put the focus on Cancel, so it doesn't look like a second main button", await page.evaluate(() => document.activeElement && document.activeElement.id !== "cfCancel"));
   await page.click("#cfOk");
   const trashed = await until(async () => { const t = await sfState(page, "trashed"); return t && t.length === 3 ? t : null; }, 3000);
-  check("Move to Trash trashes those reviews and their review copies, and keeps recent ones",
+  check("Move to Trash trashes those reviews and their playable copies, and keeps recent ones",
     !!trashed && ["~/.spotframe/reviews/dropped-abc", "~/.spotframe/copies/dropped-abc.mp4", "~/.spotframe/reviews/older-def"].every((p) => trashed.includes(p)) && !trashed.some((p) => p.includes("recent-ghi")),
     JSON.stringify(await sfState(page, "trashed")));
   // Old reviews still in use: the one a new version on screen answers, one that holds the picture of a note carried
@@ -1959,7 +2052,30 @@ try {
   await page.click("#skillBtn");
   await page.click("#skillPick");
   check("Choose skill file… uses the Finder dialog and shows the skill", await until(async () => (await text(page, "#skillLabel")) === "Skill · demo"), await text(page, "#skillLabel"));
+  await page.click("#skillBtn");
+  const fileSkill = await page.evaluate(() => ({ file: document.getElementById("skillFile").textContent, tip: document.getElementById("skillFile").title }));
+  check("A skill from a file shows its folder name, with the full path in the tooltip", fileSkill.file === "demo" && fileSkill.tip === "/Users/me/skills/demo/SKILL.md", JSON.stringify(fileSkill));
+  check("Before Claude Code is set up, the skill menu keeps its setup row", await visible(page, "#guideRow"), await text(page, "#guideRow"));
+  check("With a skill attached, the menu offers Remove skill", (await visible(page, "#skillNone")) && (await text(page, "#skillNone")) === "Remove skill", await text(page, "#skillNone"));
+  await page.click("#skillNone");
+  await page.click("#skillBtn");
+  check("Remove skill takes it off, and the menu no longer offers it", (await text(page, "#skillLabel")) === "Attach skill" && !(await visible(page, "#skillNone")), await text(page, "#skillLabel"));
   check("No script errors in the skill-file session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  /* ================= 14b. Setup that can't save its files ================= */
+  section = "Setup can't save";
+  const blocked = makeHome();
+  fs.mkdirSync(path.join(blocked, ".claude"), { recursive: true });
+  fs.writeFileSync(path.join(blocked, ".claude/skills"), "a file where the skills folder should be");
+  s = await session("setupfail", { access: "granted" }, blocked);
+  page = s.page;
+  await until(async () => (await page.locator("#startList li").count()) === 2, 4000);
+  await page.click('#startList button:has-text("Set up…")');
+  await page.click("#setupWrite");
+  check("Setup that can't save its files says so in plain words, without an error code or a temporary path",
+    await until(async () => /^Couldn't save the files Claude Code needs\./.test(await text(page, "#setupState")), 3000) && !/ENOTDIR|mkdir|\//.test(await text(page, "#setupState")), await text(page, "#setupState"));
+  check("No script errors in the setup-can't-save session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
   /* ================= 15. In a browser tab ================= */
@@ -1970,6 +2086,9 @@ try {
     await until(async () => (await text(page, "#emptyAccess")) === "Install as app" && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
     await text(page, "#empty"));
   check("In a browser tab, there's no separate install banner", !(await visible(page, "#banner")), await text(page, "#banner"));
+  check("In a browser tab, Choose skill file… isn't offered", await page.evaluate(() => document.getElementById("skillPickRow")?.hidden === true && document.getElementById("skillPickLbl")?.hidden === true));
+  check("Where Claude Code can't be reached at all, Where Send goes says Send copies a prompt, in plain words",
+    /copies a prompt/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), await text(page, "#routeText"));
   check("Without Claude attached, Send's destination says so", (await text(page, "#routeLabel")) === "No Claude Code session attached", await text(page, "#routeLabel"));
   check("No script errors in the browser session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
