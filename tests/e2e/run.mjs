@@ -937,7 +937,9 @@ try {
     replyStatus?.state === "loaded" && (await page.evaluate(() => document.getElementById("fileLabel").title)) === clipV2, JSON.stringify(replyStatus));
   // Requests Claude could get wrong: a folder, and a request with no path. Both get a plain answer at once.
   const folderStatus = await statusOf({ path: path.join(s.home, "v2"), previous: null });
-  check("A folder instead of a video gets a plain answer", folderStatus?.state === "error" && folderStatus.message === "it's a folder, not a video file.", JSON.stringify(folderStatus));
+  check("A folder instead of a video gets a plain answer, and the app says Claude asked for it",
+    folderStatus?.state === "error" && folderStatus.message === "it's a folder, not a video file." && await until(async () => (await text(page, "#toast")) === "Claude tried to open the folder v2, not a video.", 2000),
+    JSON.stringify(folderStatus) + " / " + await text(page, "#toast"));
   const noPath = await statusOf({ previous: null });
   check("A request with no video path is answered, so Claude isn't left waiting", noPath?.state === "error" && /needs "path"/.test(noPath.message || ""), JSON.stringify(noPath));
   // Names in other scripts: each video still gets its own review folder, with an id the helper accepts.
@@ -1208,6 +1210,26 @@ try {
   await page.setViewportSize({ width: 1360, height: 860 });
   const wide = await until(async () => { const h = await hintBar(); return h.keys.length === 8 && h.keys.every((k) => k === "in") && h.size.startsWith("in ") ? h : null; }, 2000);
   check("At the usual width, every shortcut shows", !!wide, JSON.stringify(await hintBar()));
+  // A video dropped on the window has no path to open it again from: its row in the switcher says so and can't be picked.
+  await page.evaluate(async (f) => {
+    const r = await window.__fsBridge("readFile", f, null), dt = new DataTransfer();
+    dt.items.add(new File([Uint8Array.from(atob(r.value), (c) => c.charCodeAt(0))], "dropped-clip.mp4", { type: "video/mp4" }));
+    document.getElementById("stage").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, CLIP);
+  await until(async () => (await text(page, "#fileLabel")).includes("dropped-clip"), 4000);
+  await typedNote(page, "on the dropped one");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  const sentDrop = (await comments(page)).length;
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length > sentDrop, 3000);
+  await openVideo(page, vB);
+  await onScreen(vB);
+  await page.click("#swBtn");
+  const dropRow = page.locator('#swPop .vrow:has-text("dropped-clip.mp4")');
+  check("A video dropped on the window isn't offered as one to open from the switcher: its row says to open it from Finder",
+    await until(async () => (await dropRow.count()) === 1 && (await dropRow.isDisabled()) && (await dropRow.locator(".vsub").textContent()) === "Open it from Finder to continue", 3000),
+    (await dropRow.count()) ? `${await dropRow.isDisabled()} / ${await dropRow.locator(".vsub").textContent()}` : JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

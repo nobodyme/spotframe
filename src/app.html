@@ -766,8 +766,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const map = loadMap("fn:pending"); for (const [id, u] of Object.entries(map)) if (u.path === req.path) delete map[id]; lsSet("fn:pending", JSON.stringify(map)); refreshSwitch();
       lsSet("fn:recent", JSON.stringify(recentVideos().filter((r) => r.path !== req.path))); buildMenu();
     }
-    // Errors read after "Couldn't open <name>: ", in the app and in what Claude reads from status.json.
-    toast(`Couldn't open ${req.name}: ${errText(e)}`, 7000);
+    // Errors read after "Couldn't open <name>: ", in the app and in what Claude reads from status.json. A folder is
+    // Claude's mistake, not yours, when Claude asked for it.
+    toast(req.by === "claude" && e && e.code === "FOLDER" ? `Claude tried to open the folder ${req.name}, not a video.` : `Couldn't open ${req.name}: ${errText(e)}`, 7000);
   }
   // What an open in progress says, while it's the latest one: over a video in a toast, and with nothing on screen in the
   // card in the middle, in place of what it offers.
@@ -1357,6 +1358,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("needBadge").hidden = !n; $("needBadge").textContent = n ? String(n) : "";
     if (S.overlay && S.overlay.kind === "switch") renderSwitch();
   }
+  // A video dropped on the window has no path to open it again from: its row can't be picked.
+  const DROPPED = "Open it from Finder to continue";
   async function switchRows() {
     const threads = S.fs ? await S.fs.readFile(ROOT + "/threads.json", "utf8").then(JSON.parse).catch(() => ({})) : {};
     const rows = [];
@@ -1366,10 +1369,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.name, sub: "New version ready" + (k ? ` · ${plural(k, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
     }
     for (const r of awayRounds().filter((x) => x.phase === "blocked"))
-      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: `Claude needs you: “${r.report.detail || "open it to see"}”`, end: ago(Date.parse(r.report.at)), go: () => openRound(r) });
+      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED, end: ago(Date.parse(r.report.at)), go: r.path && (() => openRound(r)) });
     for (const r of awayRounds().filter((x) => x.phase !== "blocked")) {
       const t = r.path && threads[r.path];
-      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: ((r.report && r.report.detail) || stageText(r.report)) + (t && t.name ? ` · ${t.name}` : ""), end: r.report ? ago(Date.parse(r.report.at)) : "", go: () => openRound(r) });
+      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: r.path ? ((r.report && r.report.detail) || stageText(r.report)) + (t && t.name ? ` · ${t.name}` : "") : DROPPED, end: r.report ? ago(Date.parse(r.report.at)) : "", go: r.path && (() => openRound(r)) });
     }
     if (S.video) {
       const c = checkCounts(), u = unsentOf(), bits = ["On screen"];
@@ -1404,7 +1407,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const b = el("button", "vrow" + (r.here ? " here" : "")); b.setAttribute("role", "menuitem"); b.dataset.key = r.group + "/" + r.name;
       const what = el("span", "vwhat"); what.append(el("span", "vname", r.name), el("span", "vsub", r.sub));
       b.append(el("i", "vdot " + r.dot), what, el("span", "vend" + (r.act ? " act" : ""), endOf(r)));
-      if (r.here) b.disabled = true; else b.onclick = () => { overlay(null); r.go(); };
+      if (r.here || !r.go) b.disabled = true; else b.onclick = () => { overlay(null); r.go(); };
       list.appendChild(b);
     }
     pop.append(list, el("div", "vsep"));
