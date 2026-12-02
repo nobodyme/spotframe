@@ -284,6 +284,34 @@ await run("C", "notes", async () => {
   await done(s, "notes");
 });
 
+await run("C", "very long note, writing kept, long name", async () => {
+  const s = await start(); const { page, home } = s;
+  const V = filmAs(home, "Quarterly-launch-film_FINAL_final_v7_colour-graded_for-the-keynote-stage-export-v2.mp4", film("harbor-v1"));
+  await openVideo(page, V); await settle(page);
+  await small(page, async () => { await settle(page); await K(page, "small-long-file-name", "A long file name in the smallest window: its start shortens with “…”, its end (“-export-v2.mp4”) shows.", "opening a video with an 86-character name, at 960×600."); });
+  await frameNote(page, 1, "Hold the opening card a beat longer");
+  await seekTo(page, 2);
+  await page.click("#cText"); await page.keyboard.insertText("L".repeat(3000)); await page.keyboard.press("Enter");
+  await until(async () => (await noteCount(page)) === 2); await settle(page);
+  await C(page, "very-long-note-selected", "A 3,000-character note just saved (so selected): it shows in a box that scrolls, and the first note stays in sight.", "pasting 3,000 characters into the note field and pressing Return.");
+  await small(page, async () => { await settle(page); await K(page, "small-very-long-note-selected", "The same in the smallest window.", "resizing to 960×600."); });
+  await deselect(page); await settle(page);
+  await C(page, "very-long-note", "The same note, not selected: four lines, then cut.", "Esc to deselect.");
+  await seekTo(page, 3);
+  await drag(page, [0.2, 0.2], [0.45, 0.5], { release: false });
+  await C(page, "box-being-dragged", "A box being dragged, the button still held: the note field already says “box” and asks what should change.", "pressing on the paused picture and dragging, before letting go.");
+  await page.mouse.up();
+  await page.keyboard.insertText("The logo sits too close to the edge");
+  const first = page.locator("#noteList > li").first();
+  await first.hover(); await first.locator('button[title="Edit"]').click();
+  await first.locator("textarea").fill("Hold the opening card two beats longer");
+  await page.reload(); await until(() => page.evaluate(() => document.title === "Spotframe"));
+  await openVideo(page, V); await sleep(500); await settle(page);
+  if ((await page.inputValue("#cText")) !== "The logo sits too close to the edge") throw new Error("the note being written didn't come back");
+  await C(page, "writing-kept-after-reopen", "After a quit, the video opened again: the note being written is back with its box, and the open edit with its text.", "drawing a box and typing a note, editing another, then reloading and opening the video again.");
+  await done(s, "very long note");
+});
+
 await run("C", "dictation", async () => {
   const s = await start({ access: "granted" }, { extraInit: `(() => { const L = {}; const dict = { onPartial: (f) => { L.p = f; }, onFinal: (f) => { L.f = f; }, onState: (f) => { L.s = f; }, start: async () => { L.s({ state: "listening" }); setTimeout(() => L.p({ text: "make the title a bit bigger and" }), 300); }, stop: async () => { L.s({ state: "idle" }); } }; const u = window.claude.use; window.claude.use = async (n) => (n === "dictation" ? dict : u(n)); })();` });
   const { page, home } = s;

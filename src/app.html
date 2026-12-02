@@ -53,7 +53,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .top .l svg { flex: none; }
 .top .mid { display: flex; align-items: center; gap: 8px; color: var(--t2); font-weight: 500; min-width: 0; }
 .top .mid::before { content: ""; flex: none; width: 1px; height: 14px; margin-right: 4px; background: var(--bd2); }
-.top .mid .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A long file name shortens its start; its end, which tells versions apart, always shows. */
+.top .mid .name { display: flex; min-width: 0; white-space: nowrap; }
+.top .mid .name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.top .mid .name b { flex: none; }
 .top .mid b { color: var(--t1); font-weight: 500; }
 .top .mid { position: relative; }
 /* Video switcher: the file name opens a menu of every video you're working on */
@@ -280,8 +283,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note .acts button:hover { background: var(--hover); color: var(--t1); }
 .note p { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .side[data-view="text"] .note p { -webkit-line-clamp: 3; }
-/* A long note is cut short in the list; the selected one shows in full. */
-.note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; }
+/* A long note is cut short in the list; the selected one shows in full, a very long one in a box that scrolls. */
+.note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; max-height: 18em; overflow-y: auto; overscroll-behavior: contain; }
 .note textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; background: var(--well); border: 0; box-shadow: inset 0 0 0 1px var(--ice); border-radius: 6px; padding: 6px 8px; outline: none; font-size: 13px; line-height: 1.4; }
 .note .editrow { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
 .note .ctag { justify-self: start; font-size: 11px; font-weight: 500; color: var(--warn); background: rgba(255,138,76,.12); padding: 2px 6px; border-radius: 5px; }
@@ -909,6 +912,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     return { meta, ...(await copied(req.path, reviewId(meta.name, meta.size), meta.name)) };
   }
+  // A review.json as the app reads it: what it acts on has the shape it writes (notes with text, a frame and a time;
+  // lastSent with its list), or it throws as a file that can't be parsed does.
+  const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+  const isNote = (n) => isObj(n) && typeof n.id === "string" && typeof n.text === "string" && !!n.text.trim() && typeof n.tc === "string" && typeof n.frame === "string"
+    && Number.isFinite(n.t) && (n.rect == null || (isObj(n.rect) && ["x", "y", "w", "h"].every((k) => Number.isFinite(n.rect[k]))));
+  const notesOk = (l) => l == null || (Array.isArray(l) && l.every(isNote));
+  function readReview(raw) {
+    const d = JSON.parse(raw), ls = d && d.lastSent;
+    if (!isObj(d) || !notesOk(d.notes) || !notesOk(d.carried) || !(d.previous == null || (isObj(d.previous) && typeof d.previous.review === "string"))
+      || !(ls == null || (isObj(ls) && Array.isArray(ls.notes) && ls.notes.every((x) => isObj(x) && typeof x.id === "string" && typeof x.sig === "string"))))
+      throw new Error("review.json isn't in the shape Spotframe writes");
+    return d;
+  }
   // Everything the screen shows for a video, read before anything on it changes: the file tried in a throwaway player,
   // its frame rate, its review and the review it answers. Writes nothing, so nothing is half open while it reads.
   async function buildScreen(req, say) {
@@ -916,8 +932,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const rate = await frameRate(blob), fps = rate || DEFAULT_FPS;
     const id = reviewId(meta.name, meta.size);
     // A review.json that is there but can't be read is kept: the next save puts it aside first (save).
+    // So is one that reads as JSON but has the wrong shape: it's handled as one that can't be read.
     let data = null, unreadable = false;
-    try { data = JSON.parse(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
+    try { data = readReview(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
     catch (e) { if (!errText(e).startsWith("ENOENT")) { console.warn(e); unreadable = true; } }
     const previousId = req.previous || null;
     let previous = (data && data.previous) || null, prev = null, prevError = null, lost = null;
@@ -926,7 +943,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (linked) previous = { review: previousId, checks: {} };
     if (previous) {
       try {
-        const p = JSON.parse(await S.fs.readFile(dirOf(previous.review) + "/review.json", "utf8"));
+        const p = readReview(await S.fs.readFile(dirOf(previous.review) + "/review.json", "utf8"));
         // Last render lists that review's notes and the ones it carried from renders before it: a note stays until
         // it's marked fixed. Each has "from", the review whose folder holds its frame picture.
         const own = (p.notes || []).map((n) => ({ ...n, from: previous.review }));
@@ -973,7 +990,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     note({ type: "cancel", focus: "stage" });
     if (S.video) {
       if (commitEdit()) save();
-      notePending(); rememberPlace();
+      keepWriting(); notePending(); rememberPlace();
     }
     // Leaving a video leaves its round as it is: it goes on being followed in the background until its new version
     // arrives (Claude saying it's ready doesn't end it), and a new version goes on watching the review it answers.
@@ -994,8 +1011,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (said) alertMsg(said); else banner(null);
     setCompare(false);
     $("msgText").value = lsGet("fn:msg:" + S.id) || "";
+    // What was being written on this video when the app last quit comes back: an open edit now, the note once its frame can show.
+    const w = writingKept();
+    S.edit = w.edit;
     // What needs the player's own copy of the video waits for it: the marks, the filmstrip, and the place you left it at.
-    v.onloadedmetadata = () => { if (n !== S.screenN) return; S.playerN = n; fit(); showTime(); renderMarks(); buildStrip(); restorePlace(); };
+    v.onloadedmetadata = () => {
+      if (n !== S.screenN) return; S.playerN = n; fit(); showTime(); renderMarks(); buildStrip(); restorePlace();
+      if (w.note) { $("cText").value = w.note.text; autosize(); note({ type: "restore", draft: { t: w.note.t, rect: w.note.rect } }); }
+    };
     v.src = URL.createObjectURL(next.blob);
     $("empty").hidden = true; frame.hidden = false; $("composer").hidden = false; $("app").classList.remove("nofile");
     const name = S.video.name.replace(/\.[^.]+$/, ""), ext = S.video.name.slice(name.length);
@@ -1063,8 +1086,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     switch: { el: "swPop", btn: "swBtn" }, skill: { el: "skillPop", btn: "skillBtn" }, route: { el: "routePop", btn: "routeBtn" },
   };
   const MODAL = ["confirm", "setup", "keys"];
+  // It also gives the keyboard back: opened while you were typing in a field, closing the last overlay puts you back in
+  // that field; otherwise on the player. Not when what closed it moved the keyboard on purpose.
   function overlay(next, result = "cancel") {
-    const cur = S.overlay;
+    const cur = S.overlay, a = document.activeElement;
+    if (next) next.back = cur ? cur.back : a && a.matches("textarea, input") ? a : null;
     S.overlay = next || null;
     for (const [kind, o] of Object.entries(OVERLAYS)) {
       const on = !!next && next.kind === kind;
@@ -1073,6 +1099,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     if (cur && cur.close) cur.close(next ? "replaced" : result);
     if (next && next.focus) next.focus();
+    const now = document.activeElement;
+    if (!next && cur && (!now || now === document.body || $(OVERLAYS[cur.kind].el).contains(now))) {
+      const b = cur.back;
+      (b && b.isConnected && b.offsetParent && !b.disabled ? b : stage).focus({ preventScroll: true });
+    }
   }
   // A question for the confirm dialog: { title, body, ok, danger, add, send, cancel, focus }. The answer is "ok", "add", "send",
   // "cancel" (Cancel or Esc, or the video it was about leaving the screen) or "replaced" (another dialog took its place).
@@ -1086,7 +1117,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function ask(q) {
     return new Promise((res) => {
       fillAsk(q);
-      overlay({ kind: "confirm", close: (r) => { stage.focus({ preventScroll: true }); res(r); }, focus: () => q.focus.focus() });
+      overlay({ kind: "confirm", close: res, focus: () => q.focus.focus() });
     });
   }
   const answer = (r) => { if (S.overlay && S.overlay.kind === "confirm") overlay(null, r); };
@@ -1120,7 +1151,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   $("clearBtn").onclick = () => {
     const n = S.notes.length; if (!n) return;
-    note({ type: "cancel", focus: "stage" });
+    // A box being aimed or dragged gives way; a note being written isn't one of the notes it clears, and stays.
+    note({ type: "aside" });
     confirmDelete(n === 1 ? "Clear 1 note?" : `Clear all ${n} notes?`,
       n === 1 ? `This deletes the note on ${S.video.name} and its frame picture. It can't be undone.` : `This deletes all ${n} notes on ${S.video.name} and their frame pictures. It can't be undone.`, "Clear all notes", S.notes.slice());
   };
@@ -1371,8 +1403,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   //     said,             the message sent with it, or null
   //     prompt,           what was copied for Claude, when it went out as a prompt to paste ("copy"), for Copy again
   //     before }          while "sending": the record as it was, put back if the Send fails
-  const loadList = (k) => { try { return JSON.parse(lsGet(k) || "[]"); } catch { return []; } };
-  S.rounds = loadList("fn:rounds");
+  // A saved list or map of the wrong shape reads as empty, as one that isn't there does.
+  const loadList = (k) => { try { const l = JSON.parse(lsGet(k) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
+  S.rounds = loadList("fn:rounds").filter((r) => isObj(r) && typeof r.id === "string" && typeof r.phase === "string");
   const roundOf = (id) => S.rounds.find((r) => r.id === id) || null;
   // The round the screen follows: the video's own, or, until something is sent from this version, the review it answers.
   // A round whose new version opened is shown with that version, not with the old one.
@@ -1490,7 +1523,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   /* ---------- video switcher ---------- */
   // Every video you're working on, from the file name in the title bar: the ones that need you, the ones
   // Claude is working on, and yours (the one on screen, and others with notes you haven't sent).
-  const loadMap = (k) => { try { return JSON.parse(lsGet(k) || "{}"); } catch { return {}; } };
+  const loadMap = (k) => { try { const m = JSON.parse(lsGet(k) || "{}"); return isObj(m) ? Object.fromEntries(Object.entries(m).filter(([, v]) => isObj(v))) : {}; } catch { return {}; } };
   // Notes new or edited since the last Send.
   const unsentOf = () => { const u = unsent(); return u.fresh.length + u.edited.length; };
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -1519,8 +1552,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function restorePlace() {
     const p = loadMap("fn:place")[S.id];
     if (!p) return;
-    const n = p.sel && (p.sel.startsWith("p:") ? S.prev && S.prev.notes.find((x) => "p:" + x.id === p.sel) : S.notes.find((x) => x.id === p.sel));
-    if (n) selectNote(n, p.sel.startsWith("p:")); else seek(p.t);
+    const n = typeof p.sel === "string" && (p.sel.startsWith("p:") ? S.prev && S.prev.notes.find((x) => "p:" + x.id === p.sel) : S.notes.find((x) => x.id === p.sel));
+    if (n) selectNote(n, p.sel.startsWith("p:")); else if (Number.isFinite(p.t)) seek(p.t);
   }
   const needsYou = () => [...waitingRounds(), ...awayRounds().filter((r) => r.phase === "blocked")];
   // A video dropped on the window has no path to open it again from: Open video… lets you choose it.
@@ -1618,13 +1651,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const once = (k, f) => { const now = performance.now(); if (now - (lastAct[k] || 0) < 250) return; lastAct[k] = now; f(); };
 
   /* ---------- writing notes ---------- */
-  // The moment a note marks is the frame on screen. Played to its very end, the video still shows its last frame,
-  // so the note goes there and not one frame past it.
-  const noteTime = () => Math.min(v.currentTime, (Math.round(v.duration * S.fps) - 0.5) / S.fps);
+  // The moment on screen is a frame that exists. Played or jumped to its very end, the video still shows its last frame,
+  // so the transport, the note field and a note written there all say that frame, not one past it.
+  const lastFrameAt = () => (Math.round(v.duration * S.fps) - 0.5) / S.fps;
+  const noteTime = () => Math.min(v.currentTime, lastFrameAt());
   const onFrame = (t) => Math.floor(t * S.fps + 1e-6) === Math.floor(noteTime() * S.fps + 1e-6);
   function updateTarget() {
-    const d = S.note.draft;
-    $("cTarget").textContent = (d ? (!d.rect ? "frame · " : d.rect.spot ? "spot · " : "box · ") : "") + tc(d ? d.t : v.currentTime);
+    // A box being dragged is a box from the moment the drag starts.
+    const d = S.note.draft, kind = S.note.kind === "dragging" ? "box · " : d ? (!d.rect ? "frame · " : d.rect.spot ? "spot · " : "box · ") : "";
+    $("cTarget").textContent = kind + tc(d ? d.t : noteTime());
   }
   // S.note is where note taking stands: none, aiming (after N), dragging a box, or writing. Every state but none holds
   // the draft, { t, rect }: rect null is the whole frame, and, once you dictate into it, dict: { base }, the text before
@@ -1640,6 +1675,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // Selecting a note, seeking or stepping drops a draft with nothing typed. One with text stays in the note field, pinned to its frame.
       case "aside": return was.kind === "none" ? was : ev.typed ? { kind: "writing", draft, dict } : NO_NOTE;
       case "cancel": return was.kind === "none" ? was : NO_NOTE;
+      // A note kept from before a quit, its text already back in the field.
+      case "restore": return { kind: "writing", draft: ev.draft, dict: null };
       // What dictation hears belongs to the note it started in: once that note is saved or cancelled, it's dropped.
       case "dictate": return was.kind === "none" ? was : { ...was, dict: { base: ev.base } };
       case "heard": return dict ? { ...was, dict: { base: dict.base + ev.text + " " } } : was;
@@ -1652,6 +1689,21 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (now === was) return;
     S.note = now;
     renderNote(was, ev);
+    keepWriting();
+  }
+  // What is being written survives a reload or quit, per video, as the message draft does: the note being written (its
+  // text, frame and box) and an open edit of a saved note. Kept as they change; cancelled or saved, they're gone.
+  function keepWriting() {
+    if (!S.id) return;
+    const d = S.note.kind !== "none" && $("cText").value.trim() ? { text: $("cText").value, t: S.note.draft.t, rect: S.note.draft.rect } : null;
+    lsSet("fn:writing:" + S.id, d || S.edit ? JSON.stringify({ note: d, edit: S.edit }) : "");
+  }
+  // Read back with the shape it was written in, or as nothing.
+  function writingKept() {
+    let w = null; try { w = JSON.parse(lsGet("fn:writing:" + S.id) || "null"); } catch {}
+    const n = isObj(w) && isObj(w.note) && typeof w.note.text === "string" && Number.isFinite(w.note.t) ? w.note : null;
+    const e = isObj(w) && isObj(w.edit) && typeof w.edit.text === "string" && S.notes.some((x) => x.id === w.edit.id) ? w.edit : null;
+    return { note: n && { text: n.text, t: n.t, rect: isObj(n.rect) ? n.rect : null }, edit: e && { id: e.id, text: e.text } };
   }
   // The note field says what to do next: how to aim after N, what to write once a box or spot is drawn.
   const NOTE_HINT = $("cText").placeholder;
@@ -1670,7 +1722,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // A written note's box shows only while its own frame is on screen.
     else drawBox(onFrame(now.draft.t) ? now.draft.rect : undefined);
     updateTarget();
-    ta.placeholder = now.kind === "aiming" ? "Drag a box or click a spot. Return: whole frame" : now.kind === "writing" && now.draft.rect ? "What should change here?" : NOTE_HINT;
+    ta.placeholder = now.kind === "aiming" ? "Drag a box or click a spot. Return: whole frame" : now.kind === "dragging" || (now.kind === "writing" && now.draft.rect) ? "What should change here?" : NOTE_HINT;
     if (now.kind === "aiming") ta.blur();
     // Not under a dialog: the field is behind it, and focus there would take the keys meant for its buttons.
     if (ev.focus === "field" && document.activeElement !== ta && !(S.overlay && MODAL.includes(S.overlay.kind))) ta.focus();
@@ -1723,7 +1775,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   $("composer").addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) $("cText").focus(); });
   // Typing while dictating moves the base, so the next phrase is added after what you typed.
-  $("cText").addEventListener("input", () => { autosize(); if (S.note.dict) note({ type: "dictate", base: spaced($("cText").value) }); });
+  $("cText").addEventListener("input", () => { autosize(); if (S.note.dict) note({ type: "dictate", base: spaced($("cText").value) }); keepWriting(); });
   $("cText").addEventListener("focus", () => { if (S.video && S.note.kind === "none") note({ type: "write", focus: "field" }); });
   // Leaving an empty, unboxed note drops it, and leaves the focus wherever you went.
   $("cText").addEventListener("blur", () => {
@@ -1862,6 +1914,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     rc.title = ver === 1 ? "Version 1: the first version you reviewed" : `Version ${ver}: Claude's ${nth} revision of your notes`;
     renderMarks();
     renderSend();
+    renderMic();
+    keepWriting();
     updateBadge();
     if (S.overlay && S.overlay.refill) S.overlay.refill();
   }
@@ -1979,7 +2033,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const ok = el("button", "btn pri", "Save"), no = el("button", "btn", "Cancel");
       const row = el("div", "editrow"); row.append(no, ok);
       p.replaceWith(ta); nt.appendChild(row);
-      ta.addEventListener("input", () => { S.edit.text = ta.value; renderSend(); });
+      ta.addEventListener("input", () => { S.edit.text = ta.value; renderSend(); keepWriting(); });
       ok.onclick = async () => { if (!ta.value.trim()) return; if (commitEdit()) await save(); render(); };
       no.onclick = () => { S.edit = null; render(); };
       ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ok.click(); } if (e.key === "Escape") { e.stopPropagation(); no.click(); } });
@@ -2017,9 +2071,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   function showTime() {
     const d = v.duration || 0, t = v.currentTime || 0, p = d ? (t / d) * 100 : 0;
-    $("tcNow").textContent = tc(t);
+    $("tcNow").textContent = tc(d ? noteTime() : t);
     $("fill").style.width = p + "%"; $("past").style.width = p + "%"; $("head").style.left = p + "%";
-    seekEl.setAttribute("aria-valuenow", String(Math.round(t))); seekEl.setAttribute("aria-valuetext", tc(t));
+    seekEl.setAttribute("aria-valuenow", String(Math.round(t))); seekEl.setAttribute("aria-valuetext", $("tcNow").textContent);
     if (S.mode === "idle") updateTarget();
   }
   (function loop() { if (!v.paused) showTime(); requestAnimationFrame(loop); })();
@@ -2044,7 +2098,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     note({ type: "cancel", focus: "stage" });
     if (v.paused) play(); else v.pause();
   }
-  const step = (n) => { if (!S.video) return; v.pause(); const f = Math.floor(v.currentTime * S.fps + 1e-6) + n; seek((f + 0.5) / S.fps); };
+  // One press, one picture: from the last frame, forward stays there and back is the frame before it.
+  const step = (n) => { if (!S.video) return; v.pause(); const f = clamp(Math.floor(noteTime() * S.fps + 1e-6) + n, 0, Math.floor(lastFrameAt() * S.fps)); seek((f + 0.5) / S.fps); };
   $("playBtn").onclick = togglePlay;
   $("backFrame").onclick = () => step(-1);
   $("fwdFrame").onclick = () => step(1);
@@ -2086,7 +2141,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!S.video) return;
     const f = fracX(e), tip = $("hoverTip");
     tip.hidden = false; tip.style.left = clamp(f * 100, 0, 100) + "%";
-    $("hoverTc").textContent = tc(f * v.duration);
+    $("hoverTc").textContent = tc(Math.min(f * v.duration, lastFrameAt()));
     const pic = $("hoverPic");
     const filmMode = !seekEl.classList.contains("bar");
     const ready = S.strip && S.strip.url;
@@ -2177,10 +2232,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   $("openBtn").onclick = () => { if (!needsConfirm()) return pick(); askOpen(null, pick); };
   $("emptyOpen").onclick = pick;
   $("filePick").onchange = (e) => { openPicked(e.target.files[0], true); e.target.value = ""; };
-  stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("dragover"); });
+  // A video dropped anywhere on the window opens, as one dropped on the picture does. A drop never takes the window away
+  // from the app, and one on a dialog or sheet does nothing; an open popover closes first.
+  stage.addEventListener("dragover", () => stage.classList.add("dragover"));
   stage.addEventListener("dragleave", () => stage.classList.remove("dragover"));
-  stage.addEventListener("drop", (e) => {
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => {
     e.preventDefault(); stage.classList.remove("dragover");
+    if (S.overlay && MODAL.includes(S.overlay.kind)) return;
+    if (S.overlay) overlay(null);
     if (!filesOn()) { toast(startView().first + ", so your notes and frames reach Claude.", 5000); return; }
     openPicked(e.dataTransfer.files[0]);
   });
@@ -2694,7 +2754,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   /* ---------- Mac menus, notifications, Dock badge, menu bar item ---------- */
-  const recentVideos = () => { try { return JSON.parse(lsGet("fn:recent") || "[]"); } catch { return []; } };
+  const recentVideos = () => loadList("fn:recent").filter((r) => isObj(r) && typeof r.path === "string" && typeof r.name === "string");
   function rememberRecent(video) {
     if (!video || !video.path) return;
     lsSet("fn:recent", JSON.stringify([{ name: video.name, path: video.path }, ...recentVideos().filter((r) => r.path !== video.path)].slice(0, 10)));
@@ -2860,9 +2920,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   /* ---------- dictation ---------- */
   let dictating = false;
   const spaced = (t) => (t && !/\s$/.test(t) ? t + " " : t);
+  // Dictation writes new notes. While a saved note's edit box is open the mic is off (still on to stop a phrase in progress).
+  function renderMic() {
+    const off = !!S.edit && !dictating, b = $("micBtn");
+    b.disabled = off; b.title = off ? "Save or cancel the edit to dictate a new note" : dictating ? "Stop dictating" : "Dictate";
+  }
   $("micBtn").onclick = () => {
     if (!S.dict) return;
     if (dictating) { S.dict.stop().catch(() => {}); return; }
+    if (S.edit) return;
     if (S.note.kind === "none" && S.video) note({ type: "write", focus: "field" }); else $("cText").focus();
     note({ type: "dictate", base: spaced($("cText").value) });
     S.dict.start().catch((e) => { if (e && e.code === "not_granted") $("micBtn").hidden = true; });
@@ -2982,7 +3048,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       $("micBtn").hidden = false;
       dict.onPartial(({ text }) => { if (dictating && S.note.dict) { $("cText").value = S.note.dict.base + text; autosize(); } });
       dict.onFinal(({ text }) => note({ type: "heard", text }));
-      dict.onState(({ state }) => { dictating = state === "listening"; $("micBtn").classList.toggle("on", dictating); $("micBtn").setAttribute("aria-label", dictating ? "Stop dictating" : "Dictate"); });
+      dict.onState(({ state }) => { dictating = state === "listening"; $("micBtn").classList.toggle("on", dictating); $("micBtn").setAttribute("aria-label", dictating ? "Stop dictating" : "Dictate"); renderMic(); });
     }
     if (desk && desk.fs) {
       document.documentElement.classList.add("installed");

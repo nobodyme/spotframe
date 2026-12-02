@@ -313,6 +313,17 @@ try {
   await page.keyboard.press("Space");
   const paused = await until(() => page.evaluate(() => document.getElementById("v").paused), 2000);
   check("Space plays and pauses", playing && paused);
+  // The end of the video is its last frame: 00:00:03:29 on this 4 s clip at 30 fps, never a frame past it.
+  await page.keyboard.press("Shift+ArrowRight");
+  const atEnd = () => page.evaluate(() => `${document.getElementById("tcNow").textContent} / ${document.getElementById("cTarget").textContent}`);
+  check("Jumping to the end shows the last frame, in the transport and in the note field",
+    await until(async () => (await atEnd()) === "00:00:03:29 / 00:00:03:29", 2000), await atEnd());
+  await page.keyboard.press(".");
+  await sleep(200);
+  const stayed = await atEnd();
+  await page.keyboard.press(",");
+  check("At the last frame . stays there, and one , steps back one picture",
+    stayed === "00:00:03:29 / 00:00:03:29" && await until(async () => (await atEnd()) === "00:00:03:28 / 00:00:03:28", 2000), `${stayed}, then ${await atEnd()}`);
 
   /* ================= 4. Notes ================= */
   section = "Notes";
@@ -378,7 +389,10 @@ try {
     await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
     await page.mouse.down();
     await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 6 });
+    const held = await noteField();
     await page.mouse.up();
+    check("While a box is being dragged, the note field already says box and no longer invites a drag",
+      held.target.startsWith("box · ") && !/drag/i.test(held.placeholder), JSON.stringify(held));
     check("Dragging on the playing picture pauses it and boxes the area, without N",
       await until(() => page.evaluate(() => document.getElementById("v").paused && document.getElementById("cTarget").textContent.startsWith("box")), 2000),
       await text(page, "#cTarget"));
@@ -619,6 +633,14 @@ try {
   check("The Keyboard Shortcuts and Setup sheets don't stack: opening one closes the other", setupOver && await until(async () => (await sheets()) === "shortcuts true, setup false", 2000), await sheets());
   if (await visible(page, "#setup")) await page.keyboard.press("Escape");
   await page.click("#keysClose");
+  // A sheet opened while typing gives the keyboard back to where you were typing when it closes.
+  await page.click("#msgText");
+  await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+  await until(() => visible(page, "#keys"), 2000);
+  await page.keyboard.press("Enter");
+  const focusId = () => page.evaluate(() => document.activeElement && document.activeElement.id);
+  check("Closing the Keyboard Shortcuts sheet puts the keyboard back in the message box it was opened from",
+    await until(async () => !(await visible(page, "#keys")) && (await focusId()) === "msgText", 2000), `sheet ${await visible(page, "#keys")}, focus on "${await focusId()}"`);
   await page.locator("#noteList > li").first().dispatchEvent("contextmenu");
   check("Right-clicking a note offers Edit, Copy Timecode, Show Frame in Finder and Delete",
     await until(async () => JSON.stringify((await sfState(page, "popup") || []).map((x) => x.label || x.type)) === JSON.stringify(["Edit Note", "Copy Timecode", "Show Frame in Finder", "separator", "Delete Note…"]), 2000),
@@ -638,6 +660,7 @@ try {
   await sleep(300);
   check("Esc in the skill box cancels, without attaching what was half typed",
     !(await visible(page, "#skillPop")) && (await text(page, "#skillLabel")) === "Attach skill" && !readJSON(path.join(rdir, "review.json"))?.skill, `${await text(page, "#skillLabel")} / ${JSON.stringify(readJSON(path.join(rdir, "review.json"))?.skill)}`);
+  check("Esc on the skill menu gives the keyboard back to the player", (await focusId()) === "stage", `focus on "${await focusId()}"`);
   await page.click("#skillBtn");
   await page.fill("#skillName", "video-review");
   await page.press("#skillName", "Enter");
@@ -936,11 +959,20 @@ try {
   check("Dragging on the paused picture, without N, saves a boxed note",
     await until(() => readJSON(path.join(v2dir, "review.json"))?.notes.find((n) => n.text === "temp c")?.rect?.w > 0.2, 3000),
     JSON.stringify(readJSON(path.join(v2dir, "review.json"))?.notes.find((n) => n.text === "temp c")));
+  // The note being written isn't one of the notes Clear all deletes: Cancel leaves it as it was, and so does OK.
+  await page.click("#cText");
+  await page.keyboard.type("half-written");
+  await page.click("#clearBtn");
+  await confirmDialog(page);
+  await page.click("#cfCancel");
+  check("Cancel on Clear all leaves the note being written as it was",
+    await until(async () => (await page.inputValue("#cText")) === "half-written" && !(await visible(page, "#confirm")), 2000) && (await noteCount(page)) === 3, await page.inputValue("#cText"));
   await page.click("#clearBtn");
   const cl = await confirmDialog(page);
   check("Clear all asks to confirm, naming the notes and their frame pictures", cl && cl.title === "Clear all 3 notes?" && cl.body === "This deletes all 3 notes on clip-v2.mp4 and their frame pictures. It can't be undone.", JSON.stringify(cl));
   await page.click("#cfOk");
   check("Clear all removes every note", await until(async () => (await noteCount(page)) === 0));
+  check("Clear all leaves the note being written in the note field", (await page.inputValue("#cText")) === "half-written", await page.inputValue("#cText"));
   check("Clear all removes the notes and frames from disk", await until(() => readJSON(path.join(v2dir, "review.json"))?.notes.length === 0 && fs.readdirSync(path.join(v2dir, "frames")).length === 0, 2000));
   await shot(page, "06-done");
   check("No script errors in the main session", s.errors.length === 0, s.errors.join(" | "));
@@ -1233,6 +1265,36 @@ try {
   await page.reload();
   await openVideo(page, clip24);
   check("The place in the video on screen is remembered across a quit", await until(async () => (await text(page, "#tcNow")) === "00:00:01:00", 3000), await text(page, "#tcNow"));
+  // What is being written survives a quit as the message does: the note being written (text, frame and box), and an open edit.
+  {
+    const fb = await frameBox(page);
+    await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.type("half written");
+    const saved = page.locator("#noteList > li").first();
+    await saved.hover();
+    await saved.locator('button[aria-label="Edit note"]').click();
+    await saved.locator("textarea").fill("edited, not saved");
+    const writingNow = () => page.evaluate(() => ({ field: document.getElementById("cText").value, target: document.getElementById("cTarget").textContent,
+      box: document.querySelectorAll("#ov .box:not(.whole)").length, edit: (document.querySelector("#noteList textarea") || {}).value || null, send: document.getElementById("sendBtn").textContent }));
+    const before = await writingNow();
+    await page.reload();
+    await openVideo(page, clip24);
+    const want = JSON.stringify({ field: "half written", target: "box · 00:00:01:00", edit: "edited, not saved" });
+    const restored = await until(async () => { const w = await writingNow(); return JSON.stringify({ ...w, box: undefined, send: undefined }) === want ? w : null; }, 3000);
+    check("After a quit, the note being written comes back with its frame and box, and the open edit with its text",
+      !!restored && restored.send === before.send, `before ${JSON.stringify(before)}, after ${JSON.stringify(await writingNow())}`);
+    if (await page.locator("#noteList textarea").count()) await page.locator("#noteList textarea").press("Escape");
+    await page.click("#cText");
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await openVideo(page, clip24);
+    await sleep(500);
+    const gone = await writingNow();
+    check("A note cancelled and an edit closed before a quit don't come back", gone.field === "" && gone.edit === null && gone.box === 0, JSON.stringify(gone));
+  }
   // A video whose saved notes are damaged: they aren't written over by the next save, and the app says so.
   const damaged = path.join(s.home, "damaged.mp4");
   fs.copyFileSync(CLIP, damaged); fs.appendFileSync(damaged, Buffer.alloc(8));
@@ -1254,7 +1316,7 @@ try {
   fs.mkdirSync(olderDir, { recursive: true }); fs.mkdirSync(newerDir, { recursive: true });
   fs.writeFileSync(path.join(olderDir, "review.json"), "{ damaged");
   const carriedNote = { id: "nold", t: 1, tc: "00:00:01:00", rect: null, text: "carried along", frame: "frames/nold.jpg", from: "earliest-1" };
-  fs.writeFileSync(path.join(newerDir, "review.json"), JSON.stringify({ version: 3, notes: [], previous: { review: reviewIdFor(older), checks: {} }, carried: [carriedNote], changedAt: 0, sentAt: 0, lastSent: [] }));
+  fs.writeFileSync(path.join(newerDir, "review.json"), JSON.stringify({ version: 3, notes: [], previous: { review: reviewIdFor(older), checks: {} }, carried: [carriedNote], changedAt: 0, sentAt: 0, lastSent: null }));
   await openVideo(page, newer);
   await until(async () => (await text(page, "#fileLabel")).includes("newer"), 3000);
   await typedNote(page, "a note on the new version");
@@ -1263,7 +1325,113 @@ try {
     JSON.stringify(readJSON(path.join(newerDir, "review.json"))?.carried));
   check("When the earlier review can't be read, the version keeps its number: the chip says v3, and saving keeps version 3",
     (await text(page, "#roundChip")) === "v3" && readJSON(path.join(newerDir, "review.json"))?.version === 3, `${await text(page, "#roundChip")} / ${readJSON(path.join(newerDir, "review.json"))?.version}`);
+  // A review.json that reads as JSON but has the wrong shape (edited by hand, say) is treated as one that can't be read:
+  // the video opens, the bar says so, the file is kept aside, and a new note can be sent.
+  const badNote = { id: "n1", t: 1, tc: "00:00:01:00", rect: null, frame: "frames/n1.jpg" };
+  const shapes = [["no-text", { notes: [badNote] }], ["text-number", { notes: [{ ...badNote, text: 42 }] }], ["notes-object", { notes: { a: 1 } }], ["lastsent-junk", { notes: [], lastSent: { notes: "x" } }]];
+  for (const [i, [name, bad]] of shapes.entries()) {
+    const f = path.join(s.home, `shape-${name}.mp4`);
+    fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(40 + i));
+    const dir = path.join(s.home, ".spotframe/reviews", reviewIdFor(f));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "review.json"), JSON.stringify({ version: 1, video: null, skill: null, message: null, previous: null, carried: [], sentAt: 0, lastSent: null, ...bad }));
+    const sentBefore = (await comments(page)).length;
+    await openVideo(page, f);
+    const opened = await until(async () => (await text(page, "#fileLabel")) === `shape-${name}.mp4`, 3000);
+    const said = await until(async () => (await text(page, "#bannerText")) === "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list.", 2000);
+    if (opened) await typedNote(page, "fresh note");
+    await until(async () => (await noteCount(page)) === 1, 2000);
+    await page.click("#sendBtn", { timeout: 2000 }).catch(() => {});
+    const went = await until(async () => (await comments(page)).length === sentBefore + 1 && (await text(page, "#sendBtn")) !== "Sending…", 3000);
+    check(`A review.json with ${name.replace("-", " ")} opens as unreadable, is kept aside, and a new note sends`,
+      opened && said && went && fs.readdirSync(dir).some((x) => /^review-unreadable-/.test(x)),
+      `opened ${opened}, bar "${await text(page, "#bannerText")}", button "${await text(page, "#sendBtn")}", files ${fs.readdirSync(dir).join(",")}`);
+  }
+  // Saved lists and maps of the wrong shape read as empty: the app starts, opens a video, saves and sends.
+  const junkVideo = path.join(s.home, "junk-ls.mp4");
+  fs.copyFileSync(CLIP, junkVideo); fs.appendFileSync(junkVideo, Buffer.alloc(60));
+  await s.context.addInitScript(([id]) => {
+    localStorage.setItem("fn:rounds", '{"a":1}'); localStorage.setItem("fn:pending", "null");
+    localStorage.setItem("fn:place", JSON.stringify({ [id]: { t: "abc", sel: 5 } })); localStorage.setItem("fn:recent", '"junk"');
+  }, [reviewIdFor(junkVideo)]);
+  await page.reload();
+  const sentJunk = (await comments(page)).length;
+  const junkOpened = await openVideo(page, junkVideo);
+  if (junkOpened) { await typedNote(page, "after junk"); await page.click("#sendBtn", { timeout: 2000 }).catch(() => {}); }
+  check("Saved rounds, videos, places and recents of the wrong shape read as empty: a video opens, a note saves and sends",
+    junkOpened && await until(async () => (await comments(page)).length === sentJunk + 1, 3000), `opened ${junkOpened}, ${(await comments(page)).length - sentJunk} sent, errors ${s.errors.join(" | ")}`);
   check("No script errors in the frame-rate session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
+  /* ================= 13c2. The window: a long file name, a long note, the last frame, drops ================= */
+  section = "Window";
+  s = await session("window", { access: "granted" });
+  page = s.page;
+  {
+    // The end of a long name is what tells versions apart: at 960 wide its start shortens and its end shows.
+    const LONG = path.join(s.home, "Quarterly-launch-film_FINAL_final_v7_colour-graded_for-the-keynote-stage-export-v2.mp4");
+    fs.copyFileSync(CLIP, LONG);
+    await page.setViewportSize({ width: 960, height: 600 });
+    await openVideo(page, LONG);
+    const title = () => page.evaluate(() => {
+      const l = document.getElementById("fileLabel"), b = l.querySelector("b"), sp = l.querySelector("span"), lr = l.getBoundingClientRect(), br = b.getBoundingClientRect();
+      return { end: b.textContent, shown: br.left >= lr.left - 0.5 && br.right <= lr.right + 0.5, cut: sp.scrollWidth > sp.clientWidth + 1 };
+    });
+    check("At 960 wide a long file name keeps its end in sight and shortens its start", await until(async () => { const t = await title(); return t.shown && t.cut && t.end === "-export-v2.mp4"; }, 2000), JSON.stringify(await title()));
+    await page.setViewportSize({ width: 1360, height: 860 });
+    // A note written at the end of the video is on the last frame, as the transport and the note field say.
+    await focusStage(page);
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Shift+ArrowRight");
+    await typedNote(page, "last frame note");
+    const endNote = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(LONG), "review.json"))?.notes?.[0], 3000);
+    check("A note written at the end is saved on the last frame, and listed there", endNote?.tc === "00:00:03:29" && (await text(page, "#noteList > li:first-child .meta > span:nth-child(2)")) === "00:00:03:29" && (await text(page, "#tcNow")) === "00:00:03:29",
+      `${endNote?.tc}, listed ${await text(page, "#noteList > li:first-child .meta > span:nth-child(2)")}, transport ${await text(page, "#tcNow")}`);
+    // A very long note doesn't take over the notes column: a few lines in the list, and when selected a box that scrolls.
+    await page.evaluate(() => { document.getElementById("v").currentTime = 1; });
+    await sleep(200);
+    await page.click("#cText");
+    await page.keyboard.insertText("L".repeat(3000));
+    await page.keyboard.press("Enter");
+    await until(async () => (await noteCount(page)) === 2, 3000);
+    const longNote = () => page.evaluate(() => {
+      const li = [...document.querySelectorAll("#noteList > li")].find((x) => x.textContent.includes("LLLL")), p = li.querySelector("p");
+      return { sel: li.classList.contains("sel"), li: Math.round(li.getBoundingClientRect().height), lines: Math.round(p.clientHeight / parseFloat(getComputedStyle(p).lineHeight)), scrolls: p.scrollHeight > p.clientHeight + 1, column: document.getElementById("scroll").clientHeight };
+    });
+    const selLong = await longNote();
+    check("A very long note, selected, shows in a box that scrolls and takes at most half the notes column", selLong.sel && selLong.scrolls && selLong.li <= selLong.column / 2, JSON.stringify(selLong));
+    await focusStage(page);
+    await page.keyboard.press("Escape");
+    const restLong = await until(async () => { const l = await longNote(); return !l.sel ? l : null; }, 2000);
+    check("Not selected, it shows at most six lines", !!restLong && restLong.lines <= 6, JSON.stringify(restLong));
+    // A video dropped anywhere on the window opens; one dropped on a sheet does nothing, and no drop leaves the page.
+    const b64 = fs.readFileSync(CLIP).toString("base64");
+    const drop = (sel, name) => page.evaluate(([sel, name, b64]) => {
+      const t = document.querySelector(sel), r = t.getBoundingClientRect(), dt = new DataTransfer();
+      dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name, { type: "video/mp4" }));
+      const opts = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      const over = new DragEvent("dragover", opts), d = new DragEvent("drop", opts);
+      t.dispatchEvent(over); t.dispatchEvent(d);
+      return over.defaultPrevented && d.defaultPrevented;
+    }, [sel, name, b64]);
+    const onScreen = () => page.evaluate(() => document.getElementById("fileLabel").title);
+    const sidePrevented = await drop("#side", "dropped-side.mp4");
+    check("A video dropped on the notes panel opens", sidePrevented && await until(async () => (await onScreen()) === "dropped-side.mp4", 5000), `${sidePrevented} ${await onScreen()}`);
+    await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+    await until(() => visible(page, "#keys"), 2000);
+    const sheetPrevented = await drop("#keys .sheet", "dropped-sheet.mp4");
+    await sleep(1000);
+    check("A video dropped on a sheet does nothing, and doesn't leave the page", sheetPrevented && (await onScreen()) === "dropped-side.mp4" && (await visible(page, "#keys")), `${sheetPrevented} ${await onScreen()}`);
+    await page.keyboard.press("Escape");
+    await page.click("#cText");
+    await page.keyboard.type("half a note");
+    const topPrevented = await drop(".top", "dropped-top.mp4");
+    const asked = await confirmDialog(page);
+    check("A video dropped on the title bar with a note half written asks first, as a drop on the picture does",
+      topPrevented && asked?.title === "Open dropped-top.mp4?" && asked?.buttons.includes("Add note first"), `${topPrevented} ${JSON.stringify(asked)}`);
+    if (asked) await page.click("#cfCancel");
+  }
+  check("No script errors in the window session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
   /* ================= 13d. Dictation ================= */
@@ -1314,6 +1482,18 @@ try {
   await say("partial", "please");
   check("Words typed while dictating stay when the next phrase comes in", (await field()) === "the logo big please", await field());
   await page.keyboard.press("Escape");
+  // Dictation writes new notes: while a saved note's edit box is open the mic is off, and its tooltip says why.
+  const editFirst = page.locator("#noteList > li").first();
+  await editFirst.hover();
+  await editFirst.locator('button[aria-label="Edit note"]').click();
+  const mic = () => page.evaluate(() => { const b = document.getElementById("micBtn"); return { disabled: b.disabled, title: b.title }; });
+  await page.click("#micBtn", { force: true, timeout: 1000 }).catch(() => {});
+  const micEditing = await mic();
+  check("While a saved note is being edited, the mic is off and says why, and pressing it starts no second note",
+    micEditing.disabled && /edit/i.test(micEditing.title) && (await sfState(page, "dict")).starts === 4 && (await field()) === "" && (await page.locator("#noteList textarea").count()) === 1,
+    `${JSON.stringify(micEditing)}, ${(await sfState(page, "dict")).starts} starts, field "${await field()}"`);
+  await page.locator("#noteList textarea").press("Escape");
+  check("Once the edit box closes, the mic is back", await until(async () => { const m = await mic(); return !m.disabled && m.title === "Dictate"; }, 2000), JSON.stringify(await mic()));
   check("No script errors in the dictation session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -2203,15 +2383,16 @@ try {
     !!big && Buffer.byteLength(big) <= 4096 && !(await sfState(page, "refused")) && big.includes("Fix the bell here") && big.includes("the full message is in review.json"),
     `${big ? Buffer.byteLength(big) + " bytes" : "no comment"}; refused ${await sfState(page, "refused")}; toast: ${await text(page, "#toast")}`);
   check("The review file keeps the whole message", readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "review.json"))?.message?.text.length === 1200);
-  // A long note is cut to a few lines in the list; selecting it shows all of it.
+  // A long note is cut to a few lines in the list; selecting it shows all of it, scrolling inside the note once it's very long.
   await typedNote(page, "A long note about the pacing of this section. ".repeat(12) + "END");
   await until(async () => (await noteCount(page)) === 2, 3000);
   const longLi = page.locator("#noteList > li", { hasText: "A long note about the pacing" });
   const clamp = () => longLi.locator("p").evaluate((p) => p.scrollHeight > p.clientHeight + 1);
+  const readable = () => longLi.locator("p").evaluate((p) => { p.scrollTop = p.scrollHeight; const r = p.getBoundingClientRect(), end = document.createRange(); end.selectNodeContents(p); const e = [...end.getClientRects()].pop(); p.scrollTop = 0; return getComputedStyle(p).webkitLineClamp === "none" && !!e && e.bottom <= r.bottom + 1; });
   await page.locator("#noteList > li").first().click();
   const cutWhenNotSelected = await clamp();
   await longLi.click();
-  check("A long note is cut short in the list and shown in full once selected", cutWhenNotSelected && !(await clamp()), `cut when not selected: ${cutWhenNotSelected}, cut when selected: ${await clamp()}`);
+  check("A long note is cut short in the list and, once selected, can be read to its end", cutWhenNotSelected && (await readable()), `cut when not selected: ${cutWhenNotSelected}, readable when selected: ${await readable()}`);
   // A note written at the very end belongs to the last frame, not to one past it.
   const savedNote = (words) => until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(CLIP), "review.json"))?.notes.find((n) => n.text === words), 3000);
   await page.evaluate(() => { const v = document.getElementById("v"); v.currentTime = v.duration; });
