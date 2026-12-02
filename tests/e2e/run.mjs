@@ -239,7 +239,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   check("A rule the earlier setup lacked brings the step back, naming only what's new",
     await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Allow one more thing for Claude Code | Not now+Review…", "now | Open a video | Open video…"]), 3000)
-      && (await text(page, "#startList li:first-child")).includes("show you each new version") && !(await text(page, "#startList li:first-child")).includes("read your notes"),
+      && (await text(page, "#startList li:first-child")).includes("New in this update: show you each new version.") && !(await text(page, "#startList li:first-child")).includes("read your notes"),
     JSON.stringify(await startSteps()));
   await page.click('#startList li:first-child button:has-text("Not now")');
   check("Not now skips it, and the start screen goes back to the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
