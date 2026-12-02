@@ -989,7 +989,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     try { data = readReview(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
     catch (e) { if (!errText(e).startsWith("ENOENT")) { console.warn(e); unreadable = true; } }
     const previousId = req.previous || null;
-    let previous = (data && data.previous) || null, prev = null, prevError = null, lost = null, adopted = [];
+    let previous = (data && data.previous) || null, prev = null, prevError = null, lost = null, missing = false, adopted = [];
     let skill = data && "skill" in data ? data.skill : defaultSkill();
     let linked = !!previousId && previousId !== id && (!previous || previous.review !== previousId);
     if (linked) previous = { review: previousId, checks: {} };
@@ -1010,17 +1010,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       } catch (e) {
         // Claude named a review that isn't there: the video opens without a Last render list, and says so.
         if (linked && errText(e).startsWith("ENOENT")) { lost = previousId; linked = false; previous = (data && data.previous) || null; }
+        // The review this version answered is gone (cleared as old, say): not found, which opening again can't change.
+        else if (errText(e).startsWith("ENOENT")) missing = true;
         else prevError = e;
       }
     }
     // A second render of the same round keeps the marks made on the render before it, for the notes it still lists.
     if (linked && prev) { const m = await earlierMarks(previousId, id); previous.checks = keepMarks(m.checks, prev); previous.reasons = keepMarks(m.reasons, prev); }
     return {
-      blob, id, fps, fpsKnown: !!rate, linked, prevError, unreadable, lost, fresh: !data && !unreadable,
-      // With the review it answers unreadable, the notes this one carries stay as its file has them.
-      carriedKeep: (prevError || lost) && data && Array.isArray(data.carried) ? data.carried : null,
+      blob, id, fps, fpsKnown: !!rate, linked, prevError, unreadable, lost, missing, fresh: !data && !unreadable,
+      // With the review it answers unreadable or gone, the notes this one carries stay as its file has them.
+      carriedKeep: (prevError || lost || missing) && data && Array.isArray(data.carried) ? data.carried : null,
       // and so does its version number.
-      versionKeep: ((prevError || lost) && data && data.version) || null,
+      versionKeep: ((prevError || lost || missing) && data && data.version) || null,
       video: { name: meta.name, size: meta.size, path: meta.path || null, duration: dims.duration, width: dims.width, height: dims.height, fps: +fps.toFixed(3) },
       notes: (data && data.notes) || adopted.map((a) => a.note), adopted, previous, prev, skill, message: (data && data.message) || null,
       sentAt: (data && data.sentAt) || 0, lastSent: (data && data.lastSent) || null,
@@ -1070,11 +1072,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     Object.assign(S, {
       fps: next.fps, fpsKnown: next.fpsKnown, video: next.video, id: next.id, notes: next.notes, previous: next.previous, prev: next.prev,
       skill: next.skill, message: next.message, sentAt: next.sentAt, lastSent: next.lastSent, sel: null,
-      unreadable: next.unreadable, carriedKeep: next.carriedKeep, versionKeep: next.versionKeep, versionLost: !!(next.lost || next.prevError),
+      unreadable: next.unreadable, carriedKeep: next.carriedKeep, versionKeep: next.versionKeep, versionLost: !!(next.lost || next.missing || next.prevError),
     });
     // The bar says what the person should know about this video, and an error left from the one before goes.
     const said = next.unreadable ? "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list."
-      : next.lost ? "The notes from the version before this one couldn't be found, so there's nothing to check here. New notes work as usual."
+      : next.lost || next.missing ? "The notes from the version before this one couldn't be found, so there's nothing to check here. New notes work as usual."
         : next.prevError ? "Couldn't read your notes on the last render. Open this version again to try once more." : null;
     if (next.prevError) console.warn(next.prevError);
     if (said) alertMsg(said); else banner(null);

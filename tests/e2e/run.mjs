@@ -1409,6 +1409,17 @@ try {
     JSON.stringify(readJSON(path.join(newerDir, "review.json"))?.carried));
   check("When the earlier review can't be read, the version keeps its number: the chip says v3, and saving keeps version 3",
     (await text(page, "#roundChip")) === "v3" && readJSON(path.join(newerDir, "review.json"))?.version === 3, `${await text(page, "#roundChip")} / ${readJSON(path.join(newerDir, "review.json"))?.version}`);
+  // A version reopened after its earlier review is gone (Clear Old Reviews, say): missing, not unreadable, and nothing to retry.
+  const orphaned = path.join(s.home, "orphaned.mp4");
+  fs.copyFileSync(CLIP, orphaned); fs.appendFileSync(orphaned, Buffer.alloc(23));
+  const orphanedDir = path.join(s.home, ".spotframe/reviews", reviewIdFor(orphaned));
+  fs.mkdirSync(orphanedDir, { recursive: true });
+  fs.writeFileSync(path.join(orphanedDir, "review.json"), JSON.stringify({ version: 3, notes: [], previous: { review: "cleared-long-ago", checks: {} }, carried: [carriedNote], sentAt: 0, lastSent: null }));
+  await openVideo(page, orphaned);
+  await until(async () => (await text(page, "#fileLabel")).includes("orphaned"), 3000);
+  check("Reopening a version whose earlier review is gone says it couldn't be found, not that it couldn't be read, and keeps the version's number",
+    await until(async () => (await text(page, "#bannerText")) === "The notes from the version before this one couldn't be found, so there's nothing to check here. New notes work as usual.", 3000)
+      && (await text(page, "#roundChip")) === "v3", `${await text(page, "#bannerText")} / ${await text(page, "#roundChip")}`);
   // A review.json that reads as JSON but has the wrong shape (edited by hand, say) is treated as one that can't be read:
   // the video opens, the bar says so, the file is kept aside, and a new note can be sent.
   const badNote = { id: "n1", t: 1, tc: "00:00:01:00", rect: null, frame: "frames/n1.jpg" };
