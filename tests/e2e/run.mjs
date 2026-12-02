@@ -1949,13 +1949,24 @@ try {
   await openVideo(page, o1);
   await onScreen(o1);
   await releaseRead(o4);
-  await until(() => answer()?.state === "error", 3000);
+  await until(() => answer()?.state === "queued", 3000);
   await sleep(300);
   const overToasts = await page.evaluate(() => [...new Set(window.__toasts)]);
-  check("An open overtaken by another video shows no error, and Claude still gets its answer",
-    !overToasts.some((t) => t.includes("another video opened")) && answer()?.state === "error" && /another video opened/.test(answer().message), `${JSON.stringify(overToasts)} / ${JSON.stringify(answer())}`);
+  const roundIds = () => page.evaluate(() => JSON.parse(localStorage.getItem("fn:rounds") || "[]").map((r) => r.id));
+  check("A first video from Claude overtaken by one you open shows no error and isn't lost: it waits in the bar as what it is, and Claude is told",
+    !overToasts.some((t) => t.includes("another video opened")) && answer()?.state === "queued" && answer().path === o4
+      && await until(async () => (await text(page, "#readyText")) === "Claude sent after.mp4 (1 more)" && (await text(page, "#readyBtn")) === "Open", 2000)
+      && (await roundIds()).every((id) => typeof id === "string" && id),
+    `${JSON.stringify(overToasts)} / ${JSON.stringify(answer())} / ${await text(page, "#readyText")} / ${JSON.stringify(await roundIds())}`);
+  await page.click("#swBtn");
+  check("The switcher lists it under Needs you as sent by Claude, with Open",
+    await until(async () => (await text(page, '#swPop .vrow:has-text("after.mp4") .vsub')) === "Sent by Claude" && (await text(page, '#swPop .vrow:has-text("after.mp4") .vend')) === "Open", 2000),
+    await text(page, "#swPop"));
+  await page.keyboard.press("Escape");
   await openVideo(page, o4);
   await onScreen(o4);
+  check("Once it's open, however it was opened, it leaves the bar",
+    await until(async () => (await text(page, "#readyText")) === "New version of one-v2.mp4 is ready" && !(await roundIds()).includes(o4), 2000), `${await text(page, "#readyText")} / ${JSON.stringify(await roundIds())}`);
   check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:02:00", 3000), await text(page, "#tcNow"));
   // A note written while the video you picked is still loading: you're asked when it arrives, not left without the note.
   await holdRead(o3);

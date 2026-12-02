@@ -37,9 +37,8 @@ If one of these asks for approval, the setup isn't done: tell the person to clic
 2. Read the answer:
    - `loaded`: go on. If its `message` says the review wasn't found, the review id was wrong: the video opened without the earlier notes. Tell the person.
    - `queued`: the person is on another video; Spotframe offers this one in a bar. Tell them it's waiting there, and don't send it again.
-   - `asking`: the person has unsent notes or a note half written, so Spotframe is asking them before it opens this. It opens if they agree; if not, a new version waits in the bar. Tell them it's waiting on their answer in Spotframe, and don't send it again.
+   - `asking`: the person has unsent notes or a note half written, so Spotframe is asking them before it opens this. It opens if they agree; if not, it waits in the bar. Tell them it's waiting on their answer in Spotframe, and don't send it again.
    - `error` saying ffmpeg isn't installed: the app can't play this file and makes a playable copy only with ffmpeg. Ask the person to run `brew install ffmpeg`, then open it again.
-   - `error` starting `declined`: the person kept their current video open instead of this one, which answers no review. Tell them, and don't send it again unless they ask.
    - `no answer`: Spotframe isn't open or has no file access. Ask the person to open it; it picks up `open.json` when it starts, so don't send it again.
    - `not sent`: Spotframe hasn't picked up the video it was sent before this one, so this one wasn't sent. Ask the person to open Spotframe, then run the helper again.
 3. If no Claude Code session is attached to Spotframe, wait for Send in the background:

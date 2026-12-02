@@ -755,9 +755,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   let openN = 0;
   function openVideo(req) {
     const n = ++openN, mine = () => n === openN;
-    // The file that waits in the bar is Claude's new version, however it's opened.
-    const waiting = !req.previous && req.path && waitingRounds().find((r) => r.answer.path === req.path);
-    if (waiting) req.previous = waiting.id;
+    // The file that waits in the bar is what Claude sent (its new version, if it answers a review), however it's opened.
+    const waiting = req.path && waitingRounds().find((r) => r.answer.path === req.path);
+    if (waiting && !req.previous) req.previous = answers(waiting);
+    req.waiting = waiting ? waiting.id : null;
     // Notes sent from the dialog ("Send notes first") went to the review this version answers after Claude rendered it,
     // so that round isn't over: the new version goes on following it from that Send.
     req.late = !!req.sent && req.previous === S.id;
@@ -794,7 +795,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // An open asked about again, the way the bar, the switcher and Claude's requests ask before they open.
   const reopen = (req) => askOpen(req.name, (sent) => openVideo({ ...req, sent }), {
     fromClaude: req.by === "claude" || !!req.previous, reply: answersScreen(req.previous),
-    onCancel: req.by === "claude" ? () => (req.previous ? offerReady(req, KEPT) : tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" })) : null,
+    onCancel: req.by === "claude" ? () => offerReady(req, KEPT) : null,
   });
   // Asked when the video arrives, about a note written while it loaded. Keys typed into the note press none of its buttons.
   const leaveQuestion = (req) => ({
@@ -819,12 +820,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         const u = checkCounts().unmarked, of = S.prev && S.prev.video ? S.prev.video.name : req.name;
         notify(`New version of ${of} is ready` + (S.prev ? ` (v${versionNow()})` : "") + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
       }
+      // A video Claude sent that answers no review leaves the bar once it's open.
+      if (req.waiting && req.waiting !== req.previous) roundEvent(req.waiting, { type: "drop" });
       return;
     }
-    // Claude's new version that didn't open now isn't lost: it waits in the bar.
-    if (out !== "error" && req.previous) return offerReady(req, out === "kept" ? KEPT : null);
-    if (out === "overtaken") return tellClaude(req, { state: "error", path: req.path, message: "another video opened at the same moment." });
-    if (out === "kept") return tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" });
+    // What Claude sent that didn't open now isn't lost: it waits in the bar.
+    if (out !== "error" && (req.previous || req.by === "claude")) return offerReady(req, out === "kept" ? KEPT : null);
+    if (out !== "error") return;
     tellClaude(req, { state: "error", path: req.path, message: errText(e) + (e && e.detail ? ` (${e.detail})` : "") });
     // A file that is gone leaves the lists that offer it: the switcher and File → Open Recent. Only the video's own
     // file counts ("GONE"): "No such file" from ffmpeg or from reading the review copy is a different failure.
@@ -1311,9 +1313,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const cur = S.overlay;
     if (cur && cur.kind === "confirm") { overlay(null); await cur.settled; }
     await tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
-    // Cancelled, Claude's new version isn't dropped: it waits in the bar. A video that answers no review can't wait there.
-    askOpen(req.name, (sent) => openVideo({ ...req, sent }), { fromClaude: true, reply, onCancel: () => (req.previous ? offerReady(req, KEPT)
-      : tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" })) });
+    // Cancelled, what Claude sent isn't dropped: it waits in the bar.
+    askOpen(req.name, (sent) => openVideo({ ...req, sent }), { fromClaude: true, reply, onCancel: () => offerReady(req, KEPT) });
   }
 
   /* ---------- rounds ---------- */
@@ -1371,8 +1372,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       case "watch":
         return was || { id: ev.id, name: ev.name, path: ev.path, phase: "opened", via: "code", since: ev.at, report: null, stage: 0, answer: null, before: null };
       // Claude's new version, for a review that isn't on screen: it waits in the bar. A newer one replaces it.
-      // "of" is the name of the video the review was on.
+      // "of" is the name of the video the review was on; null for a video that answers no review, kept under its path.
       case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, of: ev.of, version: ev.version, check: ev.check, at: ev.at } };
+      // What waits in the bar is gone (opened without answering a review): the round, if that was all it was, is over.
+      case "drop": return was && was.answer ? (was.phase === "waiting" ? null : { ...was, answer: null }) : was;
       // Claude's new version of the review opened: the round is over, and nothing waits in the bar for it. A late Send (notes sent from the dialog that
       // asked first) went after Claude rendered it, so that round goes on, shown under the new version.
       case "answerOpened":
@@ -1394,7 +1397,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   function roundEffects(was, now, ev) {
     if (ev.type === "report" && now && now.phase === "blocked" && now !== was) notify(`Claude needs you on ${now.name}: ${now.report.detail || "open Spotframe to see what it needs"}`);
-    if (ev.type === "answer") notify(`New version of ${ev.of} is ready` + (ev.version ? ` (v${ev.version}).` : "."));
+    if (ev.type === "answer") notify(ev.of ? `New version of ${ev.of} is ready` + (ev.version ? ` (v${ev.version}).` : ".") : `Claude sent ${ev.name}.`);
     // A copied prompt Claude has now reported on reached it: the notes it carried show as sent.
     if (ev.type === "report" && now && now.id === S.id && copiedOnly(was) && now.report) render();
     // Claude needing you, or not any more, turns the message box into the reply box and back.
@@ -1412,9 +1415,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   const KEPT = "the person kept the video on screen open for now; Spotframe offers this one to open when they're ready";
   async function offerReady(req, message) {
-    // The bar says which video this is a new version of: the one the review was on.
-    const p = await S.fs.readFile(dirOf(req.previous) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
-    roundEvent(req.previous, { type: "answer", path: req.path, name: basename(req.path), of: p && p.video ? p.video.name : basename(req.path), version: p ? p.version + 1 : null, check: p ? (p.notes || []).length + (p.carried || []).length : 0, at: Date.now() });
+    // The bar says which video this is a new version of: the one the review was on. A video that answers no review is
+    // offered as itself, kept under its path.
+    const p = req.previous ? await S.fs.readFile(dirOf(req.previous) + "/review.json", "utf8").then(JSON.parse).catch(() => null) : null;
+    roundEvent(req.previous || req.path, { type: "answer", path: req.path, name: basename(req.path), of: !req.previous ? null : p && p.video ? p.video.name : basename(req.path), version: p ? p.version + 1 : null, check: p ? (p.notes || []).length + (p.carried || []).length : 0, at: Date.now() });
     await tellClaude(req, { state: "queued", path: req.path, review: req.previous, message: message || "the person is on another video; Spotframe offers this one to open when they're ready" });
   }
   // The latest new version waiting, and how many others wait: that count opens the switcher, which lists them.
@@ -1424,10 +1428,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("readyBar").hidden = !r;
     if (!r) return;
     $("readyBtn").onclick = () => openReady(r);
-    const sig = r.answer.of + "|" + r.answer.version + "|" + all.length;
+    const sig = r.answer.of + "|" + r.answer.name + "|" + r.answer.version + "|" + all.length;
     if (sig === readySig) return;
     readySig = sig;
-    const t = $("readyText"); t.textContent = `New version of ${r.answer.of} is ready` + (r.answer.version ? ` (v${r.answer.version}` + (all.length > 1 ? "" : ")") : "");
+    const t = $("readyText"); t.textContent = (r.answer.of ? `New version of ${r.answer.of} is ready` : `Claude sent ${r.answer.name}`) + (r.answer.version ? ` (v${r.answer.version}` + (all.length > 1 ? "" : ")") : "");
     if (all.length > 1) {
       const more = el("button", "more", `${all.length - 1} more`); more.title = "Show them all";
       more.onclick = () => toggleSwitch();
@@ -1437,10 +1441,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // A version answers the video on screen when it replies to that video's review, or is a newer answer to the
   // review the version on screen answers (a second render of the same round, after a late note).
   const answersScreen = (prev) => !!prev && (prev === S.id || (!!S.previous && S.previous.review === prev));
+  // The review a version waiting in the bar answers, or null for a video Claude sent that answers none.
+  const answers = (r) => (r.answer.of ? r.id : null);
   // The bar keeps offering it until it has opened, which ends its round. Pressed again while it loads, it lets that open go on.
   const openReady = (r) => {
     if (S.opening && S.opening.req.path === r.answer.path) return;
-    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: r.id, by: "person", sent }), { fromClaude: true, reply: answersScreen(r.id) });
+    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: answers(r), by: "person", sent }), { fromClaude: true, reply: answersScreen(answers(r)) });
   };
 
   /* ---------- video switcher ---------- */
@@ -1502,7 +1508,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function switchRows() {
     const rows = [];
     for (const r of waitingRounds())
-      rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.name, sub: "New version ready" + (r.answer.check ? ` · ${plural(r.answer.check, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
+      rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.name, sub: (r.answer.of ? "New version ready" : "Sent by Claude") + (r.answer.check ? ` · ${plural(r.answer.check, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
     for (const r of awayRounds().filter((x) => x.phase === "blocked"))
       rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED, act: r.path ? "Answer" : "", go: r.path && (() => openRound(r)) });
     for (const r of awayRounds().filter((x) => x.phase !== "blocked" && x.report))
@@ -2730,9 +2736,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const going = all.filter((x) => x.phase !== "opened"), blocked = going.filter((x) => x.phase === "blocked").length, done = all.length - going.length + waiting;
     const title = all.length + waiting > 1
       ? (going.length ? [going.length > blocked && `${going.length - blocked} working`, blocked && `${blocked} need${blocked === 1 ? "s" : ""} you`].filter(Boolean).join(" · ") : `${done} new versions ready`)
-      : waiting ? "New version ready"
+      : waiting ? (bar[0].answer.of ? "New version ready" : "Claude sent a video")
         : all[0].here ? stageText(all[0].report) : `${clip(all[0].name, 14)} · ${stageText(all[0].report)}`;
-    const lines = [...all.map((r) => r.phase === "blocked" ? `Needs you: ${r.name} · ${r.report.detail || "open Spotframe to see"}` : `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => `${x.answer.name}: new version ready`)];
+    const lines = [...all.map((r) => r.phase === "blocked" ? `Needs you: ${r.name} · ${r.report.detail || "open Spotframe to see"}` : `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => `${x.answer.name}: ${x.answer.of ? "new version ready" : "sent by Claude"}`)];
     const key = title + "|" + lines.join("|");
     if (key === trayKey) return;
     trayKey = key;
