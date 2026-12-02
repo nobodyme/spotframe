@@ -256,6 +256,12 @@ try {
   check("With a video open, the transport, shortcut bar, notes panel, Attach skill and Open video… are back",
     (await startBits()) === "#empty:false .deck:true .hint:true #side:true #skillBtn:true #openBtn:true", await startBits());
   check("Send's destination reads Sends to Claude Code, with an info icon that says it opens more", (await until(async () => (await text(page, "#routeLabel")) === "Sends to Claude Code", 3000)) && (await visible(page, "#routeBtn .info")), await text(page, "#routeLabel"));
+  // Where Send goes says what Send will do and what you can do about it, without words only developers know.
+  const JARGON = /\/artifacts|app's link|app's comments|review comment/i;
+  await page.click("#routeBtn");
+  check("Where Send goes, with a session attached, says in plain words where the notes go and how to use another session",
+    await until(async () => /^Your notes go to the Claude Code session/.test(await text(page, "#routeText")) && /another session/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+  await page.click("#routeBtn");
   const tops = await until(async () => {
     const t = await page.evaluate(() => ["#frame", "#side", ".top", "#openBtn"].map((q) => document.querySelector(q).getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), h: Math.round(r.height) })));
     return Math.abs(t[0].top - t[1].top) <= 1 ? t : null;
@@ -1021,7 +1027,7 @@ try {
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));
   check("The bar goes once it's open", !(await visible(page, "#readyBar")));
   await page.click("#routeBtn");
-  check("Where Send goes names the video's own Claude session", await until(async () => (await text(page, "#routeText")).includes("“a.mp4 review”"), 2000), await text(page, "#routeText"));
+  check("Where Send goes names the video's own Claude session, in plain words", await until(async () => (await text(page, "#routeText")).includes("“a.mp4 review”") && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
   check("Send's destination names that session", (await text(page, "#routeLabel")) === "Sends to a.mp4 review", await text(page, "#routeLabel"));
   await page.keyboard.press("Escape");
   await page.click("#swBtn");
@@ -1415,6 +1421,10 @@ try {
   s = await session("nosession", { access: "granted", route: "no_session" });
   page = s.page;
   await openVideo(page, CLIP);
+  await page.click("#routeBtn");
+  check("Where Send goes, with no session attached, says Send copies a prompt to paste and how to send straight to Claude Code, in plain words",
+    await until(async () => /copies a prompt/.test(await text(page, "#routeText")) && /open Spotframe from/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+  await page.click("#routeBtn");
   await typedNote(page, "a note");
   await until(async () => (await text(page, "#sendBtn")) === "Send 1 note", 3000);
   await watchClipboard(page);
@@ -1599,6 +1609,8 @@ try {
     await text(page, "#empty"));
   check("In a browser tab, there's no separate install banner", !(await visible(page, "#banner")), await text(page, "#banner"));
   check("In a browser tab, Choose skill file… isn't offered", await page.evaluate(() => document.getElementById("skillPickRow")?.hidden === true && document.getElementById("skillPickLbl")?.hidden === true));
+  check("Where Claude Code can't be reached at all, Where Send goes says Send copies a prompt, in plain words",
+    /copies a prompt/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), await text(page, "#routeText"));
   check("Without Claude attached, Send's destination says so", (await text(page, "#routeLabel")) === "No Claude Code session attached", await text(page, "#routeLabel"));
   check("No script errors in the browser session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();

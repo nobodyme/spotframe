@@ -1866,11 +1866,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (k === "code") label.append("Sends to ", el("b", null, thread ? thread.name : "Claude Code"));
     else label.append("No Claude Code session attached");
     $("routeText").textContent = k === "code"
-      ? (thread ? `Send goes to the Claude Code session Spotframe is attached to, which passes this video's reviews to its own session, “${thread.name}”.` : "Send goes to the Claude Code session Spotframe is attached to, as a review comment.")
-        + " Claude replies in the app's comments. To use a different session, attach Spotframe to it with /artifacts, or paste the app's link into that chat."
+      ? (thread ? `Your notes go to the Claude Code session Spotframe is attached to, which hands this video to its own session, “${thread.name}”.` : "Your notes go to the Claude Code session Spotframe is attached to, and Claude's progress shows here.")
+        + " To use another session, open Spotframe from that session."
       : S.claudeHere === "no_session"
-          ? "No Claude Code session has Spotframe attached right now. In the session you want, run /artifacts and pick Spotframe, or paste the app's link into the chat. Until then, Send copies a prompt for you to paste."
-          : "Send copies a prompt for you to paste into a chat with Claude. To send straight to Claude Code, attach Spotframe to a session with /artifacts, or paste the app's link into that chat.";
+          ? "No Claude Code session has Spotframe attached right now, so Send copies a prompt for you to paste into a Claude Code chat. To send straight to Claude Code, open Spotframe from the session you want."
+          : "Spotframe can't send to Claude Code from here, so Send copies a prompt for you to paste into a Claude Code chat.";
   }
   $("routeBtn").onclick = () => {
     const pop = $("routePop"); const open = pop.hidden;
