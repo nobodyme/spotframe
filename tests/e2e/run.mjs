@@ -581,6 +581,10 @@ try {
   check("The message is saved with the review for Claude", readJSON(path.join(rdir, "review.json"))?.message?.text === "Make it punchier for the booth");
   check("Sent notes show a green sent mark", (await page.locator("#noteList .sentmark").count()) === 2, await page.locator("#noteList .sentmark").count());
   check("After sending, Send is greyed out and says so", await page.isDisabled("#sendBtn") && (await text(page, "#sendBtn")).startsWith("Sent ✓"), await text(page, "#sendBtn"));
+  check("The message you sent stays in sight, above Claude's progress",
+    await until(async () => (await visible(page, "#said")) && (await text(page, "#said")) === "You said: Make it punchier for the booth", 2000)
+      && await page.evaluate(() => document.getElementById("said").getBoundingClientRect().bottom <= document.getElementById("steps").getBoundingClientRect().top),
+    await text(page, "#said"));
   // Claude's progress: a five-part bar (finished, current, still to come) and one line naming the current stage.
   const prog = () => page.evaluate(() => { const p = document.getElementById("steps"); return {
     state: p.dataset.state, bars: [...p.querySelectorAll(".bars i")].map((i) => i.className), titles: [...p.querySelectorAll(".bars i")].map((i) => i.title),
@@ -658,6 +662,7 @@ try {
   await page.locator("#msgText").press("Meta+Enter");
   await until(async () => (await comments(page)).length >= 3, 3000);
   sent = await comments(page);
+  check("A message sent later takes the place of the one before", await until(async () => (await text(page, "#said")) === "You said: Also keep the pacing calm", 2000), await text(page, "#said"));
   check("⌘↩ in the message box sends a message-only review", sent[2] && sent[2].includes("Message from the reviewer:\nAlso keep the pacing calm") && !sent[2].includes("[new]"), sent[2]);
   check("A message-only Send to a Claude that has the notes says nothing else changed, and doesn't list the notes again",
     sent[2] && sent[2].includes("\nNothing else changed since the last Send. You already have the notes: this message is about the round you're on.\n") && !sent[2].split("\n").some((l) => l.startsWith("- ")), sent[2]);
@@ -1315,6 +1320,8 @@ try {
   await sleep(1200);
   check("While a second Send is on its way, the progress under it still shows what Claude is doing on the first",
     (await stepsNow()) === "Working on your notes | Note 1 of 1", String(await stepsNow()));
+  check("While it says Sending…, the note on its way has no sent mark yet",
+    (await text(page, "#sendBtn")) === "Sending…" && (await page.locator("#noteList > li", { hasText: "f second" }).locator(".sentmark").count()) === 0, await text(page, "#sendBtn"));
   await openVideo(page, kE);
   await onScreen(kE);
   await typedNote(page, "e note");

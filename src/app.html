@@ -272,6 +272,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .foot .dot { flex: none; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--t3); }
 .foot[data-state="waiting"] .dot { background: var(--ice); box-shadow: 0 0 0 3px rgba(110,168,255,.2); }
 .foot[data-state="unclaimed"] .dot { background: var(--warn); }
+/* The message that went with the Send, kept in sight above Claude's progress. */
+.foot .said { margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--t2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* Claude's progress: five parts (finished, current, still to come) and one line for the current stage. */
 .prog { display: grid; gap: 6px; }
 .prog .bars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
@@ -468,6 +470,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       </div>
     </div>
     <div class="foot" id="foot" data-state="idle" hidden>
+      <p class="said" id="said" hidden></p>
       <div class="prog" id="steps" hidden role="status" aria-label="Claude's progress">
         <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <div class="prow"><span class="pname"></span><span class="ptime"></span></div>
@@ -916,6 +919,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Every earlier note marked Fixed, with nothing new or changed: there is nothing to send, and Send says so.
   const allFixed = (u = unsent()) => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !u.gone.length; };
   const hasUnsent = () => { const u = unsent(); return u.changed && !allFixed(u); };
+  // The last Send from the video on screen has gone out (it isn't still on its way).
+  const delivered = () => { const r = roundOf(S.id); return !r || r.phase !== "sending"; };
   const hasDraft = () => S.note.kind !== "none" && !!$("cText").value.trim();
   // Switching videos asks only before losing a half-written note: unsent notes stay with their video and
   // wait in the switcher. Claude's new version of the video on screen also asks while something is unsent,
@@ -1153,6 +1158,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   //     report,           { step, detail, at } | null: Claude's last report
   //     stage,            0..4: the last stage Claude named, for a report that names none
   //     answer,           { path, name, at } | null: Claude's new version, while it waits in the bar
+  //     said,             the message sent with it, or null
   //     before }          while "sending": the record as it was, put back if the Send fails
   const loadList = (k) => { try { return JSON.parse(lsGet(k) || "[]"); } catch { return []; } };
   S.rounds = loadList("fn:rounds");
@@ -1176,7 +1182,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const live = was && was.phase !== "waiting" ? was : null;
     switch (ev.type) {
       // Send pressed. A new version waiting in the bar for this review stays there.
-      case "send": return { id: ev.id, name: ev.name, path: ev.path, phase: "sending", via: live ? live.via : null, since: ev.at, report: null, stage: 0, answer: was ? was.answer : null, before: was };
+      case "send": return { id: ev.id, name: ev.name, path: ev.path, phase: "sending", via: live ? live.via : null, since: ev.at, report: null, stage: 0, answer: was ? was.answer : null, said: ev.said || null, before: was };
       // The comment was accepted (code), or done.json written for a session waiting on it (copy).
       case "sent": return was && was.phase === "sending" ? { ...was, phase: phaseOf(was.report), via: ev.via, before: null } : was;
       // Refused or unreachable: on screen, the round goes back to what it was; off screen, it ends.
@@ -1647,8 +1653,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const meta = el("div", "meta");
     meta.append(el("span", "n", isPrev ? "·" : String(num)), el("span", null, short(n.t)));
     if (!n.rect) meta.append(el("span", "kind", "· frame"));
-    // A note is sent when Claude was last told it as it is now.
-    const u = !isPrev && S.lastSent ? unsent() : null;
+    // A note is sent when Claude was last told it as it is now, and that Send has gone out.
+    const u = !isPrev && S.lastSent && delivered() ? unsent() : null;
     if (u && !u.fresh.includes(n) && !u.edited.includes(n)) {
       const mark = el("span", "sentmark", "✓");
       mark.title = "Sent to Claude at " + new Date(S.sentAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -1994,6 +2000,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("foot").dataset.state = state;
     const text = state === "unclaimed" ? "No Claude session picked this up. Paste the prompt we copied into a chat with Claude." : "";
     $("claudeLine").hidden = !text; $("claudeText").textContent = text;
+    const said = on && r.said ? "You said: " + r.said : "";
+    $("said").hidden = !said; $("said").textContent = said;
     renderSteps(on ? r : null);
     $("foot").hidden = !text && !on;
   }
@@ -2107,7 +2115,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.sentAt = Date.now();
     // The screen follows this review's round from now on: the one it followed for the review this version answers ends.
     if (was && was.id !== rid) roundEvent(was.id, { type: "end" });
-    roundEvent(rid, { type: "send", name, path: S.video.path, at: S.sentAt });
+    roundEvent(rid, { type: "send", name, path: S.video.path, at: S.sentAt, said: message });
     S.message = message ? { text: message, at: new Date(S.sentAt).toISOString() } : null;
     S.lastSent = sentSnapshot();
     const saved = save(); render();

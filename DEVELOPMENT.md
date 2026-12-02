@@ -28,7 +28,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 
 ## Rounds
 
-A round is one review's trip to Claude and back. `S.rounds` holds one record per review that is out with Claude, on screen or not: `{ id, name, path, phase, via, since, report, stage, answer, before }`. Every change goes through `roundEvent(id, event)`, which runs the pure `nextRound(was, event)`, saves, makes the side effects (`roundEffects`: notifications) and redraws (`renderRounds`: the progress under Send, the ready bar, the menu bar item, the switcher). Opening another video changes no record: a round goes on until its new version opens. The screen shows `shownRound()`: the record of the video on screen, or, until something is sent from a new version, the record of the review it answers.
+A round is one review's trip to Claude and back. `S.rounds` holds one record per review that is out with Claude, on screen or not: `{ id, name, path, phase, via, since, report, stage, answer, said, before }` (`said`: the message sent with it, shown above the progress as "You said"). Every change goes through `roundEvent(id, event)`, which runs the pure `nextRound(was, event)`, saves, makes the side effects (`roundEffects`: notifications) and redraws (`renderRounds`: the progress under Send, the ready bar, the menu bar item, the switcher). Opening another video changes no record: a round goes on until its new version opens. The screen shows `shownRound()`: the record of the video on screen, or, until something is sent from a new version, the record of the review it answers.
 
 | Phase | Means |
 |---|---|
