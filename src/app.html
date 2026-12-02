@@ -2096,7 +2096,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const setupSkipped = () => !!S.setup && S.setup.state !== "ready" && lsGet("fn:setupSkip") === skipKey();
   function skipSetup() { lsSet("fn:setupSkip", skipKey()); renderStart(); }
   // Opening the sheet reads the setup again, so it reflects settings changed since Spotframe started.
-  const openSetup = async () => { closeSkill(); await refreshSetup(); $("skillPreview").textContent = SKILL; $("setup").hidden = false; $("setupWrite").focus(); };
+  // One sheet at a time: the shortcuts sheet closes when this one opens, and this one when that opens.
+  const openSetup = async () => { closeSkill(); $("keys").hidden = true; await refreshSetup(); $("skillPreview").textContent = SKILL; $("setup").hidden = false; $("setupWrite").focus(); };
   const toggleMore = (btn, box) => () => { box.hidden = !box.hidden; btn.setAttribute("aria-expanded", String(!box.hidden)); btn.textContent = btn.textContent.replace(/[›‹]$/, box.hidden ? "›" : "‹"); };
   $("scriptMore").onclick = toggleMore($("scriptMore"), $("scriptExplain"));
   $("guideMore").onclick = toggleMore($("guideMore"), $("skillPreview"));
@@ -2249,7 +2250,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       ] },
       { role: "windowMenu" },
       { label: "Help", submenu: [
-        { label: "Keyboard Shortcuts", click: () => { $("keys").hidden = false; $("keysClose").focus(); } },
+        { label: "Keyboard Shortcuts", click: () => { $("setup").hidden = true; $("keys").hidden = false; $("keysClose").focus(); } },
         { label: "Set Up Claude Code…", click: () => $("setupBtn").click() },
         { type: "separator" },
         { label: "Report a Bug…", click: () => once("bug", reportBug) },

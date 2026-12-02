@@ -463,6 +463,13 @@ try {
     /^open 'https:\/\/github\.com\/nobodyme\/spotframe\/issues\/new\?template=bug\.yml&build=[0-9a-f]{7,}(%2B)?&macos=26\.1'$/.test(bugOpen || ""), bugOpen);
   await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
   check("The shortcuts sheet shows the build and offers Report a bug", /^Spotframe [0-9a-f]{7,}\+?$/.test(await text(page, "#keys .ver")) && (await visible(page, "#bugBtn")), await text(page, "#keys .sf"));
+  // One sheet at a time: opening the setup sheet from the menu closes the shortcuts, and the other way round.
+  await clickMenu(page, ["Help", "Set Up Claude Code…"]);
+  const sheets = async () => `shortcuts ${await visible(page, "#keys")}, setup ${await visible(page, "#setup")}`;
+  const setupOver = await until(async () => (await sheets()) === "shortcuts false, setup true", 2000);
+  await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+  check("The Keyboard Shortcuts and Setup sheets don't stack: opening one closes the other", setupOver && await until(async () => (await sheets()) === "shortcuts true, setup false", 2000), await sheets());
+  if (await visible(page, "#setup")) await page.keyboard.press("Escape");
   await page.click("#keysClose");
   await page.locator("#noteList > li").first().dispatchEvent("contextmenu");
   check("Right-clicking a note offers Edit, Copy Timecode, Show Frame in Finder and Delete",
