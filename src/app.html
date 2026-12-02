@@ -882,6 +882,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     return { meta, ...(await copied(req.path, reviewId(meta.name, meta.size), meta.name)) };
   }
+  // A review.json as the app reads it: what it acts on has the shape it writes (notes with text, a frame and a time;
+  // lastSent with its list), or it throws as a file that can't be parsed does.
+  const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+  const isNote = (n) => isObj(n) && typeof n.id === "string" && typeof n.text === "string" && !!n.text.trim() && typeof n.tc === "string" && typeof n.frame === "string"
+    && Number.isFinite(n.t) && (n.rect == null || (isObj(n.rect) && ["x", "y", "w", "h"].every((k) => Number.isFinite(n.rect[k]))));
+  const notesOk = (l) => l == null || (Array.isArray(l) && l.every(isNote));
+  function readReview(raw) {
+    const d = JSON.parse(raw), ls = d && d.lastSent;
+    if (!isObj(d) || !notesOk(d.notes) || !notesOk(d.carried) || !(d.previous == null || (isObj(d.previous) && typeof d.previous.review === "string"))
+      || !(ls == null || (isObj(ls) && Array.isArray(ls.notes) && ls.notes.every((x) => isObj(x) && typeof x.id === "string" && typeof x.sig === "string"))))
+      throw new Error("review.json isn't in the shape Spotframe writes");
+    return d;
+  }
   // Everything the screen shows for a video, read before anything on it changes: the file tried in a throwaway player,
   // its frame rate, its review and the review it answers. Writes nothing, so nothing is half open while it reads.
   async function buildScreen(req, say) {
@@ -889,8 +902,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const rate = await frameRate(blob), fps = rate || DEFAULT_FPS;
     const id = reviewId(meta.name, meta.size);
     // A review.json that is there but can't be read is kept: the next save puts it aside first (save).
+    // So is one that reads as JSON but has the wrong shape: it's handled as one that can't be read.
     let data = null, unreadable = false;
-    try { data = JSON.parse(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
+    try { data = readReview(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
     catch (e) { if (!errText(e).startsWith("ENOENT")) { console.warn(e); unreadable = true; } }
     const previousId = req.previous || null;
     let previous = (data && data.previous) || null, prev = null, prevError = null, lost = null;
@@ -899,7 +913,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (linked) previous = { review: previousId, checks: {} };
     if (previous) {
       try {
-        const p = JSON.parse(await S.fs.readFile(dirOf(previous.review) + "/review.json", "utf8"));
+        const p = readReview(await S.fs.readFile(dirOf(previous.review) + "/review.json", "utf8"));
         // Last render lists that review's notes and the ones it carried from renders before it: a note stays until
         // it's marked fixed. Each has "from", the review whose folder holds its frame picture.
         const own = (p.notes || []).map((n) => ({ ...n, from: previous.review }));
@@ -1331,8 +1345,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   //     said,             the message sent with it, or null
   //     prompt,           what was copied for Claude, when it went out as a prompt to paste ("copy"), for Copy again
   //     before }          while "sending": the record as it was, put back if the Send fails
-  const loadList = (k) => { try { return JSON.parse(lsGet(k) || "[]"); } catch { return []; } };
-  S.rounds = loadList("fn:rounds");
+  // A saved list or map of the wrong shape reads as empty, as one that isn't there does.
+  const loadList = (k) => { try { const l = JSON.parse(lsGet(k) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
+  S.rounds = loadList("fn:rounds").filter((r) => isObj(r) && typeof r.id === "string" && typeof r.phase === "string");
   const roundOf = (id) => S.rounds.find((r) => r.id === id) || null;
   // The round the screen follows: the video's own, or, until something is sent from this version, the review it answers.
   // A round whose new version opened is shown with that version, not with the old one.
@@ -1446,7 +1461,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   /* ---------- video switcher ---------- */
   // Every video you're working on, from the file name in the title bar: the ones that need you, the ones
   // Claude is working on, and yours (the one on screen, and others with notes you haven't sent).
-  const loadMap = (k) => { try { return JSON.parse(lsGet(k) || "{}"); } catch { return {}; } };
+  const loadMap = (k) => { try { const m = JSON.parse(lsGet(k) || "{}"); return isObj(m) ? Object.fromEntries(Object.entries(m).filter(([, v]) => isObj(v))) : {}; } catch { return {}; } };
   // Notes new or edited since the last Send.
   const unsentOf = () => { const u = unsent(); return u.fresh.length + u.edited.length; };
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -1475,8 +1490,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function restorePlace() {
     const p = loadMap("fn:place")[S.id];
     if (!p) return;
-    const n = p.sel && (p.sel.startsWith("p:") ? S.prev && S.prev.notes.find((x) => "p:" + x.id === p.sel) : S.notes.find((x) => x.id === p.sel));
-    if (n) selectNote(n, p.sel.startsWith("p:")); else seek(p.t);
+    const n = typeof p.sel === "string" && (p.sel.startsWith("p:") ? S.prev && S.prev.notes.find((x) => "p:" + x.id === p.sel) : S.notes.find((x) => x.id === p.sel));
+    if (n) selectNote(n, p.sel.startsWith("p:")); else if (Number.isFinite(p.t)) seek(p.t);
   }
   const needsYou = () => [...waitingRounds(), ...awayRounds().filter((r) => r.phase === "blocked")];
   const openRound = (r) => (r.path ? askOpen(r.name, () => openVideo({ path: r.path, name: r.name, by: "person" })) : toast(`${r.name} was dropped on the window; open it again from Finder.`));
@@ -2607,7 +2622,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   /* ---------- Mac menus, notifications, Dock badge, menu bar item ---------- */
-  const recentVideos = () => { try { return JSON.parse(lsGet("fn:recent") || "[]"); } catch { return []; } };
+  const recentVideos = () => loadList("fn:recent").filter((r) => isObj(r) && typeof r.path === "string" && typeof r.name === "string");
   function rememberRecent(video) {
     if (!video || !video.path) return;
     lsSet("fn:recent", JSON.stringify([{ name: video.name, path: video.path }, ...recentVideos().filter((r) => r.path !== video.path)].slice(0, 10)));

@@ -1151,7 +1151,7 @@ try {
   fs.mkdirSync(olderDir, { recursive: true }); fs.mkdirSync(newerDir, { recursive: true });
   fs.writeFileSync(path.join(olderDir, "review.json"), "{ damaged");
   const carriedNote = { id: "nold", t: 1, tc: "00:00:01:00", rect: null, text: "carried along", frame: "frames/nold.jpg", from: "earliest-1" };
-  fs.writeFileSync(path.join(newerDir, "review.json"), JSON.stringify({ version: 3, notes: [], previous: { review: reviewIdFor(older), checks: {} }, carried: [carriedNote], changedAt: 0, sentAt: 0, lastSent: [] }));
+  fs.writeFileSync(path.join(newerDir, "review.json"), JSON.stringify({ version: 3, notes: [], previous: { review: reviewIdFor(older), checks: {} }, carried: [carriedNote], changedAt: 0, sentAt: 0, lastSent: null }));
   await openVideo(page, newer);
   await until(async () => (await text(page, "#fileLabel")).includes("newer"), 3000);
   await typedNote(page, "a note on the new version");
@@ -1160,6 +1160,41 @@ try {
     JSON.stringify(readJSON(path.join(newerDir, "review.json"))?.carried));
   check("When the earlier review can't be read, the version keeps its number: the chip says v3, and saving keeps version 3",
     (await text(page, "#roundChip")) === "v3" && readJSON(path.join(newerDir, "review.json"))?.version === 3, `${await text(page, "#roundChip")} / ${readJSON(path.join(newerDir, "review.json"))?.version}`);
+  // A review.json that reads as JSON but has the wrong shape (edited by hand, say) is treated as one that can't be read:
+  // the video opens, the bar says so, the file is kept aside, and a new note can be sent.
+  const badNote = { id: "n1", t: 1, tc: "00:00:01:00", rect: null, frame: "frames/n1.jpg" };
+  const shapes = [["no-text", { notes: [badNote] }], ["text-number", { notes: [{ ...badNote, text: 42 }] }], ["notes-object", { notes: { a: 1 } }], ["lastsent-junk", { notes: [], lastSent: { notes: "x" } }]];
+  for (const [i, [name, bad]] of shapes.entries()) {
+    const f = path.join(s.home, `shape-${name}.mp4`);
+    fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(40 + i));
+    const dir = path.join(s.home, ".spotframe/reviews", reviewIdFor(f));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "review.json"), JSON.stringify({ version: 1, video: null, skill: null, message: null, previous: null, carried: [], sentAt: 0, lastSent: null, ...bad }));
+    const sentBefore = (await comments(page)).length;
+    await openVideo(page, f);
+    const opened = await until(async () => (await text(page, "#fileLabel")) === `shape-${name}.mp4`, 3000);
+    const said = await until(async () => (await text(page, "#bannerText")) === "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list.", 2000);
+    if (opened) await typedNote(page, "fresh note");
+    await until(async () => (await noteCount(page)) === 1, 2000);
+    await page.click("#sendBtn", { timeout: 2000 }).catch(() => {});
+    const went = await until(async () => (await comments(page)).length === sentBefore + 1 && (await text(page, "#sendBtn")) !== "Sending…", 3000);
+    check(`A review.json with ${name.replace("-", " ")} opens as unreadable, is kept aside, and a new note sends`,
+      opened && said && went && fs.readdirSync(dir).some((x) => /^review-unreadable-/.test(x)),
+      `opened ${opened}, bar "${await text(page, "#bannerText")}", button "${await text(page, "#sendBtn")}", files ${fs.readdirSync(dir).join(",")}`);
+  }
+  // Saved lists and maps of the wrong shape read as empty: the app starts, opens a video, saves and sends.
+  const junkVideo = path.join(s.home, "junk-ls.mp4");
+  fs.copyFileSync(CLIP, junkVideo); fs.appendFileSync(junkVideo, Buffer.alloc(60));
+  await s.context.addInitScript(([id]) => {
+    localStorage.setItem("fn:rounds", '{"a":1}'); localStorage.setItem("fn:pending", "null");
+    localStorage.setItem("fn:place", JSON.stringify({ [id]: { t: "abc", sel: 5 } })); localStorage.setItem("fn:recent", '"junk"');
+  }, [reviewIdFor(junkVideo)]);
+  await page.reload();
+  const sentJunk = (await comments(page)).length;
+  const junkOpened = await openVideo(page, junkVideo);
+  if (junkOpened) { await typedNote(page, "after junk"); await page.click("#sendBtn", { timeout: 2000 }).catch(() => {}); }
+  check("Saved rounds, videos, places and recents of the wrong shape read as empty: a video opens, a note saves and sends",
+    junkOpened && await until(async () => (await comments(page)).length === sentJunk + 1, 3000), `opened ${junkOpened}, ${(await comments(page)).length - sentJunk} sent, errors ${s.errors.join(" | ")}`);
   check("No script errors in the frame-rate session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
