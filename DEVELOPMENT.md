@@ -85,7 +85,7 @@ Every open goes through `openVideo(req)`: `req` is `{ path | file, name, previou
 | `cancel` (Esc in the field, save, play, another video) | | none | none | none |
 | `dictate` (mic, typing while dictating) / `heard` (a finished phrase) | | sets / extends the draft's dictation base | same | same |
 
-`write` with a box or `null` re-pins the draft to the frame on screen; without one it keeps the draft. The draft's box shows only while its frame is on screen. A blank cell leaves the state as it is.
+`write` with a box or `null` re-pins the draft to the frame on screen; without one it keeps the draft. The draft's box shows only while its frame is on screen, and while dragging the field already says "box". A blank cell leaves the state as it is.
 
 ## Testing
 

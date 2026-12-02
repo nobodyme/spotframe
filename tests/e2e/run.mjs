@@ -367,7 +367,10 @@ try {
     await page.mouse.move(fb.x + fb.width * 0.2, fb.y + fb.height * 0.2);
     await page.mouse.down();
     await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 6 });
+    const held = await noteField();
     await page.mouse.up();
+    check("While a box is being dragged, the note field already says box and no longer invites a drag",
+      held.target.startsWith("box · ") && !/drag/i.test(held.placeholder), JSON.stringify(held));
     check("Dragging on the playing picture pauses it and boxes the area, without N",
       await until(() => page.evaluate(() => document.getElementById("v").paused && document.getElementById("cTarget").textContent.startsWith("box")), 2000),
       await text(page, "#cTarget"));

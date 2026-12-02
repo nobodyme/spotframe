@@ -1595,8 +1595,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const noteTime = () => Math.min(v.currentTime, (Math.round(v.duration * S.fps) - 0.5) / S.fps);
   const onFrame = (t) => Math.floor(t * S.fps + 1e-6) === Math.floor(noteTime() * S.fps + 1e-6);
   function updateTarget() {
-    const d = S.note.draft;
-    $("cTarget").textContent = (d ? (!d.rect ? "frame · " : d.rect.spot ? "spot · " : "box · ") : "") + short(d ? d.t : v.currentTime);
+    // A box being dragged is a box from the moment the drag starts.
+    const d = S.note.draft, kind = S.note.kind === "dragging" ? "box · " : d ? (!d.rect ? "frame · " : d.rect.spot ? "spot · " : "box · ") : "";
+    $("cTarget").textContent = kind + short(d ? d.t : v.currentTime);
   }
   // S.note is where note taking stands: none, aiming (after N), dragging a box, or writing. Every state but none holds
   // the draft, { t, rect }: rect null is the whole frame, and, once you dictate into it, dict: { base }, the text before
@@ -1642,7 +1643,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // A written note's box shows only while its own frame is on screen.
     else drawBox(onFrame(now.draft.t) ? now.draft.rect : undefined);
     updateTarget();
-    ta.placeholder = now.kind === "aiming" ? "Drag a box or click a spot. Return: whole frame" : now.kind === "writing" && now.draft.rect ? "What should change here?" : NOTE_HINT;
+    ta.placeholder = now.kind === "aiming" ? "Drag a box or click a spot. Return: whole frame" : now.kind === "dragging" || (now.kind === "writing" && now.draft.rect) ? "What should change here?" : NOTE_HINT;
     if (now.kind === "aiming") ta.blur();
     // Not under a dialog: the field is behind it, and focus there would take the keys meant for its buttons.
     if (ev.focus === "field" && document.activeElement !== ta && !(S.overlay && MODAL.includes(S.overlay.kind))) ta.focus();
