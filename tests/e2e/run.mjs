@@ -1170,6 +1170,25 @@ try {
   await typedNote(page, "copy note");
   const copyReview = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(odd), "review.json")), 3000);
   check("The review keeps the original's name and path, so Claude edits the source", copyReview?.video?.name === "talk.mov" && copyReview?.video?.path === odd, JSON.stringify(copyReview?.video));
+  // A note written while another video's playable copy is made: once the copy is done, the question about the note
+  // shows alone, without the copy's bar under it.
+  const pro = path.join(s.home, "prores.mov");
+  fs.writeFileSync(pro, Buffer.alloc(4096, 11));
+  const proCopy = path.join(s.home, ".spotframe/copies", reviewIdFor(pro) + ".mp4");
+  await page.evaluate((f) => window.__sf.hold(f), proCopy);
+  await page.evaluate((f) => { window.__sf.nextPick = f; }, pro);
+  await page.click("#openBtn");
+  await until(() => page.evaluate((f) => window.__sf.waiting(f) > 0, proCopy), 4000);
+  await until(async () => (await text(page, "#bannerBtn")) === "Cancel", 3000);
+  await page.click("#cText");
+  await page.keyboard.type("written during the copy");
+  await page.evaluate((f) => window.__sf.release(f), proCopy);
+  const proAsk = await confirmDialog(page);
+  check("When the copy is done and the app asks about the note being written, the copy's bar is gone",
+    proAsk?.title === "Open prores.mov?" && !(await visible(page, "#banner")), `${JSON.stringify(proAsk)} / ${await text(page, "#banner")}`);
+  if (proAsk) await page.click("#cfCancel");
+  await page.click("#cText");
+  await page.keyboard.press("Escape");
   // talk.mov waits under Yours with its note unsent. Its copy is out of date and ffmpeg has been removed since it
   // was found, so opening it fails. The video itself is still there, so it stays under Yours.
   await openVideo(page, CLIP);

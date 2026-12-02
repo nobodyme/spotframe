@@ -822,6 +822,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         // What Claude sent never interrupts: if you started something while it loaded, it waits in the bar.
         else if (req.by === "claude") { if (inProgress(S.opening)) out = "waits"; }
         else if (hasDraft() && $("cText").value !== seen) {
+          // The file is read (its playable copy, if it needed one, is done): the bar saying how the copy goes leaves first.
+          showOpening(null);
           const a = await ask(leaveQuestion(req));
           // Add note first: the note is saved on the video it was written on. Then the open starts again as one asked
           // before it loads (askOpen): a note now unsent on a version being replaced is asked about, and stays with that
