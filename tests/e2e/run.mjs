@@ -837,7 +837,17 @@ try {
   page = s.page;
   const odd = path.join(s.home, "talk.mov");
   fs.writeFileSync(odd, Buffer.alloc(4096, 7));
-  check("A video Spotframe can't play opens as a review copy", await openVideo(page, odd), await text(page, "#toast"));
+  // With nothing else on screen, the start card says what's happening while the copy is made (its reading is held here).
+  const oddCopy = path.join(s.home, ".spotframe/copies", reviewIdFor(odd) + ".mp4");
+  await page.evaluate((f) => window.__sf.hold(f), oddCopy);
+  await page.evaluate((f) => { window.__sf.nextPick = f; }, odd);
+  await page.click("#openBtn");
+  await until(() => page.evaluate((f) => window.__sf.waiting(f) > 0, oddCopy), 4000);
+  check("While a video is made playable with nothing else on screen, the card in the middle says so, with how far it's got",
+    (await text(page, "#emptyTitle")) === "Making a playable copy of talk.mov… 50%" && (await visible(page, "#emptyTitle")) && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#toast")),
+    `${await text(page, "#emptyTitle")} / open button ${await visible(page, "#emptyOpen")} / toast ${await visible(page, "#toast")} ${await text(page, "#toast")}`);
+  await page.evaluate((f) => window.__sf.release(f), oddCopy);
+  check("A video Spotframe can't play opens as a review copy", await until(() => page.evaluate(() => { const v = document.getElementById("v"); return v.readyState >= 2 && !document.getElementById("frame").hidden; }), 8000), await text(page, "#toast"));
   const spawns = await sfState(page, "spawns");
   check("The copy is made by ffmpeg from the original, into ~/.spotframe/copies/",
     spawns.length === 1 && spawns[0][0] === "/opt/homebrew/bin/ffmpeg" && spawns[0].includes(odd) && spawns[0].at(-1).startsWith(path.join(s.home, ".spotframe/copies/")), JSON.stringify(spawns));
