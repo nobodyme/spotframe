@@ -703,7 +703,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.fps = rate || DEFAULT_FPS; S.fpsKnown = !!rate;
     S.video = { name: meta.name, size: meta.size, path: meta.path || null, duration: 0, width: 0, height: 0, fps: +S.fps.toFixed(3) };
     S.id = reviewId(meta.name, meta.size);
-    S.sel = null; S.prev = null; S.previous = null; S.notes = []; S.skill = null; S.progress = null; S.trackSince = 0;
+    S.sel = null; S.prev = null; S.previous = null; S.notes = []; S.skill = null; S.progress = null; S.trackSince = 0; S.lastStep = 0;
     S.openedAt = Date.now();
     setCompare(false);
     toast("Opening " + meta.name + "…", 60000);
@@ -1884,7 +1884,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     let cur = 0, err = false;
     if (pr) {
       const i = STEPS.findIndex((x) => x[0] === pr.step);
-      if (i >= 0) { cur = i; S.lastStep = i; } else if (pr.step === "error") { cur = Math.max(1, S.lastStep || 1); err = true; }
+      // "error", or a step the app doesn't know, stays on the last stage it knew: Claude has the review, at least.
+      if (i >= 0) { cur = i; S.lastStep = i; } else { cur = Math.max(1, S.lastStep || 1); err = pr.step === "error"; }
     }
     const ready = STEPS[cur][0] === "ready";
     const since = pr ? Date.parse(pr.at) || S.trackSince : S.trackSince;

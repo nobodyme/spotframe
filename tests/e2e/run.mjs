@@ -564,6 +564,10 @@ try {
   check("While Claude works, a menu bar item says so", await until(async () => (await sfState(page, "tray"))?.title === "Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));
   progress("rendering", "Rendering 0:38, about 2 min");
   check("While Claude renders, the menu bar item says Rendering", await until(async () => /^Rendering/.test((await sfState(page, "tray"))?.title || ""), 3000), JSON.stringify(await sfState(page, "tray")));
+  // A step name the app doesn't know: the bar stays on the last stage it knew, with what Claude says it's doing.
+  progress("encoding", "Encoding the audio");
+  check("A step the app doesn't know keeps the bar on the last stage it knew, and shows what Claude says",
+    await until(async () => { const g = await prog(); return g.name === "Rendering a new version" && g.detail === "Encoding the audio" && g.bars[3] === "cur"; }, 3000), JSON.stringify(await prog()));
   await setFocus(page, false);
   progress("error", "Need your call on note 2");
   check("When Claude is stuck and you're in another app, a notification says what it needs",
