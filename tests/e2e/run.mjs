@@ -1199,6 +1199,24 @@ try {
     await until(async () => (await text(page, "#sendBtn")) === "Send 1 note" && !(await page.isDisabled("#sendBtn")), 3000), await text(page, "#sendBtn"));
   await until(async () => (await comments(page)).length > sentF + 1, 8000);
   await page.evaluate(() => { window.__SF_CONFIG.sendDelay = 0; });
+  // Claude's new version opens, you leave it before Claude starts on a note sent late, and come back.
+  await openVideo(page, kF);
+  await onScreen(kF);
+  const kF2 = path.join(s.home, "v2", "kf.mp4");
+  fs.copyFileSync(CLIP, kF2); fs.appendFileSync(kF2, Buffer.alloc(72));
+  fs.writeFileSync(path.join(s.home, ".spotframe/reviews", reviewIdFor(kF), "progress.json"), JSON.stringify({ step: "ready", detail: "New version sent" }));
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: kF2, previous: reviewIdFor(kF) }));
+  await onScreen(kF2);
+  await until(async () => (await stepsNow())?.startsWith("New version ready | "), 3000);
+  await openVideo(page, kB);
+  await onScreen(kB);
+  await sleep(300);
+  fs.writeFileSync(path.join(s.home, ".spotframe/reviews", reviewIdFor(kF), "progress.json"), JSON.stringify({ step: "working", detail: "Adding the note you sent late" }));
+  await sleep(1200);
+  await openVideo(page, kF2);
+  await onScreen(kF2);
+  check("Back on a new version you left before Claude started on a note sent late, Claude's work on it shows",
+    await until(async () => (await stepsNow()) === "Working on your notes | Adding the note you sent late", 3000), String(await stepsNow()));
   check("No script errors in the kept-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

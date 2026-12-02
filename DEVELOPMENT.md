@@ -28,26 +28,26 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 
 ## Rounds
 
-A round is one review's trip to Claude and back. `S.rounds` holds one record per review that is out with Claude, on screen or not: `{ id, name, path, phase, via, since, report, stage, answer, before }`. Every change goes through `roundEvent(id, event)`, which runs the pure `nextRound(was, event)`, saves, makes the side effects (`roundEffects`: notifications) and redraws (`renderRounds`: the progress under Send, the ready bar, the menu bar item, the switcher). The screen shows `shownRound()`: the record of the video on screen, or, until something is sent from a new version, the record of the review it answers.
+A round is one review's trip to Claude and back. `S.rounds` holds one record per review that is out with Claude, on screen or not: `{ id, name, path, phase, via, since, report, stage, answer, before }`. Every change goes through `roundEvent(id, event)`, which runs the pure `nextRound(was, event)`, saves, makes the side effects (`roundEffects`: notifications) and redraws (`renderRounds`: the progress under Send, the ready bar, the menu bar item, the switcher). Opening another video changes no record: a round goes on until its new version opens. The screen shows `shownRound()`: the record of the video on screen, or, until something is sent from a new version, the record of the review it answers.
 
 | Phase | Means |
 |---|---|
 | `sending` | Send pressed, the comment or `done.json` not written yet; `before` is the record as it was, and what the screen shows meanwhile |
 | `out` | Sent, no report from Claude yet. `via` says how: `code` (a comment to Claude Code) or `copy` (a prompt to paste, `done.json`) |
 | `working`, `blocked`, `rendered` | Claude's last report (`report`): working on it, needs you (`error`), says its new version is ready |
-| `opened` | Its new version is on screen; reports newer than that open (a late note) move it back to `working` |
+| `opened` | Its new version opened, and shows this record; reports newer than that open (a late note) move it back to `working` |
 | `waiting` | Its new version arrived while another video was on screen: it waits in the bar (`answer`) |
 
 | Event | From | Does |
 |---|---|---|
 | `send` | any | `sending`, `since` now |
-| `sent(via)` | `sending` | `out` |
+| `sent(via)` | `sending` | `out`. At start, a Send a reload or quit cut off counts as sent (`via` unknown) |
 | `sendFailed(here)` | `sending` | back to `before` on screen; ended off screen |
 | `report(pr)` | `out` … `opened` | ignored if older than `since` or already seen; otherwise the phase its step names |
 | `watch` | none | `opened` with no report: a version with nothing sent watches the review it answers |
 | `answer` | any | `waiting` |
 | `answerOpened(late)` | any | its new version opened: `opened`, bar entry gone; after a late Send (Send notes first), the round goes on as it was |
-| `end` | any | over; a version waiting in the bar stays |
+| `end` | any | over: a Send from a new version ends the round it watched, and a round off screen ends after a day without a word. A version waiting in the bar stays |
 
 "Sent", "waiting" and "unclaimed" (`#foot[data-state]`) are not stored: `renderFoot` works them out from `via` and the age of the Send.
 

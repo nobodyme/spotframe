@@ -699,11 +699,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (commitEdit()) { await save(); latest(); }
     if (v.src) URL.revokeObjectURL(v.src);
     rememberPlace();
-    // Leaving a video whose round is still going keeps following it in the background, until its new version
-    // arrives: Claude saying it's ready doesn't end it. A new version that was on screen stops watching the review it
-    // answers. A new version of a review ends that review's round: openPath says how, once it's open.
-    const leaving = shownRound();
-    if (leaving && leaving.id !== meta.previous && leaving.phase === "opened") roundEvent(leaving.id, { type: "end" });
+    // Leaving a video leaves its round as it is: it goes on being followed in the background until its new version
+    // arrives (Claude saying it's ready doesn't end it), and a new version goes on watching the review it answers.
     const rate = await frameRate(blob);
     latest();
     S.fps = rate || DEFAULT_FPS; S.fpsKnown = !!rate;
@@ -1107,7 +1104,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   S.rounds = loadList("fn:rounds");
   const roundOf = (id) => S.rounds.find((r) => r.id === id) || null;
   // The round the screen follows: the video's own, or, until something is sent from this version, the review it answers.
-  const shownRound = () => { const r = roundOf(S.previous && !S.sentAt ? S.previous.review : S.id); return r && r.phase !== "waiting" ? r : null; };
+  // A round whose new version opened is shown with that version, not with the old one.
+  const shownRound = () => { const r = roundOf(S.previous && !S.sentAt ? S.previous.review : S.id); return r && r.phase !== "waiting" && !(r.phase === "opened" && r.id === S.id) ? r : null; };
   // Send is on its way for the review on screen (another video's Send is that video's own).
   const sendingHere = () => { const r = roundOf(S.id); return !!r && r.phase === "sending"; };
   // A version that is only watching the review it answers shows nothing until Claude reports on it.
@@ -1138,9 +1136,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       }
       // A version of the video whose review this is opened with nothing sent from it: it watches for Claude's reports.
       case "watch":
-        if (live && tracked(live)) return was;
-        if (live) return { ...live, since: ev.at };
-        return was ? was : { id: ev.id, name: ev.name, path: ev.path, phase: "opened", via: "code", since: ev.at, report: null, stage: 0, answer: null, before: null };
+        return was || { id: ev.id, name: ev.name, path: ev.path, phase: "opened", via: "code", since: ev.at, report: null, stage: 0, answer: null, before: null };
       // Claude's new version, for a review that isn't on screen: it waits in the bar. A newer one replaces it.
       case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, at: ev.at } };
       // Claude's new version of the review opened: the round is over, and nothing waits in the bar for it. A late Send (notes sent from the dialog that
