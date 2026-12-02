@@ -1783,12 +1783,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const list = $("noteList");
     // The open edit box is rebuilt from S.edit; if you were typing in it, the caret goes back where it was.
     const was = list.querySelector("textarea"), caret = was && document.activeElement === was ? [was.selectionStart, was.selectionEnd] : null;
+    // The pictures already on screen move into the new rows instead of loading again: a new <img> paints a frame late,
+    // and the whole list would blink black.
+    const pics = new Map([...document.querySelectorAll("#noteList .th img, #prevList .th img")].map((i) => [i.dataset.key, i]));
     list.textContent = "";
     $("noteCount").textContent = String(S.notes.length);
     $("clearBtn").hidden = !S.notes.length;
     // On a new version, Last render comes first and is what to do: the hint on how to write a note doesn't go above it.
     $("noNotes").hidden = S.notes.length > 0 || !!(S.prev && S.prev.notes.length);
-    S.notes.forEach((n, i) => list.appendChild(noteItem(n, false, i + 1)));
+    S.notes.forEach((n, i) => list.appendChild(noteItem(n, false, i + 1, pics)));
     const ta = caret && list.querySelector("textarea");
     if (ta) { ta.focus(); ta.setSelectionRange(caret[0], caret[1]); }
     const prevList = $("prevList"); prevList.textContent = "";
@@ -1799,7 +1802,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const checks = (S.previous && S.previous.checks) || {};
       const c = checkCounts();
       $("prevCount").textContent = [c.fixed && `${c.fixed} fixed`, c.wrong && `${c.wrong} still wrong`, c.unmarked && `${c.unmarked} to check`].filter(Boolean).join(" · ");
-      S.prev.notes.forEach((n, i) => prevList.appendChild(noteItem(n, true, i + 1)));
+      S.prev.notes.forEach((n, i) => prevList.appendChild(noteItem(n, true, i + 1, pics)));
     }
     const rc = $("roundChip");
     const ver = versionNow(), nth = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"][ver - 2] || `${ver - 1}th`;
@@ -1864,12 +1867,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const ICON_EDIT = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M10.5 2.5l3 3L6 13H3v-3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
   const ICON_DEL = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
 
-  function noteItem(n, isPrev, num) {
+  function noteItem(n, isPrev, num, pics) {
     const key = (isPrev ? "p:" : "") + n.id;
     const li = el("li", "note" + (S.sel === key ? " sel" : "")); li.dataset.id = n.id;
-    const th = el("div", "th"); const img = el("img"); img.alt = ""; th.appendChild(img);
-    const rid = isPrev ? n.from : S.id, ready = S.urls[rid + "/" + n.id];
-    if (ready) img.src = ready; else thumbUrl(rid, n).then((u) => { if (u) img.src = u; });
+    const rid = isPrev ? n.from : S.id, pic = rid + "/" + n.id;
+    let img = pics && pics.get(pic);
+    if (!img) {
+      img = el("img"); img.alt = ""; img.dataset.key = pic;
+      if (S.urls[pic]) img.src = S.urls[pic]; else thumbUrl(rid, n).then((u) => { if (u) img.src = u; });
+    }
+    const th = el("div", "th"); th.appendChild(img);
     const nt = el("div", "nt");
     const meta = el("div", "meta");
     if (!isPrev) meta.append(el("span", "n", String(num)));

@@ -729,8 +729,12 @@ try {
   await sleep(300);
   const noteChurn = await listChurnWhileTyping(page, "#cText", "Late new note");
   check("Typing a note never redraws the note list (no thumbnail blink)", noteChurn === 0, `${noteChurn} changes`);
+  await page.evaluate(() => document.querySelectorAll("#noteList .th img").forEach((i, k) => { i.__pic = k + 1; }));
   await page.keyboard.press("Enter");
   check("Adding a note re-enables Send and says one new note", await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note"), await text(page, "#sendBtn"));
+  check("Adding a note keeps the pictures of the notes already listed (no blink)",
+    await page.evaluate(() => { const imgs = [...document.querySelectorAll("#noteList .th img")]; return imgs.length === 3 && imgs[0].__pic === 1 && imgs[1].__pic === 2 && !imgs[2].__pic; }),
+    await page.evaluate(() => [...document.querySelectorAll("#noteList .th img")].map((i) => i.__pic).join(",")));
   check("The new note has no sent mark until it is sent", (await page.locator("#noteList .sentmark").count()) === 2 && (await noteCount(page)) === 3);
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length >= 2, 3000);
@@ -846,9 +850,17 @@ try {
   if (await visible(page, "#abImg")) await page.keyboard.press("c");
 
   section = "Checks";
+  // A mark changes only the mark: the cards keep their pictures (a new picture paints a frame late, and the list blinks black).
+  await page.locator("#prevList > li").nth(1).locator("p").click();
+  const tagPics = (list) => page.evaluate((l) => document.querySelectorAll(`${l} .th img`).forEach((i, k) => { i.__pic = k + 1; }), list);
+  const samePics = (list, n) => page.evaluate(([l, n]) => { const imgs = [...document.querySelectorAll(`${l} .th img`)]; return imgs.length === n && imgs.every((i, k) => i.__pic === k + 1); }, [list, n]);
+  await tagPics("#prevList");
   await page.locator("#prevList > li").nth(0).locator("button.wrong").click();
   await page.locator("#prevList > li").nth(1).locator("button.fix").click();
   check("Last render counts the marks", await until(async () => (await text(page, "#prevCount")) === "1 fixed · 1 still wrong · 1 to check"), await text(page, "#prevCount"));
+  check("Marking earlier notes keeps every Last render picture in place, and the selected card stays selected",
+    await samePics("#prevList", 3) && await page.evaluate(() => document.querySelectorAll("#prevList > li")[1].classList.contains("sel")),
+    await page.evaluate(() => [...document.querySelectorAll("#prevList > li")].map((l) => `${l.className} ${l.querySelector("img").__pic}`).join(" | ")));
   check("Send offers the still-wrong note back", (await text(page, "#sendBtn")) === "Send 1 note back", await text(page, "#sendBtn"));
   await page.locator("#prevList > li").nth(2).locator("button.wrong").click();
   check("Two Still wrong marks: Send 2 notes back", await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes back", 2000), await text(page, "#sendBtn"));
