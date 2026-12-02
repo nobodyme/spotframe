@@ -701,8 +701,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     rememberPlace();
     // Leaving a video whose round is still going keeps following it in the background.
     // A new version of a review ends that review's round, whether or not its ready step was read yet.
-    if (S.id && S.trackSince && meta.previous !== roundId() && !(S.progress && S.progress.step === "ready")) keepRound({ id: roundId(), name: S.video.name, path: S.video.path, since: S.trackSince, progress: S.progress, stage: S.lastStep, claude: S.claude });
-    if (meta.previous) { dropRound(meta.previous); dropReady(meta.previous); }
+    if (S.id && S.trackSince && meta.previous !== roundId() && !(S.progress && S.progress.step === "ready")) {
+      const via = S.claude === "sent" ? "code" : S.claude === "waiting" || S.claude === "unclaimed" ? "copy" : null;
+      roundEvent(roundId(), { type: "keep", round: { id: roundId(), name: S.video.name, path: S.video.path, via, since: S.trackSince, report: S.progress, stage: S.lastStep } });
+    }
+    if (meta.previous) roundEvent(meta.previous, { type: "drop" });
     const rate = await frameRate(blob);
     latest();
     S.fps = rate || DEFAULT_FPS; S.fpsKnown = !!rate;
@@ -737,12 +740,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     latest();
     // The round kept for this video while it was off screen (you sent it, then looked at another video) comes back
     // with it. loadReview picks a round up from Claude's latest report; one Claude hasn't reported on yet has only this.
-    const round = S.rounds.find((r) => r.id === roundId());
-    dropRound(S.id); dropRound(roundId());
-    if (round && !S.resumeRound) { S.trackSince = round.since; S.progress = round.progress; S.resumeRound = true; }
-    if (round) S.lastStep = round.stage || 0;
+    const round = roundOf(roundId()), kept = round && round.phase !== "waiting" ? round : null;
+    roundEvent(S.id, { type: "end" }); roundEvent(roundId(), { type: "end" });
+    if (kept && !S.resumeRound) { S.trackSince = kept.since; S.progress = kept.report; S.resumeRound = true; }
+    if (kept) S.lastStep = kept.stage || 0;
     // The route the Send took comes back with it: sent to Claude Code, or a prompt to paste.
-    setClaude(S.resumeRound ? (round && round.claude) || "sent" : "idle");
+    setClaude(S.resumeRound ? (kept && kept.via === "copy" ? "waiting" : "sent") : "idle");
     render();
     // The notes list starts at its top, wherever the last video's was left: on a new version, that's where Last render shows.
     $("scroll").scrollTop = 0;
@@ -789,7 +792,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     renderSkill();
     // A round still in progress (for example after the app reloads) keeps showing its steps.
     // With its new version already waiting in the bar, the round is over.
-    if (S.sentAt && !S.ready.some((x) => x.prev === S.id)) {
+    if (S.sentAt && !(roundOf(S.id) && roundOf(S.id).phase === "waiting")) {
       const pr = await readProgress(S.id);
       if (pr && pr.step !== "ready" && Date.parse(pr.at) >= S.sentAt) { S.trackSince = S.sentAt; S.progress = pr; S.resumeRound = true; }
     }
@@ -1116,55 +1119,85 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   /* ---------- rounds on videos that aren't on screen ---------- */
   // A review you sent keeps being followed after you open another video: its progress feeds the menu bar
-  // item and notifications, and its new version waits in a bar until you open it.
+  // item and notifications, and its new version waits in a bar until you open it. One record per review in
+  // S.rounds (localStorage fn:rounds), changed only through roundEvent:
+  //   { id, name, path,   the review, and the video to reopen it
+  //     phase,            "out" | "working" | "blocked" | "rendered" by Claude's last report, or "waiting": its new version is in the bar
+  //     via,              "code" | "copy" | null: how the Send went out
+  //     since,            ms of the Send it follows; older reports are ignored
+  //     report,           { step, detail, at } | null: Claude's last report
+  //     stage,            0..4: the last stage Claude named, for a report that names none
+  //     answer }          { path, name, at } | null: Claude's new version, while it waits in the bar
   const loadList = (k) => { try { return JSON.parse(lsGet(k) || "[]"); } catch { return []; } };
-  S.rounds = loadList("fn:rounds"); S.ready = loadList("fn:ready");
-  const saveRounds = () => { lsSet("fn:rounds", JSON.stringify(S.rounds)); lsSet("fn:ready", JSON.stringify(S.ready)); };
+  S.rounds = loadList("fn:rounds");
+  const roundOf = (id) => S.rounds.find((r) => r.id === id) || null;
+  // New versions waiting in the bar, oldest first.
+  const waitingRounds = () => S.rounds.filter((r) => r.phase === "waiting").sort((a, b) => a.answer.at - b.answer.at);
+  // Rounds Claude is still on, off screen.
+  const liveRounds = () => S.rounds.filter((r) => r.phase !== "waiting");
   // The review whose progress the screen follows: the video's own, or, until something is sent from this version,
   // the review it answers.
   const roundId = () => (S.previous && !S.sentAt ? S.previous.review : S.id);
-  function keepRound(r) { S.rounds = [...S.rounds.filter((x) => x.id !== r.id), r]; saveRounds(); }
-  function dropRound(id) { S.rounds = S.rounds.filter((x) => x.id !== id); saveRounds(); }
-  // A new version waiting in the bar goes only when it's opened, or when a newer answer to the same review comes.
-  function dropReady(prev) { S.ready = S.ready.filter((x) => x.prev !== prev); saveRounds(); renderReady(); }
+  const DAY = 24 * 3600 * 1000;
+  const phaseOf = (pr) => (!pr ? "out" : pr.step === "error" ? "blocked" : pr.step === "ready" ? "rendered" : "working");
+  // What an event does to a round: the record after it, or null when the round is over. Pure.
+  function nextRound(was, ev) {
+    switch (ev.type) {
+      // The round on screen goes on in the background when its video leaves the screen.
+      case "keep": return { ...ev.round, phase: phaseOf(ev.round.report), answer: null };
+      // Claude's report, timed by when it was saved: one older than the Send, or already seen, changes nothing.
+      case "report": {
+        const pr = ev.pr;
+        if (!was || was.phase === "waiting" || Date.parse(pr.at) < was.since || (was.report && pr.at === was.report.at)) return was;
+        const i = STEPS.findIndex((x) => x[0] === pr.step);
+        return { ...was, phase: phaseOf(pr), report: pr, stage: i >= 0 ? i : was.stage };
+      }
+      // Claude's new version, for a review that isn't on screen: it waits in the bar. A newer one replaces it.
+      case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0 }), phase: "waiting", answer: { path: ev.path, name: ev.name, at: ev.at } };
+      // The screen follows the round again, or the Send it follows didn't go: a new version waiting in the bar stays.
+      case "end": return was && was.phase === "waiting" ? was : null;
+      // A new version of the review opened: the round is over, and nothing waits in the bar for it.
+      case "drop": return null;
+      default: return was;
+    }
+  }
+  function roundEvent(id, ev) {
+    const was = roundOf(id), now = nextRound(was, { ...ev, id });
+    if (now === was) return;
+    S.rounds = !now ? S.rounds.filter((r) => r !== was) : was ? S.rounds.map((r) => (r === was ? now : r)) : [...S.rounds, now];
+    // Saved as it changes, so a report already notified isn't notified again after a reload.
+    lsSet("fn:rounds", JSON.stringify(S.rounds));
+    roundEffects(was, now, ev);
+    renderRounds();
+  }
+  function roundEffects(was, now, ev) {
+    if (ev.type === "report" && now && now.phase === "blocked" && now !== was) notify(`Claude needs you on ${now.name}: ${now.report.detail || "open Spotframe to see what it needs"}`);
+    if (ev.type === "answer") notify(`New version of ${ev.name} is ready.`);
+  }
+  function renderRounds() { renderReady(); updateTray(); refreshSwitch(); }
   async function pollRounds() {
-    const day = 24 * 3600 * 1000;
-    let changed = false;
-    for (const r of S.rounds) {
+    for (const r of liveRounds()) {
       const pr = await readProgress(r.id);
-      if (!pr || Date.parse(pr.at) < r.since || pr.at === (r.progress && r.progress.at)) continue;
-      changed = true;
-      if (pr.step === "error" && pr.at !== (r.progress && r.progress.at)) notify(`Claude needs you on ${r.name}: ${pr.detail || "open Spotframe to see what it needs"}`);
-      r.progress = pr;
-      // The last stage Claude reached, for a report that names none (Claude needs you).
-      const i = STEPS.findIndex((x) => x[0] === pr.step); if (i >= 0) r.stage = i;
+      if (pr) roundEvent(r.id, { type: "report", pr });
     }
     // A round with no word from Claude for a day is let go.
-    const live = S.rounds.filter((r) => Date.now() - (Date.parse(r.progress && r.progress.at) || r.since) < day);
-    // Saved as it changes, so a report already notified isn't notified again after a reload.
-    if (changed || live.length !== S.rounds.length) { S.rounds = live; saveRounds(); }
-    updateTray(); refreshSwitch();
+    for (const r of liveRounds()) if (Date.now() - (Date.parse(r.report && r.report.at) || r.since) >= DAY) roundEvent(r.id, { type: "end" });
+    renderRounds();
   }
   async function offerReady(path, prev) {
-    const round = S.rounds.find((r) => r.id === prev);
-    S.rounds = S.rounds.filter((r) => r.id !== prev);
-    S.ready = [...S.ready.filter((x) => x.prev !== prev), { path, prev, name: basename(path), was: round ? round.name : basename(path) }];
-    saveRounds();
+    roundEvent(prev, { type: "answer", path, name: basename(path), at: Date.now() });
     await writeStatus({ state: "queued", path, review: prev, message: "the person is on another video; Spotframe offers this one to open when they're ready" });
-    notify(`New version of ${basename(path)} is ready.`);
-    renderReady(); updateTray();
   }
   function renderReady() {
-    const r = S.ready[S.ready.length - 1];
+    const all = waitingRounds(), r = all[all.length - 1];
     $("readyBar").hidden = !r;
     if (!r) return;
-    $("readyText").textContent = `Claude's new version of ${r.name} is ready.` + (S.ready.length > 1 ? ` (${S.ready.length - 1} more)` : "");
+    $("readyText").textContent = `Claude's new version of ${r.answer.name} is ready.` + (all.length > 1 ? ` (${all.length - 1} more)` : "");
     $("readyBtn").onclick = () => openReady(r);
-    refreshSwitch();
   }
-  const openReady = (r) => askOpen(r.name, () => {
-    S.ready = S.ready.filter((x) => x !== r); saveRounds(); renderReady();
-    openPath(r.path, r.prev);
+  const openReady = (r) => askOpen(r.answer.name, () => {
+    roundEvent(r.id, { type: "drop" });
+    openPath(r.answer.path, r.id);
   }, { fromClaude: true });
 
   /* ---------- video switcher ---------- */
@@ -1198,12 +1231,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const n = p.sel && (p.sel.startsWith("p:") ? S.prev && S.prev.notes.find((x) => "p:" + x.id === p.sel) : S.notes.find((x) => x.id === p.sel));
     if (n) selectNote(n, p.sel.startsWith("p:")); else seek(p.t);
   }
-  const needsYou = () => [...S.ready, ...S.rounds.filter((r) => r.progress && r.progress.step === "error")];
+  const needsYou = () => [...waitingRounds(), ...S.rounds.filter((r) => r.phase === "blocked")];
   const openRound = (r) => (r.path ? askOpen(r.name, () => openLocal(r.path, null).catch(openFailed(r.name))) : toast(`${r.name} was dropped on the window; open it again from Finder.`));
   function nextNeedsYou() {
-    const r = S.ready[0];
+    const r = waitingRounds()[0];
     if (r) return openReady(r);
-    const b = S.rounds.find((x) => x.progress && x.progress.step === "error");
+    const b = S.rounds.find((x) => x.phase === "blocked");
     if (b) return openRound(b);
     toast("Nothing needs you right now.");
   }
@@ -1215,16 +1248,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function switchRows() {
     const threads = S.fs ? await S.fs.readFile(ROOT + "/threads.json", "utf8").then(JSON.parse).catch(() => ({})) : {};
     const rows = [];
-    for (const r of S.ready) {
-      const prev = await S.fs.readFile(dirOf(r.prev) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
+    for (const r of waitingRounds()) {
+      const prev = await S.fs.readFile(dirOf(r.id) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
       const k = prev ? (prev.notes || []).length + (prev.carried || []).length : 0;
-      rows.push({ group: "Needs you", dot: "d-ready", name: r.name, sub: "New version ready" + (k ? ` · ${plural(k, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
+      rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.name, sub: "New version ready" + (k ? ` · ${plural(k, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
     }
-    for (const r of S.rounds.filter((x) => x.progress && x.progress.step === "error"))
-      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: `Claude needs you: “${r.progress.detail || "open it to see"}”`, end: ago(Date.parse(r.progress.at)), go: () => openRound(r) });
-    for (const r of S.rounds.filter((x) => !(x.progress && x.progress.step === "error"))) {
+    for (const r of S.rounds.filter((x) => x.phase === "blocked"))
+      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: `Claude needs you: “${r.report.detail || "open it to see"}”`, end: ago(Date.parse(r.report.at)), go: () => openRound(r) });
+    for (const r of liveRounds().filter((x) => x.phase !== "blocked")) {
       const t = r.path && threads[r.path];
-      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: ((r.progress && r.progress.detail) || stageText(r.progress)) + (t && t.name ? ` · ${t.name}` : ""), end: r.progress ? ago(Date.parse(r.progress.at)) : "", go: () => openRound(r) });
+      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: ((r.report && r.report.detail) || stageText(r.report)) + (t && t.name ? ` · ${t.name}` : ""), end: r.report ? ago(Date.parse(r.report.at)) : "", go: () => openRound(r) });
     }
     if (S.video) {
       const c = checkCounts(), u = unsentOf(), bits = ["On screen"];
@@ -2018,7 +2051,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           const unsent = d.notes.filter((x) => Date.parse(x.editedAt || x.createdAt) > prevSent).length, map = loadMap("fn:pending");
           if (unsent && d.video.path) { map[rid] = { check: 0, answers: d.previous && d.previous.review, ...map[rid], name, path: d.video.path, unsent, at: Date.now() }; lsSet("fn:pending", JSON.stringify(map)); }
         } catch (e) { console.warn(e); }
-        dropRound(rid);
+        roundEvent(rid, { type: "end" });
       }
       settle(here && was.since ? was.claude : "idle", followed); toast(msg, 7000);
     };
@@ -2179,7 +2212,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const sizeText = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? Math.round(b / 1e6) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB");
   async function oldReviews() {
     const keep = new Set([S.id, S.previous && S.previous.review, ...(S.prev ? S.prev.notes.map((n) => n.from) : []),
-      ...Object.keys(loadMap("fn:pending")), ...S.rounds.map((r) => r.id), ...S.ready.map((r) => r.prev)]);
+      ...Object.keys(loadMap("fn:pending")), ...S.rounds.map((r) => r.id)]);
     const out = [];
     for (const d of await S.fs.readdir(ROOT + "/reviews").catch(() => [])) {
       if (!d.isDirectory || keep.has(d.name)) continue;
@@ -2325,16 +2358,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Rounds: the one on screen (until you're back for its new version), the others in the background,
     // and new versions waiting in the bar.
     const here = S.trackSince && !(S.progress && S.progress.step === "ready" && document.hasFocus())
-      ? [{ name: S.video ? S.video.name : "", progress: S.progress, here: true }] : [];
-    const all = [...here, ...S.rounds], waiting = S.ready.length;
+      ? [{ name: S.video ? S.video.name : "", report: S.progress, here: true }] : [];
+    const ready = waitingRounds(), all = [...here, ...liveRounds()], waiting = ready.length;
     if (!all.length && !waiting) {
       if (trayKey) { trayKey = ""; S.desk.tray.remove().catch(() => {}); }
       return;
     }
     const title = all.length + waiting > 1 ? `${all.length + waiting} reviews in progress`
       : waiting ? "New version ready"
-        : all[0].here ? stageText(all[0].progress) : `${clip(all[0].name, 14)} · ${stageText(all[0].progress)}`;
-    const lines = [...all.map((r) => `${r.name}: ${(r.progress && r.progress.detail) || stageText(r.progress)}`), ...S.ready.map((r) => `${r.name}: new version ready`)];
+        : all[0].here ? stageText(all[0].report) : `${clip(all[0].name, 14)} · ${stageText(all[0].report)}`;
+    const lines = [...all.map((r) => `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...ready.map((r) => `${r.answer.name}: new version ready`)];
     const key = title + "|" + lines.join("|");
     if (key === trayKey) return;
     trayKey = key;
@@ -2388,7 +2421,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.platform = await S.desk.os.platform().catch(() => "");
     $("bugBtn").hidden = false;
     buildMenu();
-    renderReady();
+    renderRounds();
     updateBadge();
     await refreshSetup();
     setInterval(tick, 1000);
