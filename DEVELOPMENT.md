@@ -37,7 +37,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | `drag` (a press that moves, or a press while aiming) | dragging | dragging | | dragging |
 | `aside` (seek, select a note, Esc while aiming or dragging) | | none, or writing if text | none, or writing if text | none, or writing if text |
 | `cancel` (Esc in the field, save, play, another video) | | none | none | none |
-| `dictate` (mic) / `heard` (a finished phrase) | | sets / extends the draft's dictation base | same | same |
+| `dictate` (mic, typing while dictating) / `heard` (a finished phrase) | | sets / extends the draft's dictation base | same | same |
 
 `write` with a box or `null` re-pins the draft to the frame on screen; without one it keeps the draft. A blank cell leaves the state as it is.
 

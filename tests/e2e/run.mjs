@@ -955,6 +955,12 @@ try {
   await page.click("#cText");
   check("Dictated words that arrive after the note was saved or cancelled don't come back in the note field",
     afterSave === "" && (await field()) === "", `after Return "${afterSave}", after Esc "${await field()}"`);
+  await page.click("#micBtn");
+  await listening(4);
+  await say("final", "the logo");
+  await page.keyboard.type("big");
+  await say("partial", "please");
+  check("Words typed while dictating stay when the next phrase comes in", (await field()) === "the logo big please", await field());
   await page.keyboard.press("Escape");
   check("No script errors in the dictation session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();

@@ -1382,7 +1382,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     fit();
   }
   $("composer").addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) $("cText").focus(); });
-  $("cText").addEventListener("input", autosize);
+  // Typing while dictating moves the base, so the next phrase is added after what you typed.
+  $("cText").addEventListener("input", () => { autosize(); if (S.note.dict) note({ type: "dictate", base: spaced($("cText").value) }); });
   $("cText").addEventListener("focus", () => { if (S.video && S.note.kind === "none") note({ type: "write", focus: "field" }); });
   // Leaving an empty, unboxed note drops it, and leaves the focus wherever you went.
   $("cText").addEventListener("blur", () => {
