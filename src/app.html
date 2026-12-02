@@ -799,6 +799,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     notePending();
   }
 
+  // The dialog on screen may be one Claude's video raised: Claude was told the person is being asked, so it is owed
+  // a final answer. onDismiss gives it when that dialog goes without one, cancelled or replaced by another dialog.
+  let onDismiss = null;
+  function dismissAsk() { const f = onDismiss; onDismiss = null; return f ? f() : undefined; }
+
   let preConfirmed = false;
   async function openPicked(file, viaPicker) {
     if (!file) return;
@@ -825,6 +830,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   /* ---------- deleting notes ---------- */
   // Asks first in the app's own dialog, then removes the notes and their frame pictures.
   function confirmDelete(title, body, okLabel, notes) {
+    dismissAsk();
     $("cfTitle").textContent = title; $("cfBody").textContent = body;
     $("cfSend").hidden = true;
     $("cfOk").textContent = okLabel; $("cfOk").className = "btn danger";
@@ -875,6 +881,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const needsConfirm = (opts = {}) => !!S.video && (hasDraft() || (!!opts.reply && hasUnsent()));
   function askOpen(name, proceed, opts = {}) {
     if (!needsConfirm(opts)) return proceed();
+    dismissAsk(); onDismiss = opts.onCancel || null;
     const parts = [], unsent = !!opts.reply && hasUnsent();
     const fresh = S.notes.filter((x) => Date.parse(x.createdAt) > (S.sentAt || 0)).length, one = fresh === 1;
     if (unsent && fresh) parts.push(`You have ${fresh} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
@@ -888,9 +895,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("cfSend").textContent = fresh ? `Send note${one ? "" : "s"} first` : "Send changes first";
     $("cfOk").textContent = opts.reply ? "Open new version" : name ? "Open video" : "Choose video…"; $("cfOk").className = "btn pri";
     const done = () => { $("confirm").hidden = true; stage.focus({ preventScroll: true }); };
-    $("cfOk").onclick = () => { done(); proceed(); };
-    $("cfSend").onclick = () => { const was = S.sentAt; $("sendBtn").click(); done(); proceed(S.sentAt !== was); };
-    $("cfCancel").onclick = () => { done(); if (opts.onCancel) opts.onCancel(); };
+    $("cfOk").onclick = () => { onDismiss = null; done(); proceed(); };
+    $("cfSend").onclick = () => { onDismiss = null; const was = S.sentAt; $("sendBtn").click(); done(); proceed(S.sentAt !== was); };
+    $("cfCancel").onclick = () => { done(); dismissAsk(); };
     $("confirm").hidden = false;
     // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
     // then no button takes the focus, so a key meant for the note presses nothing.
@@ -1067,7 +1074,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           if (S.video && prev && !reply) await offerReady(req.path, prev);
           // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
           else if (needsConfirm({ reply })) {
-            // Claude hears at once that you're being asked, rather than waiting on your answer.
+            // Claude hears at once that you're being asked, rather than waiting on your answer. A dialog still up
+            // from an earlier request is answered first, so its answer can't land on top of this one.
+            await dismissAsk();
             await writeStatus({ state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
             askOpen(basename(req.path), go, { fromClaude: true, reply, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
           }
@@ -2160,6 +2169,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const old = await oldReviews();
     if (!old.length) { toast("No reviews older than 30 days."); return; }
     const n = old.length, one = n === 1, bytes = old.reduce((a, r) => a + r.bytes, 0);
+    dismissAsk();
     $("cfTitle").textContent = `Clear ${n} old review${one ? "" : "s"}?`;
     $("cfBody").textContent = `${one ? "1 review" : n + " reviews"} you haven't changed in 30 days, with ${one ? "its" : "their"} frame pictures${old.some((r) => r.copy) ? " and review copies" : ""}: ${sizeText(bytes)}. ${one ? "It moves" : "They move"} to the Trash, so you can still get ${one ? "it" : "them"} back.`;
     $("cfSend").hidden = true;

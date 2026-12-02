@@ -1093,6 +1093,15 @@ try {
   check("Cancel keeps the half-typed note, and Claude's answer becomes that you kept this video open",
     (await page.inputValue("#cText")) === "half typed" && await until(() => /^declined/.test(readJSON(path.join(s.home, ".spotframe/status.json"))?.message || ""), 2000),
     `"${await page.inputValue("#cText")}" / ${JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json")))}`);
+  // Claude sends it again, and this time another dialog takes that one's place (File → Open Video… asks about the
+  // half-typed note itself). Claude was told you're being asked, so it still gets a final answer.
+  const statusNow = () => readJSON(path.join(s.home, ".spotframe/status.json"));
+  fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: t2, previous: reviewIdFor(t1) }));
+  await until(() => statusNow()?.state === "asking", 4000);
+  await clickMenu(page, ["File", "Open Video…"]);
+  check("When another dialog takes the place of the one Claude's video raised, Claude is told you kept this video open",
+    await until(() => /^declined/.test(statusNow()?.message || ""), 2000) && (await text(page, "#cfTitle")) === "Open another video?", `${JSON.stringify(statusNow())} / ${await text(page, "#cfTitle")}`);
+  if (await visible(page, "#confirm")) await page.click("#cfCancel");
   await page.click("#cText");
   await page.keyboard.press("Escape");
   await onScreen(t1);
