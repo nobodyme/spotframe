@@ -807,6 +807,20 @@ try {
     await until(async () => (await text(page, "#toast")).startsWith("Couldn't open doomed.mp4: it isn't at that path any more"), 3000)
       && await until(async () => { await page.click("#swBtn"); const t = await text(page, "#swPop"); await page.keyboard.press("Escape"); return !t.includes("doomed.mp4"); }, 3000),
     await text(page, "#toast"));
+  // The same from File → Open Recent: an entry whose file is gone says so, and leaves the list.
+  const lost = path.join(s.home, "lost.mp4");
+  fs.copyFileSync(CLIP, lost);
+  const titleIs = (f) => until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === f, 4000);
+  await openVideo(page, lost);
+  await titleIs(lost);
+  await openVideo(page, CLIP);
+  await titleIs(CLIP);
+  fs.rmSync(lost);
+  const recents = async () => (await menuItem(page, ["File", "Open Recent"]))?.sub || [];
+  await clickMenu(page, ["File", "Open Recent", "lost.mp4"]);
+  check("An Open Recent entry whose file is gone says so, and leaves the list",
+    await until(async () => (await text(page, "#toast")).startsWith("Couldn't open lost.mp4: it isn't at that path any more"), 3000) && await until(async () => !(await recents()).includes("lost.mp4"), 2000),
+    `${await text(page, "#toast")} / ${JSON.stringify(await recents())}`);
   // Claude sends a file that can't be played (and can't be copied without ffmpeg). The video on screen stays the
   // current one: Claude's new version of it then opens as a reply, not as "another video".
   await until(async () => (await text(page, "#fileLabel")).includes("clip"), 3000);

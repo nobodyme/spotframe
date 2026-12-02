@@ -972,7 +972,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const openFailed = (name, path) => (e) => {
     // Overtaken by another video opening at the same moment: that one is on screen, and nothing went wrong.
     if (e.code === "OVERTAKEN") return;
-    if (isMissing(e) && path) { const map = loadMap("fn:pending"); for (const [id, u] of Object.entries(map)) if (u.path === path) delete map[id]; lsSet("fn:pending", JSON.stringify(map)); refreshSwitch(); }
+    // A file that is gone leaves the lists that offer it: the switcher and File → Open Recent.
+    if (isMissing(e) && path) {
+      const map = loadMap("fn:pending"); for (const [id, u] of Object.entries(map)) if (u.path === path) delete map[id]; lsSet("fn:pending", JSON.stringify(map)); refreshSwitch();
+      lsSet("fn:recent", JSON.stringify(recentVideos().filter((r) => r.path !== path))); buildMenu();
+    }
     toast(`Couldn't open ${name}: ${errText(e)}`, 7000);
   };
   async function openLocal(path, previous, onCopy) {
