@@ -2350,6 +2350,17 @@ try {
   check("Once the question is answered, the message being written comes back",
     await until(async () => (await page.inputValue("#msgText")) === "a general draft" && (await page.getAttribute("#msgText", "placeholder")) !== "Reply to Claude…", 3000), await page.inputValue("#msgText"));
   await page.fill("#msgText", "");
+  // Return on a note pinned to another frame, then Send at once: the note being saved goes with the Send.
+  await page.evaluate(() => { document.getElementById("v").currentTime = 0.5; });
+  await sleep(200);
+  await page.click("#cText");
+  await page.keyboard.type("saved just before Send");
+  await page.evaluate(() => { document.getElementById("v").currentTime = 3.5; });
+  await sleep(200);
+  await page.focus("#cText");
+  { const n = await nSent(); await page.keyboard.press("Enter"); await page.click("#sendBtn");
+    check("Return then Send at once: the note still being saved goes with that Send",
+      await until(async () => (await nSent()) === n + 1, 4000) && (await lastSent()).includes("saved just before Send"), await lastSent()); }
   check("No script errors in the send-edges session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

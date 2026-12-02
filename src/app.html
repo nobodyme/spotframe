@@ -1186,7 +1186,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.overlay.claude = !!opts.onCancel;
     S.overlay.settled = answered.then(async (a) => {
       if (a === "ok") proceed();
-      else if (a === "send") { const was = S.sentAt; $("sendBtn").click(); proceed(S.sentAt !== was); }
+      else if (a === "send") { const was = S.sentAt; await send(routeKind()); proceed(S.sentAt !== was); }
       else if (a === "add") {
         note({ type: "write" }); saveNote(); await saveQueue;
         askOpen(name, proceed, opts);
@@ -2406,8 +2406,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Copy for Claude beside a Send that couldn't reach Claude Code: what Send does with no session attached.
   $("routeCopy").onclick = () => send("copy");
   // kind: "code", a comment to the attached Claude Code session, or "copy", the review copied to paste.
-  function send(kind) {
-    if (!S.video || sendingHere()) return;
+  // Send waits for notes still being saved (Return, then Send at once), so they go with it.
+  let sendHeld = false;
+  async function send(kind) {
+    if (!S.video || sendingHere() || sendHeld) return;
+    const screen = S.screenN;
+    sendHeld = true;
+    try { await saveQueue; } finally { sendHeld = false; }
+    if (S.screenN === screen && !sendingHere()) sendNow(kind);
+  }
+  function sendNow(kind) {
     commitEdit();
     askAlerts();
     S.sendFail = null;
