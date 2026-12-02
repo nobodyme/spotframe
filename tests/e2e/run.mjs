@@ -129,8 +129,8 @@ try {
   // The start screen lists only the steps that still need you, then a video. With none left it's the plain drop screen.
   const plainStart = async () => !(await visible(page, "#startList")) && (await visible(page, "#emptyOpen"));
   const startSteps = () => page.$$eval("#startList li", (lis) => lis.map((li) => [li.className, li.querySelector("b").textContent, [...li.querySelectorAll(".acts button")].map((b) => b.textContent).join("+")].join(" | ")));
-  check("Before Claude Code is set up, the start screen offers the setup or Skip, then Open video; file access, already on, isn't listed",
-    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Skip+Set up…", "now | Open a video | Open video…"]), 3000),
+  check("Before Claude Code is set up, the start screen offers the setup or Not now, then Open video; file access, already on, isn't listed",
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up…", "now | Open a video | Open video…"]), 3000),
     JSON.stringify(await startSteps()));
   check("There's no setup banner over the start screen any more", !(await visible(page, "#banner")), await text(page, "#banner"));
   const hint = await text(page, ".hint");
@@ -185,6 +185,14 @@ try {
     && fs.readFileSync(path.join(s.home, ".claude/skills/spotframe/spotframe.sh"), "utf8") === fs.readFileSync(path.join(BUILD, "spotframe.sh"), "utf8"));
   check("Once set up, the skill menu says Claude is ready", await until(async () => (await text(page, "#guideText")).includes("ready"), 2000), await text(page, "#guideText"));
   check("Once set up, nothing is left to decide and the start screen is the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
+  // Reopened when everything is in place, the sheet is no request: each permission is marked as on.
+  await clickMenu(page, ["Help", "Set Up Claude Code…"]);
+  const readySheet = await until(() => visible(page, "#setup"), 2000) && await page.evaluate(() => ({
+    on: ["permNotes", "permOpen"].map((id) => !!document.querySelector(`#${id} .ontag`)?.offsetParent),
+    intro: document.getElementById("setupIntro").textContent, buttons: [...document.querySelectorAll("#setup .sf button")].filter((b) => b.offsetParent).map((b) => b.textContent) }));
+  check("With everything set up, the sheet marks both permissions On, says Claude Code has them, and offers only Done",
+    !!readySheet && readySheet.on.join() === "true,true" && /^Claude Code has two permissions/.test(readySheet.intro) && readySheet.buttons.join() === "Done", JSON.stringify(readySheet));
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await runSetup();
   await sleep(300);
@@ -192,8 +200,9 @@ try {
   await page.keyboard.press("Escape");
   fs.writeFileSync(settingsFile, "{ not json");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  check("A settings file that can't be read gets a start-screen row in plain words, without the path or \"JSON\"",
+  check("A settings file that can't be read gets a start-screen row in plain words, without the path or \"JSON\", and Not now",
     await until(async () => /^Claude Code's settings file is damaged.*Claude Code will ask you each time instead/.test(await text(page, "#startList li:first-child .w")), 2000)
+      && (await startSteps())[0].endsWith("| Not now+Details…")
       && !/json|~\//i.test(await text(page, "#startList")), await text(page, "#startList"));
   await clickMenu(page, ["Help", "Set Up Claude Code…"]);
   const badSheet = async () => (await until(() => visible(page, "#setup"), 2000)) && page.evaluate(() => ({
@@ -217,15 +226,18 @@ try {
   fs.writeFileSync(settingsFile, JSON.stringify({ permissions: { allow: RULES.slice(0, 2) } }, null, 2));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   check("A rule the earlier setup lacked brings the step back, naming only what's new",
-    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Allow one more thing for Claude Code | Later+Review…", "now | Open a video | Open video…"]), 3000)
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Allow one more thing for Claude Code | Not now+Review…", "now | Open a video | Open video…"]), 3000)
       && (await text(page, "#startList li:first-child")).includes("show you each new version") && !(await text(page, "#startList li:first-child")).includes("read your notes"),
     JSON.stringify(await startSteps()));
-  await page.click('#startList li:first-child button:has-text("Later")');
-  check("Later skips it, and the start screen goes back to the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
+  await page.click('#startList li:first-child button:has-text("Not now")');
+  check("Not now skips it, and the start screen goes back to the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
   check("A skipped setup can still be opened from Help → Set Up Claude Code…", !!(await menuItem(page, ["Help", "Set Up Claude Code…"]))?.enabled);
   await clickMenu(page, ["Help", "Set Up Claude Code…"]);
   check("The sheet marks the new permission as New, and only that one",
     await until(async () => (await visible(page, "#setup")) && (await page.evaluate(() => document.getElementById("permOpen").classList.contains("new") && !document.getElementById("permNotes").classList.contains("new"))), 2000));
+  const oneNew = await page.evaluate(() => ({ intro: document.getElementById("setupIntro").textContent, on: ["permNotes", "permOpen"].map((id) => !!document.querySelector(`#${id} .ontag`)?.offsetParent).join() }));
+  check("With one permission new, the sheet says one more, not two, and marks the other On",
+    /^Claude Code gets one more permission,/.test(oneNew.intro) && oneNew.on === "true,false", JSON.stringify(oneNew));
   await page.click("#scriptMore");
   check("What the script does opens a plain summary", await visible(page, "#scriptExplain") && (await text(page, "#scriptExplain")).includes("Wait for you"), await text(page, "#scriptExplain"));
   await page.click("#setupWrite");

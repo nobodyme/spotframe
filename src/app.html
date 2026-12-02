@@ -315,6 +315,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .perm b { color: var(--t1); font-weight: 500; font-size: 13px; display: flex; gap: 8px; align-items: center; }
 .perm .newtag { font: 600 10px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ice-ink); background: var(--ice); padding: 3px 5px; border-radius: 4px; }
 .perm.new { box-shadow: inset 0 0 0 1px var(--ice); }
+.perm .ontag { font: 600 10px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ok); }
 .perm code, .sheet .sbody code { font: 11.5px var(--mono); color: var(--t1); background: var(--raised); padding: 1px 5px; border-radius: 4px; }
 .more { justify-self: start; color: var(--ice); font-size: 12px; }
 .more:hover { text-decoration: underline; }
@@ -509,10 +510,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     <div class="sbody">
       <div class="sgroup" id="setupMain">
       <h2 id="setupTitle">Let Claude Code work with Spotframe</h2>
-      <p>Claude Code gets two permissions, both limited to Spotframe’s own files. It still asks before it changes your project or renders.</p>
+      <p id="setupIntro">Claude Code gets two permissions, both limited to Spotframe’s own files. It still asks before it changes your project or renders.</p>
       <p class="aside">This is separate from the file access you gave Spotframe: that lets this app save your notes. These let Claude Code, a different program, read them without asking.</p>
-      <div class="perm" id="permNotes"><span class="ic" aria-hidden="true">✎</span><b>Read your notes and show its progress <span class="newtag" hidden>New</span></b><span>Only covers Spotframe’s folder (<code>~/.spotframe/**</code>). For anything else, Claude Code asks you as usual.</span></div>
-      <div class="perm" id="permOpen"><span class="ic" aria-hidden="true">▶</span><b>Show you each new version <span class="newtag" hidden>New</span></b><span>Lets Claude put each new version in front of you in Spotframe, without stopping to ask.</span>
+      <div class="perm" id="permNotes"><span class="ic" aria-hidden="true">✎</span><b>Read your notes and show its progress <span class="newtag" hidden>New</span><span class="ontag" hidden>✓ On</span></b><span>Only covers Spotframe’s folder (<code>~/.spotframe/**</code>). For anything else, Claude Code asks you as usual.</span></div>
+      <div class="perm" id="permOpen"><span class="ic" aria-hidden="true">▶</span><b>Show you each new version <span class="newtag" hidden>New</span><span class="ontag" hidden>✓ On</span></b><span>Lets Claude put each new version in front of you in Spotframe, without stopping to ask.</span>
         <button class="more" id="scriptMore" aria-expanded="false">What the script does ›</button>
         <div class="explain" id="scriptExplain" hidden>
           <b>spotframe.sh · two commands</b>
@@ -2101,10 +2102,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const ready = !st.bad && !missing.length && guide === SKILL && helper === HELPER;
     S.setup = st.bad ? { state: "bad", why: st.bad } : ready ? { state: "ready" }
       : guide !== null && missing.length < RULES.length ? { state: "new", missing } : { state: "none", missing };
+    // A permission Claude Code already has is marked On, so a sheet with nothing left to allow doesn't read as a request.
+    let newCards = 0;
     for (const [id, rules] of PERMS) {
       const isNew = S.setup.state === "new" && rules.some((r) => missing.includes(r));
       $(id).classList.toggle("new", isNew); $(id).querySelector(".newtag").hidden = !isNew;
+      $(id).querySelector(".ontag").hidden = !!st.bad || rules.some((r) => missing.includes(r));
+      newCards += isNew;
     }
+    $("setupIntro").textContent = ready ? "Claude Code has two permissions, both limited to Spotframe’s own files. It still asks before it changes your project or renders."
+      : newCards === 1 ? "Claude Code gets one more permission, limited to Spotframe’s own files. It still asks before it changes your project or renders."
+        : "Claude Code gets two permissions, both limited to Spotframe’s own files. It still asks before it changes your project or renders.";
     const at = +lsGet("fn:setupAt") || 0;
     $("guideRow").hidden = false;
     $("guideText").textContent = ready ? "Claude Code setup: ready" : S.setup.state === "new" ? "Claude Code setup: one more permission" : "Claude Code setup (optional)";
@@ -2114,7 +2122,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("setupMain").hidden = !!st.bad; $("setupBad").hidden = !st.bad;
     $("setupState").textContent = st.bad ? ""
       : ready ? "Up to date" + (at ? " · guide updated " + new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "") + "."
-        : "Skip it and Claude Code asks you each time.";
+        : "Without them, Claude Code asks you each time.";
     $("setupWrite").textContent = ready ? "Done" : st.bad ? "OK" : "Allow";
     $("setupClose").hidden = ready || !!st.bad;
     renderStart();
@@ -2165,9 +2173,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     else if (setup.state === "ready" || setupSkipped()) {}
     else if (setup.state === "new") rows.push(["now", "Allow one more thing for Claude Code",
       "New in this version: " + PERMS.filter(([, rules]) => rules.some((r) => setup.missing.includes(r))).map((x) => x[2]).join(", ") + ".",
-      [["Later", "", skipSetup], ["Review…", "pri", openSetup]]]);
-    else if (setup.state === "bad") rows.push(["now", "Claude Code's settings file is damaged", "Spotframe can't add its permissions, so Claude Code will ask you each time instead.", [["Skip", "", skipSetup], ["Details…", "pri", openSetup]]]);
-    else rows.push(["now", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Skip", "", skipSetup], ["Set up…", "pri", openSetup]]]);
+      [["Not now", "", skipSetup], ["Review…", "pri", openSetup]]]);
+    else if (setup.state === "bad") rows.push(["now", "Claude Code's settings file is damaged", "Spotframe can't add its permissions, so Claude Code will ask you each time instead.", [["Not now", "", skipSetup], ["Details…", "pri", openSetup]]]);
+    else rows.push(["now", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Not now", "", skipSetup], ["Set up…", "pri", openSetup]]]);
     card.classList.toggle("steps0", rows.length > 0);
     list.hidden = !rows.length; list.textContent = "";
     if (!rows.length) return;
