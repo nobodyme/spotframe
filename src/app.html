@@ -1859,6 +1859,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     rc.title = ver === 1 ? "Version 1: the first version you reviewed" : `Version ${ver}: Claude's ${nth} revision of your notes`;
     renderMarks();
     renderSend();
+    renderMic();
     keepWriting();
     updateBadge();
     if (S.overlay && S.overlay.refill) S.overlay.refill();
@@ -2819,9 +2820,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   /* ---------- dictation ---------- */
   let dictating = false;
   const spaced = (t) => (t && !/\s$/.test(t) ? t + " " : t);
+  // Dictation writes new notes. While a saved note's edit box is open the mic is off (still on to stop a phrase in progress).
+  function renderMic() {
+    const off = !!S.edit && !dictating, b = $("micBtn");
+    b.disabled = off; b.title = off ? "Save or cancel the edit to dictate a new note" : dictating ? "Stop dictating" : "Dictate";
+  }
   $("micBtn").onclick = () => {
     if (!S.dict) return;
     if (dictating) { S.dict.stop().catch(() => {}); return; }
+    if (S.edit) return;
     if (S.note.kind === "none" && S.video) note({ type: "write", focus: "field" }); else $("cText").focus();
     note({ type: "dictate", base: spaced($("cText").value) });
     S.dict.start().catch((e) => { if (e && e.code === "not_granted") $("micBtn").hidden = true; });
@@ -2939,7 +2946,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       $("micBtn").hidden = false;
       dict.onPartial(({ text }) => { if (dictating && S.note.dict) { $("cText").value = S.note.dict.base + text; autosize(); } });
       dict.onFinal(({ text }) => note({ type: "heard", text }));
-      dict.onState(({ state }) => { dictating = state === "listening"; $("micBtn").classList.toggle("on", dictating); $("micBtn").setAttribute("aria-label", dictating ? "Stop dictating" : "Dictate"); });
+      dict.onState(({ state }) => { dictating = state === "listening"; $("micBtn").classList.toggle("on", dictating); $("micBtn").setAttribute("aria-label", dictating ? "Stop dictating" : "Dictate"); renderMic(); });
     }
     if (desk && desk.fs) {
       document.documentElement.classList.add("installed");

@@ -1353,6 +1353,18 @@ try {
   await say("partial", "please");
   check("Words typed while dictating stay when the next phrase comes in", (await field()) === "the logo big please", await field());
   await page.keyboard.press("Escape");
+  // Dictation writes new notes: while a saved note's edit box is open the mic is off, and its tooltip says why.
+  const editFirst = page.locator("#noteList > li").first();
+  await editFirst.hover();
+  await editFirst.locator('button[aria-label="Edit note"]').click();
+  const mic = () => page.evaluate(() => { const b = document.getElementById("micBtn"); return { disabled: b.disabled, title: b.title }; });
+  await page.click("#micBtn", { force: true, timeout: 1000 }).catch(() => {});
+  const micEditing = await mic();
+  check("While a saved note is being edited, the mic is off and says why, and pressing it starts no second note",
+    micEditing.disabled && /edit/i.test(micEditing.title) && (await sfState(page, "dict")).starts === 4 && (await field()) === "" && (await page.locator("#noteList textarea").count()) === 1,
+    `${JSON.stringify(micEditing)}, ${(await sfState(page, "dict")).starts} starts, field "${await field()}"`);
+  await page.locator("#noteList textarea").press("Escape");
+  check("Once the edit box closes, the mic is back", await until(async () => { const m = await mic(); return !m.disabled && m.title === "Dictate"; }, 2000), JSON.stringify(await mic()));
   check("No script errors in the dictation session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
