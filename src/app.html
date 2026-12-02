@@ -1842,7 +1842,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // picked up: the line says so until its round ends.
     const r = shownRound(), picked = routeKind() === "copy" && !!r && r.via === "copy" && !!r.report && r.phase !== "opened" && r.phase !== "sending";
     $("routeBtn").classList.toggle("picked", picked);
-    if (routeKind() === "copy" && S.claudeHere !== null) $("routeLabel").textContent = picked ? "Picked up by Claude Code" : "No Claude Code session attached";
+    if (routeKind() === "copy" && S.claudeHere !== null) $("routeLabel").textContent = picked ? "Picked up by Claude Code" : S.claudeHere === "no_session" ? "No Claude Code session attached" : "Can't send from here. Copies for Claude instead.";
   }
   // What is unsent, counted the way Send's label and the dialogs that offer to send first name it.
   function unsentCounts(u = unsent()) {

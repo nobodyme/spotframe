@@ -442,7 +442,7 @@ await run("E", "refused, consent, thread", async () => {
   const s2 = await start({ access: "granted", comments: false });
   await openVideo(s2.page, filmAs(s2.home, "harbor-launch.mp4", film("harbor-v1"))); await settle(s2.page);
   await s2.page.click("#routeBtn"); await sleep(300);
-  await E(9)(s2.page, "no-comments-popover", "The installed app without the comments capability: the same “No Claude Code session attached” line, with a different explanation.", "opening the app where the runtime offers no comments capability, and pressing the line over the message box.");
+  await E(9)(s2.page, "no-comments-popover", "The installed app without the comments capability: the line reads “Can't send from here. Copies for Claude instead.”, and the popover explains.", "opening the app where the runtime offers no comments capability, and pressing the line over the message box.");
   await done(s2, "no comments");
 });
 

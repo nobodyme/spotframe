@@ -2519,7 +2519,8 @@ try {
   check("In a browser tab, Choose skill file… isn't offered", await page.evaluate(() => document.getElementById("skillPickRow")?.hidden === true && document.getElementById("skillPickLbl")?.hidden === true));
   check("Where Claude Code can't be reached at all, Where Send goes says Send copies a prompt, in plain words",
     /copies a prompt/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), await text(page, "#routeText"));
-  check("Without Claude attached, Send's destination says so", (await text(page, "#routeLabel")) === "No Claude Code session attached", await text(page, "#routeLabel"));
+  check("Where Spotframe can't send from here at all, the line over the message box says so, not that no session is attached",
+    (await text(page, "#routeLabel")) === "Can't send from here. Copies for Claude instead.", await text(page, "#routeLabel"));
   check("No script errors in the browser session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 } catch (e) {
