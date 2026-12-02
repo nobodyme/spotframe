@@ -86,4 +86,4 @@ Renders a made-up "Lumen" launch card in two versions, then drives the real page
 
 ## Publishing
 
-`make build URL=<artifact link>`, then publish `build/spotframe.html` (capabilities desktop, dictation and comments) to that link, and click **Set up…** in step 2 of the app's start screen (or Help → Set Up Claude Code…). By hand instead: copy `build/SKILL.md` and `build/spotframe.sh` to `~/.claude/skills/spotframe/`, and add the three rules the setup sheet lists to `permissions.allow` in `~/.claude/settings.json`. Without `URL`, the build is for the original.
+`make build URL=<artifact link>`, then publish `build/spotframe.html` (capabilities desktop, dictation and comments) to that link, and click **Set up…** on the app's start screen (or Help → Set Up Claude Code…). By hand instead: copy `build/SKILL.md` and `build/spotframe.sh` to `~/.claude/skills/spotframe/`, and add the three rules the setup sheet lists to `permissions.allow` in `~/.claude/settings.json`. Without `URL`, the build is for the original.

@@ -122,10 +122,11 @@ try {
   check("Hidden panels stay hidden at start (setup sheet, confirm dialog, hover preview, note field)",
     !(await visible(page, "#setup")) && !(await visible(page, "#confirm")) && !(await visible(page, "#hoverTip")) && !(await visible(page, "#composer")));
   check("No file-access banner when access is already on", await until(async () => !(await text(page, "#bannerText")).includes("file access"), 3000), await text(page, "#bannerText"));
-  // The start screen is a checklist: file access, Claude Code, then a video.
+  // The start screen lists only the steps that still need you, then a video. With none left it's the plain drop screen.
+  const plainStart = async () => !(await visible(page, "#startList")) && (await visible(page, "#emptyOpen"));
   const startSteps = () => page.$$eval("#startList li", (lis) => lis.map((li) => [li.className, li.querySelector("b").textContent, [...li.querySelectorAll(".acts button")].map((b) => b.textContent).join("+")].join(" | ")));
-  check("Before Claude Code is set up, the start screen lists three steps, with step 2 offering the setup or Skip",
-    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["done | File access is on | ", "now | Let Claude Code pick up your reviews | Skip+Set up…", "later | Open a video | "]), 3000),
+  check("Before Claude Code is set up, the start screen offers the setup or Skip, then Open video; file access, already on, isn't listed",
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Skip+Set up…", "now | Open a video | Open video…"]), 3000),
     JSON.stringify(await startSteps()));
   check("There's no setup banner over the start screen any more", !(await visible(page, "#banner")), await text(page, "#banner"));
   const hint = await text(page, ".hint");
@@ -174,9 +175,7 @@ try {
     fs.existsSync(path.join(s.home, ".claude/skills/spotframe/SKILL.md")) && fs.existsSync(path.join(s.home, ".claude/skills/spotframe/spotframe.sh"))
     && fs.readFileSync(path.join(s.home, ".claude/skills/spotframe/spotframe.sh"), "utf8") === fs.readFileSync(path.join(BUILD, "spotframe.sh"), "utf8"));
   check("Once set up, the skill menu says Claude is ready", await until(async () => (await text(page, "#guideText")).includes("ready"), 2000), await text(page, "#guideText"));
-  check("Once set up, step 2 ticks off and step 3 offers Open video",
-    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["done | File access is on | ", "done | Claude Code is set up | ", "now | Open a video | Open video…"]), 2000),
-    JSON.stringify(await startSteps()));
+  check("Once set up, nothing is left to decide and the start screen is the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
   await page.keyboard.press("Escape");
   await runSetup();
   await sleep(300);
@@ -195,27 +194,27 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   check("With the rules in place, a changed guide updates itself and nothing asks",
     await until(async () => fs.readFileSync(guideFile, "utf8") === fs.readFileSync(path.join(BUILD, "SKILL.md"), "utf8"), 3000)
-      && JSON.stringify(await startSteps()) === JSON.stringify(["done | File access is on | ", "done | Claude Code is set up | ", "now | Open a video | Open video…"]),
+      && (await plainStart()),
     JSON.stringify(await startSteps()));
-  // A new version needs a rule the earlier setup didn't have: step 2 comes back naming only that.
+  // A new version needs a rule the earlier setup didn't have: the step comes back naming only that.
   fs.writeFileSync(settingsFile, JSON.stringify({ permissions: { allow: RULES.slice(0, 2) } }, null, 2));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  check("A rule the earlier setup lacked brings step 2 back, naming only what's new",
-    await until(async () => (await startSteps())[1] === "now | Allow one more thing for Claude Code | Later+Review…", 3000)
-      && (await text(page, "#startList li:nth-child(2)")).includes("show you each new version") && !(await text(page, "#startList li:nth-child(2)")).includes("read your notes"),
+  check("A rule the earlier setup lacked brings the step back, naming only what's new",
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Allow one more thing for Claude Code | Later+Review…", "now | Open a video | Open video…"]), 3000)
+      && (await text(page, "#startList li:first-child")).includes("show you each new version") && !(await text(page, "#startList li:first-child")).includes("read your notes"),
     JSON.stringify(await startSteps()));
-  await page.click('#startList li:nth-child(2) button:has-text("Later")');
-  check("Later skips it for now, and Open video is offered",
-    await until(async () => JSON.stringify((await startSteps()).slice(1)) === JSON.stringify(["done | Claude Code setup skipped | Set up…", "now | Open a video | Open video…"]), 2000),
-    JSON.stringify(await startSteps()));
-  await page.click('#startList li:nth-child(2) button:has-text("Set up…")');
+  await page.click('#startList li:first-child button:has-text("Later")');
+  check("Later skips it, and the start screen goes back to the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
+  await page.click("#skillBtn");
+  check("A skipped setup is still offered in the skill menu", (await text(page, "#setupBtn")) === "Review", await text(page, "#setupBtn"));
+  await page.click("#setupBtn");
   check("The sheet marks the new permission as New, and only that one",
     await until(async () => (await visible(page, "#setup")) && (await page.evaluate(() => document.getElementById("permOpen").classList.contains("new") && !document.getElementById("permNotes").classList.contains("new"))), 2000));
   await page.click("#scriptMore");
   check("What the script does opens a plain summary", await visible(page, "#scriptExplain") && (await text(page, "#scriptExplain")).includes("Wait for you"), await text(page, "#scriptExplain"));
   await page.click("#setupWrite");
-  check("Allow adds just the missing rule and step 2 ticks off",
-    await until(async () => JSON.stringify(readJSON(settingsFile)?.permissions.allow) === JSON.stringify(RULES) && (await startSteps())[1] === "done | Claude Code is set up | ", 3000),
+  check("Allow adds just the missing rule, and the start screen stays plain",
+    await until(async () => JSON.stringify(readJSON(settingsFile)?.permissions.allow) === JSON.stringify(RULES) && (await plainStart()), 3000),
     JSON.stringify(readJSON(settingsFile)) + " " + JSON.stringify(await startSteps()));
 
   /* ================= 2. Open a video ================= */
@@ -687,8 +686,9 @@ try {
   section = "File access";
   s = await session("access", { access: "prompt" });
   page = s.page;
-  check("With access off, the start screen's first step asks for file access, and Open video waits",
-    await until(async () => (await text(page, "#startList li:first-child")).includes("Turn on file access") && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
+  const steps2 = () => page.$$eval("#startList li", (lis) => lis.map((li) => li.className + " | " + li.querySelector("b").textContent));
+  check("With access off on a first run, the start screen lists file access, the Claude Code setup to come, and Open video, which waits",
+    await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["now | Turn on file access", "later | Let Claude Code pick up your reviews", "later | Open a video"]) && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
     await text(page, "#empty"));
   check("With access off, there's no separate file-access banner", !(await visible(page, "#banner")), await text(page, "#banner"));
   await page.evaluate(() => {
@@ -700,10 +700,27 @@ try {
   check("With access off, a dropped video isn't opened, and the app says why",
     (await page.evaluate(() => document.getElementById("frame").hidden)) && (await text(page, "#toast")).includes("file access"), await text(page, "#toast"));
   await page.click('#startList li:first-child button:has-text("Turn on")');
-  const steps2 = () => page.$$eval("#startList li", (lis) => lis.map((li) => li.className + " | " + li.querySelector("b").textContent));
-  check("Turn on file access asks once, then step 1 ticks off and the Claude Code step is next",
-    await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["done | File access is on", "now | Let Claude Code pick up your reviews", "later | Open a video"]), 4000)
+  check("Turn on file access asks once, then that step is gone and the Claude Code setup is next, with Open video ready",
+    await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["now | Let Claude Code pick up your reviews", "now | Open a video"]), 4000)
       && (await visible(page, "#openBtn")) && (await page.evaluate(() => window.__sf.permissionRequests)) === 1, JSON.stringify(await steps2()));
+  // A new version of the app asks for file access again. Claude Code was set up before, so only file access is asked for.
+  const setHome = makeHome();
+  fs.mkdirSync(path.join(setHome, ".claude/skills/spotframe"), { recursive: true });
+  fs.writeFileSync(path.join(setHome, ".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Read(~/.spotframe/**)", "Edit(~/.spotframe/**)", "Bash(sh ~/.claude/skills/spotframe/spotframe.sh *)"] } }));
+  fs.writeFileSync(path.join(setHome, ".claude/skills/spotframe/SKILL.md"), fs.readFileSync(path.join(BUILD, "SKILL.md"), "utf8"));
+  fs.writeFileSync(path.join(setHome, ".claude/skills/spotframe/spotframe.sh"), fs.readFileSync(path.join(BUILD, "spotframe.sh"), "utf8"));
+  const again = await session("access-again", { access: "prompt" }, setHome);
+  await again.page.evaluate(() => localStorage.setItem("fn:setupAt", "1"));
+  await again.page.reload();
+  page = again.page;
+  check("With Claude Code set up before, a new version that needs file access again lists only that, and Open video",
+    await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["now | Turn on file access", "later | Open a video"]), 4000), JSON.stringify(await steps2()));
+  await page.click('#startList li:first-child button:has-text("Turn on")');
+  check("Once it's on, with nothing else to decide, the start screen is the plain drop screen",
+    await until(async () => !(await visible(page, "#startList")) && (await visible(page, "#emptyOpen")), 4000), JSON.stringify(await steps2()));
+  check("No script errors in that session", again.errors.length === 0, again.errors.join(" | "));
+  await again.context.close();
+  page = s.page;
   check("No script errors in the access session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

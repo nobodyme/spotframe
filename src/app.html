@@ -322,7 +322,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .start li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; }
 .start li + li { box-shadow: inset 0 1px 0 var(--bd); }
 .start .m { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 600 11px var(--mono); box-shadow: inset 0 0 0 1.5px var(--t3); color: var(--t3); }
-.start .done .m { background: rgba(52,199,123,.16); box-shadow: none; color: var(--ok); }
 .start .now .m { box-shadow: inset 0 0 0 1.5px var(--ice); color: var(--ice); }
 .start .w b { display: block; color: var(--t1); font-weight: 500; font-size: 13px; }
 .start .later .w b { color: var(--t3); }
@@ -739,7 +738,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     buildStrip();
     rememberRecent(S.video); buildMenu();
     restorePlace(); notePending(); refreshSwitch();
-    lsSet("fn:opened", "1"); renderStart();
   }
 
   // Claude's report on a review, timed by when the file was saved. A Claude session rarely knows the exact
@@ -2064,34 +2062,34 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     } catch (e) { $("setupState").textContent = "Couldn't write it: " + errText(e); }
   };
 
-  // The installed app's start screen is a short checklist: file access, Claude Code, then a video. Once you've
-  // opened a video with everything in place, it's the plain drop screen; a new permission brings the list back.
+  // The installed app's start screen lists only what still needs you (file access, the Claude Code setup), then
+  // a video. A step that's done isn't listed, and with nothing left to decide it's the plain drop screen.
   function renderStart() {
     const card = $("empty"), list = $("startList");
     if (!(S.desk && S.desk.fs)) { card.classList.remove("steps0"); return; }
-    const setup = S.setup, done2 = !!setup && (setup.state === "ready" || setupSkipped());
-    const show = !S.started || !done2 || !lsGet("fn:opened");
-    card.classList.toggle("steps0", show);
-    if (!show) return;
-    list.textContent = "";
-    const step = (cls, mark, title, sub, acts = []) => {
+    const setup = S.setup, rows = [];
+    if (S.started && !setup) return; // the setup is being read
+    if (!S.started) {
+      rows.push(["now", "Turn on file access", shownAccess === "denied" ? "It's off. Spotframe needs it so your notes and frames reach Claude." : "So your notes and frames reach Claude.", [["Turn on", "pri", () => turnOnAccess(S.desk)]]]);
+      // The setup can't be read yet. It's listed as still to come unless it was set up or skipped here before.
+      if (!lsGet("fn:setupAt") && !lsGet("fn:setupSkip")) rows.push(["later", "Let Claude Code pick up your reviews"]);
+    }
+    else if (setup.state === "ready" || setupSkipped()) {}
+    else if (setup.state === "new") rows.push(["now", "Allow one more thing for Claude Code",
+      "New in this version: " + PERMS.filter(([, rules]) => rules.some((r) => setup.missing.includes(r))).map((x) => x[2]).join(", ") + ".",
+      [["Later", "", skipSetup], ["Review…", "pri", openSetup]]]);
+    else if (setup.state === "bad") rows.push(["now", "Claude Code's settings can't be updated", `${SETTINGS_PATH} ${setup.why}.`, [["Skip", "", skipSetup], ["Details…", "pri", openSetup]]]);
+    else rows.push(["now", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Skip", "", skipSetup], ["Set up…", "pri", openSetup]]]);
+    card.classList.toggle("steps0", rows.length > 0);
+    list.hidden = !rows.length; list.textContent = "";
+    if (!rows.length) return;
+    rows.push(S.started ? ["now", "Open a video", "Or drop one on the window.", [["Open video…", "pri", pick]]] : ["later", "Open a video"]);
+    rows.forEach(([cls, title, sub, acts = []], i) => {
       const li = el("li", cls), w = el("span", "w"), a = el("span", "acts");
       w.append(el("b", null, title)); if (sub) w.append(el("span", null, sub));
       for (const [label, kind, fn] of acts) { const b = el("button", "btn " + kind, label); b.onclick = fn; a.append(b); }
-      li.append(el("span", "m", mark), w, a); list.append(li);
-    };
-    if (S.started) step("done", "✓", "File access is on");
-    else step("now", "1", "Turn on file access", shownAccess === "denied" ? "It's off. Spotframe needs it so your notes and frames reach Claude." : "So your notes and frames reach Claude.", [["Turn on", "pri", () => turnOnAccess(S.desk)]]);
-    if (!S.started || !setup) step("later", "2", "Let Claude Code pick up your reviews");
-    else if (setup.state === "ready") step("done", "✓", "Claude Code is set up", "Sessions you start from now on use it.");
-    else if (setupSkipped()) step("done", "–", "Claude Code setup skipped", "Claude Code asks you each time.", [["Set up…", "", openSetup]]);
-    else if (setup.state === "new") step("now", "2", "Allow one more thing for Claude Code",
-      "New in this version: " + PERMS.filter(([, rules]) => rules.some((r) => setup.missing.includes(r))).map((x) => x[2]).join(", ") + ".",
-      [["Later", "", skipSetup], ["Review…", "pri", openSetup]]);
-    else if (setup.state === "bad") step("now", "2", "Claude Code's settings can't be updated", `${SETTINGS_PATH} ${setup.why}.`, [["Skip", "", skipSetup], ["Details…", "pri", openSetup]]);
-    else step("now", "2", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Skip", "", skipSetup], ["Set up…", "pri", openSetup]]);
-    if (S.started && done2) step("now", "3", "Open a video", "Or drop one on the window.", [["Open video…", "pri", pick]]);
-    else step("later", "3", "Open a video");
+      li.append(el("span", "m", String(i + 1)), w, a); list.append(li);
+    });
   }
 
   /* ---------- clearing old reviews ---------- */
