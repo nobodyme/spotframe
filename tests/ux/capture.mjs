@@ -373,7 +373,7 @@ await run("E", "send and progress", async () => {
   await page.click("#sendBtn"); await sleep(400);
   await E1(page, "sending", "While the Send is going out: the button reads “Sending…”.", "pressing Send (the stand-in holds the answer 2.5 s).");
   await until(async () => /^Sent/.test(await text(page, "#sendBtn")), 6000); await setCfg(page, { sendDelay: 0 }); await sleep(300); await settle(page);
-  await E2(page, "sent-waiting", "Sent: each note gets a green ✓, the button reads “Sent ✓ · add a note to send again”, and the progress bar starts at “Sent”.", "the Send completing.");
+  await E2(page, "sent-waiting", "Sent: each note gets a green ✓, the button reads “Sent ✓ · add a note or message to send again”, and the progress bar starts at “Sent”.", "the Send completing.");
   writeProgress(sf, id, "received", "Read 3 notes and your message"); await progressShown(page, "Claude has it");
   await E2(page, "progress-received", "Stage 2 of 5: “Claude has it”.", "Claude writing progress.json with step “received”.");
   writeProgress(sf, id, "working", "Moving the logo up in scene 2"); await progressShown(page, "Working on your notes");
@@ -402,7 +402,7 @@ await run("E", "send and progress", async () => {
   await page.keyboard.insertText(" (about 40 px)");
   await page.locator("#noteList .editrow button", { hasText: "Save" }).click(); await sleep(300);
   await deselect(page); await settle(page);
-  await E4(page, "send-after-edit", "A sent note edited afterwards: it loses its ✓ and Send reads “Send changes”.", "editing the first note after Send.");
+  await E4(page, "send-after-edit", "A sent note edited afterwards: it loses its ✓ and Send reads “Send 1 changed note”.", "editing the first note after Send.");
   await done(s, "send and progress");
 });
 

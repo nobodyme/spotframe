@@ -1146,10 +1146,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!needsConfirm(opts)) return proceed();
     const question = () => {
       const parts = [], left = !!opts.reply && hasUnsent(), st = sendState();
-      const fresh = unsent().fresh.length, one = fresh === 1;
-      if (left && fresh) parts.push(`You have ${fresh} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
-      // No new note: what's unsent is an edit, a deletion or a changed check.
-      else if (left) parts.push("Your changes to the notes haven't been sent. They stay saved with this version.");
+      // The same things Send's label names, in a sentence.
+      const c = unsentCounts(), words = unsentWords(c, true), one = c.fresh + c.edited + c.gone + c.wrong + c.marks + c.message === 1;
+      const list = words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0];
+      if (left && list) parts.push(`You have ${list} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
+      // Only marks that Claude isn't told about on their own (a Fixed mark before anything was sent).
+      else if (left) parts.push("Your marks on the last render haven't been sent. They stay saved with this version.");
       if (hasDraft()) parts.push("The note you're writing now will be lost.");
       return {
         title: opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?",
@@ -1825,25 +1827,39 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("routeBtn").classList.toggle("fail", !!f);
     $("routeLabel").hidden = !!f; $("routeFail").hidden = !f; $("routeFail").textContent = f;
   }
+  // What is unsent, counted the way Send's label and the dialogs that offer to send first name it.
+  function unsentCounts(u = unsent()) {
+    const checks = (S.previous && S.previous.checks) || {}, wrong = u.checks.filter((id) => checks[id] === "still-wrong").length;
+    return { fresh: u.fresh.length, edited: u.edited.length, gone: u.gone.length, wrong, marks: 0, message: !!u.message };
+  }
+  // One grammar for what is unsent: new notes, changed notes, deleted notes, Still wrong marks, other marks, message.
+  // "label" is Send's ("3 notes + message", "1 new note + 1 still wrong"); "sentence" a dialog's ("1 new note and 1 Still wrong mark").
+  function unsentWords(c, sentence, reply = false) {
+    const parts = [];
+    if (reply) parts.push("reply");
+    if (c.fresh) parts.push(plural(c.fresh, S.lastSent ? "new note" : "note"));
+    if (c.edited) parts.push(plural(c.edited, "changed note"));
+    if (c.gone) parts.push(plural(c.gone, "deleted note"));
+    // Alone in a label, Still wrong marks read as what they do: "1 note back".
+    const alone = !parts.length && !c.marks && !c.message;
+    if (c.wrong) parts.push(sentence ? plural(c.wrong, "Still wrong mark") : alone ? `${plural(c.wrong, "note")} back` : `${c.wrong} still wrong`);
+    if (c.marks) parts.push(plural(c.marks, "changed mark"));
+    if (c.message) parts.push(sentence ? "a message" : "message");
+    return parts;
+  }
   // What Send would do now, from what is unsent: { enabled, label }.
   function sendState() {
-    const u = unsent(), cc = checkCounts(), checks = (S.previous && S.previous.checks) || {};
-    const fresh = u.fresh.length, wrong = u.checks.filter((id) => checks[id] === "still-wrong").length;
-    const parts = [];
-    // Still wrong marks send those notes back: "1 note back", or "1 new note + 1 back" alongside new notes.
-    if (fresh) parts.push(`${fresh} ${S.lastSent ? "new " : ""}note${fresh === 1 ? "" : "s"}`);
-    if (wrong) parts.push(fresh ? `${wrong} back` : `${wrong} note${wrong === 1 ? "" : "s"} back`);
-    if (u.message && replying()) parts.unshift("reply");
-    else if (u.message) parts.push("message");
+    const u = unsent(), cc = checkCounts(), reply = !!u.message && !!replying();
+    // While Claude needs you, the message is the reply, and goes first.
+    const parts = unsentWords({ ...unsentCounts(u), message: !!u.message && !reply }, false, reply);
     // With no Claude Code session attached nothing is sent: the button copies a prompt to paste.
     const cp = routeKind() === "copy", idle = cp ? "Copy for Claude" : "Send to Claude";
-    const st = (enabled, label) => ({ enabled, label, first: cp ? "Copy for Claude first" : label + " first" });
+    const st = (enabled, label) => ({ enabled, label, first: label + " first" });
     if (sendingHere()) return st(false, "Sending…");
     if (!S.video) return st(false, idle);
-    if (S.lastSent && !u.changed && !u.message) return st(false, delivered() ? "Sent ✓ · add a note to send again" : idle);
+    if (S.lastSent && !u.changed && !u.message) return st(false, delivered() ? "Sent ✓ · add a note or message to send again" : idle);
     if (parts.length) return st(true, cp ? `Copy for Claude (${parts.join(" + ")})` : "Send " + parts.join(" + "));
     if (allFixed(u)) return st(false, "All fixed ✓");
-    if (S.lastSent && u.changed) return st(true, cp ? "Copy for Claude (changes)" : "Send changes");
     return st(false, cc.prevN && !S.notes.length ? "Check the last render's notes" : idle);
   }
 

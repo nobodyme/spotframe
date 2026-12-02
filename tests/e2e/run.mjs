@@ -664,7 +664,7 @@ try {
   check("The message box clears after sending", (await page.inputValue("#msgText")) === "");
   check("The message is saved with the review for Claude", readJSON(path.join(rdir, "review.json"))?.message?.text === "Make it punchier for the booth");
   check("Sent notes show a green sent mark", (await page.locator("#noteList .sentmark").count()) === 2, await page.locator("#noteList .sentmark").count());
-  check("After sending, Send is greyed out and says so", await page.isDisabled("#sendBtn") && (await text(page, "#sendBtn")).startsWith("Sent ✓"), await text(page, "#sendBtn"));
+  check("After sending, Send is greyed out and says a note or a message sends again", await page.isDisabled("#sendBtn") && (await text(page, "#sendBtn")) === "Sent ✓ · add a note or message to send again", await text(page, "#sendBtn"));
   check("The message you sent stays in sight, above Claude's progress",
     await until(async () => (await visible(page, "#said")) && (await text(page, "#said")) === "You said: Make it punchier for the booth", 2000)
       && await page.evaluate(() => document.getElementById("said").getBoundingClientRect().bottom <= document.getElementById("steps").getBoundingClientRect().top),
@@ -885,7 +885,7 @@ try {
   await claudeRequest(s.home, { path: v3, previous: reviewIdFor(v2) });
   const nv3 = await confirmDialog(page);
   check("A new version from Claude while you have unsent notes asks first, and says what stays",
-    nv3 && nv3.title === "Open Claude's new version?" && nv3.body === "You have 2 notes you haven't sent. They stay saved with this version and come back when you open it again."
+    nv3 && nv3.title === "Open Claude's new version?" && nv3.body === "You have 2 new notes you haven't sent. They stay saved with this version and come back when you open it again."
       && JSON.stringify(nv3.buttons) === JSON.stringify(["Cancel", "Send 2 new notes first", "Open new version"]), JSON.stringify(nv3));
   await page.click("#cfCancel");
   check("Cancel keeps your notes, the new version waits in the bar, and Claude is told it's waiting there",
@@ -1848,7 +1848,7 @@ try {
   await page.keyboard.press("Enter");
   await until(async () => (await noteCount(page)) === 2, 3000);
   check("Saving the note under Claude's question updates it: one note isn't sent, and it can be sent first",
-    staleDlg?.body === "The note you're writing now will be lost." && await until(async () => (await text(page, "#cfBody")) === "You have 1 note you haven't sent. It stays saved with this version and comes back when you open it again.", 2000)
+    staleDlg?.body === "The note you're writing now will be lost." && await until(async () => (await text(page, "#cfBody")) === "You have 1 new note you haven't sent. It stays saved with this version and comes back when you open it again.", 2000)
       && (await page.locator("#confirm .sf button:visible").allTextContents()).includes("Send 1 new note first"),
     `${await text(page, "#cfBody")} / ${await page.locator("#confirm .sf button:visible").allTextContents()}`);
   await page.click("#cfCancel");
@@ -1856,7 +1856,7 @@ try {
   await page.click("#readyBtn");
   const barDlg = await confirmDialog(page);
   check("Open on the bar asks about an unsent note when that version answers the video on screen, and offers to send it first",
-    barDlg?.title === "Open Claude's new version?" && /^You have 1 note you haven't sent/.test(barDlg.body) && barDlg.buttons.includes("Send 1 new note first"), JSON.stringify(barDlg));
+    barDlg?.title === "Open Claude's new version?" && /^You have 1 new note you haven't sent/.test(barDlg.body) && barDlg.buttons.includes("Send 1 new note first"), JSON.stringify(barDlg));
   if (barDlg) await page.click("#cfSend");
   check("Send note first sends it, then opens the new version", await until(async () => (await comments(page)).length === 2 && (await page.evaluate(() => document.getElementById("fileLabel").title)) === q2, 4000)
     && !(await visible(page, "#readyBar")), `${(await comments(page)).length} comments, on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}`);
@@ -2274,7 +2274,7 @@ try {
   await sendNow();
   // Before Claude has reported on the first Send: a note is reworded and another added.
   await editNote(0, "one, reworded");
-  check("After a Send, editing a note turns Send back on as Send changes", await until(async () => (await sendLabel()) === "Send changes", 2000), await sendLabel());
+  check("After a Send, editing a note turns Send back on as Send 1 changed note", await until(async () => (await sendLabel()) === "Send 1 changed note", 2000), await sendLabel());
   await noteAt(3.2, "four");
   let again = await sendNow();
   check("A second Send marks the note edited since the first [edited], the new one [new], and no other",
@@ -2285,12 +2285,12 @@ try {
   fs.writeFileSync(path.join(chgDir, "progress.json"), JSON.stringify({ step: "received", detail: "Read 4 notes" }));
   await until(async () => (await stepsNow()) === "Claude has it | Read 4 notes", 3000);
   await deleteNote(1);
-  check("After a Send, deleting a note leaves Send on as Send changes", await until(async () => (await sendLabel()) === "Send changes", 2000), await sendLabel());
+  check("After a Send, deleting a note leaves Send on as Send 1 deleted note", await until(async () => (await sendLabel()) === "Send 1 deleted note", 2000), await sendLabel());
   // Claude's new version arrives while the deletion is unsent: the dialog is about that change, not about checks.
   await claudeSends(chg2, reviewIdFor(chg));
   const delDlg = await confirmDialog(page);
-  check("Claude's new version while a deletion is unsent says your changes haven't been sent, and offers to send them first",
-    delDlg && delDlg.body === "Your changes to the notes haven't been sent. They stay saved with this version." && JSON.stringify(delDlg.buttons) === JSON.stringify(["Cancel", "Send changes first", "Open new version"]), JSON.stringify(delDlg));
+  check("Claude's new version while a deletion is unsent names it, as Send does, and offers to send it first",
+    delDlg && delDlg.body === "You have 1 deleted note you haven't sent. It stays saved with this version and comes back when you open it again." && JSON.stringify(delDlg.buttons) === JSON.stringify(["Cancel", "Send 1 deleted note first", "Open new version"]), JSON.stringify(delDlg));
   if (delDlg) await page.click("#cfCancel");
   await editNote(1, "three, reworded");
   again = await sendNow();
@@ -2302,8 +2302,8 @@ try {
   await page.click("#clearBtn");
   await confirmDialog(page);
   await page.click("#cfOk");
-  check("After a Send, Clear all leaves Send on as Send changes, with no notes left",
-    await until(async () => (await noteCount(page)) === 0 && (await sendLabel()) === "Send changes", 2000), `${await noteCount(page)} notes / ${await sendLabel()}`);
+  check("After a Send, Clear all leaves Send on as Send 3 deleted notes, with no notes left",
+    await until(async () => (await noteCount(page)) === 0 && (await sendLabel()) === "Send 3 deleted notes", 2000), `${await noteCount(page)} notes / ${await sendLabel()}`);
   again = await sendNow();
   check("That Send tells Claude every note was withdrawn",
     !!again && again.startsWith("Spotframe review of chg.mp4: 0 notes") && /\nWithdrawn since the last Send[^\n]*:\n- 00:00:00:15: one, reworded\n- 00:00:02:15: three, reworded\n- 00:00:03:06: four\n/.test(again), again);
@@ -2315,14 +2315,14 @@ try {
   await sendNow();
   // A note edited and put back as it was has nothing new to send.
   await editNote(1, "b two, for a moment");
-  await until(async () => (await sendLabel()) === "Send changes", 2000);
+  await until(async () => (await sendLabel()) === "Send 1 changed note", 2000);
   await editNote(1, "b two");
   check("A note edited after a Send and put back as it was leaves Send as Sent",
     await until(async () => (await sendLabel()).startsWith("Sent ✓") && (await sendLabel()).endsWith("(off)"), 2000), await sendLabel());
   // Everything is sent, so Send is off. Typing in a note's edit box is a change: Send comes back on, and sends what was typed.
   await (await noteLi(0)).locator('button[aria-label="Edit note"]').click();
   await page.keyboard.type(", louder");
-  check("With everything sent, typing in a note's edit box turns Send back on", await until(async () => (await sendLabel()) === "Send changes", 2000), await sendLabel());
+  check("With everything sent, typing in a note's edit box turns Send back on as Send 1 changed note", await until(async () => (await sendLabel()) === "Send 1 changed note", 2000), await sendLabel());
   again = await sendNow();
   check("That Send sends the text typed in the edit box, marked [edited]", noteLine(again, "b one, louder").startsWith("- [edited] "), String(again));
   if (await page.locator("#noteList textarea").count()) await page.locator("#noteList textarea").press("Escape");
@@ -2342,7 +2342,7 @@ try {
   await claudeSends(fx3, reviewIdFor(fx));
   const midChecks = await confirmDialog(page);
   check("Claude's new version part-way through the checks asks, with no Send button while Send itself is off",
-    midChecks && midChecks.body === "Your changes to the notes haven't been sent. They stay saved with this version." && JSON.stringify(midChecks.buttons) === JSON.stringify(["Cancel", "Open new version"]), JSON.stringify(midChecks));
+    midChecks && midChecks.body === "Your marks on the last render haven't been sent. They stay saved with this version." && JSON.stringify(midChecks.buttons) === JSON.stringify(["Cancel", "Open new version"]), JSON.stringify(midChecks));
   if (midChecks) await page.click("#cfCancel");
   await page.locator("#prevList > li").nth(1).locator("button.fix").click();
   await until(async () => (await sendLabel()) === "All fixed ✓ (off)", 2000);
@@ -2381,7 +2381,7 @@ try {
   await noteAt(1.5, "lv new");
   await until(async () => !(await page.isDisabled("#sendBtn")), 2000);
   const lvLabel = await text(page, "#sendBtn");
-  check("A new note and a Still wrong mark: Send 1 note + 1 back", lvLabel === "Send 1 note + 1 back", lvLabel);
+  check("A new note and a Still wrong mark: Send 1 note + 1 still wrong", lvLabel === "Send 1 note + 1 still wrong", lvLabel);
   await page.click("#cText");
   await page.keyboard.type("half kept");
   await claudeSends(lv3, reviewIdFor(lv2));
@@ -2392,8 +2392,8 @@ try {
   await until(async () => (await noteCount(page)) === 2, 3000);
   await sleep(300);
   const keptDlg = await confirmDialog(page);
-  check("Add note first saves the note, then asks again with what is now unsent",
-    (await noteCount(page)) === 2 && !!keptDlg && /^You have 2 notes you haven't sent/.test(keptDlg.body) && JSON.stringify(keptDlg.buttons) === JSON.stringify(["Cancel", (await text(page, "#sendBtn")) + " first", "Open new version"]),
+  check("Add note first saves the note, then asks again with what is now unsent, naming what its Send button names",
+    (await noteCount(page)) === 2 && !!keptDlg && keptDlg.body.startsWith("You have 2 notes and 1 Still wrong mark you haven't sent. They stay saved") && JSON.stringify(keptDlg.buttons) === JSON.stringify(["Cancel", (await text(page, "#sendBtn")) + " first", "Open new version"]),
     `${await noteCount(page)} notes / ${JSON.stringify(keptDlg)}`);
   if (await visible(page, "#confirm")) await page.click("#cfCancel");
   check("No script errors in the send-changes session", s.errors.length === 0, s.errors.join(" | "));
