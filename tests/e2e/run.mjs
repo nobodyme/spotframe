@@ -2305,6 +2305,34 @@ try {
   check("No script errors in the no-session session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
+  /* ================= 13d3b. Send, at the edges ================= */
+  section = "Send edges";
+  s = await session("sendedges", { access: "granted" });
+  page = s.page;
+  const edge = path.join(s.home, "edge.mp4");
+  fs.copyFileSync(CLIP, edge); fs.appendFileSync(edge, Buffer.alloc(40));
+  const edgeDir = path.join(s.home, ".spotframe/reviews", reviewIdFor(edge));
+  await openVideo(page, edge);
+  const nSent = async () => (await comments(page)).length;
+  const lastSent = async () => (await comments(page)).at(-1) || "";
+  const draftSaved = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("fn:msg:")).map((k) => localStorage.getItem(k)).filter(Boolean));
+  await typedNote(page, "edge one");
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 note", 3000);
+  // A message typed while a Send is on its way is a new draft: the Send finishing doesn't erase it.
+  await page.evaluate(() => { window.__SF_CONFIG.sendDelay = 1500; });
+  await page.fill("#msgText", "first message");
+  await page.click("#sendBtn");
+  await page.fill("#msgText", "typed while sending");
+  await until(async () => (await nSent()) === 1, 4000);
+  await sleep(400);
+  await page.evaluate(() => { window.__SF_CONFIG.sendDelay = 0; });
+  check("A message typed while a Send is on its way stays in the box, and stays saved, when that Send finishes",
+    (await page.inputValue("#msgText")) === "typed while sending" && JSON.stringify(await draftSaved()) === JSON.stringify(["typed while sending"]),
+    `${await page.inputValue("#msgText")} / ${JSON.stringify(await draftSaved())}`);
+  await page.fill("#msgText", "");
+  check("No script errors in the send-edges session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
   /* ================= 13d4. Sending again after a change ================= */
   section = "Send changes";
   s = await session("changes", { access: "granted" });

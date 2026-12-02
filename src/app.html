@@ -2428,7 +2428,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const sent = (via, prompt) => {
       // Claude's reports on the Send before this one go only now that this one is out.
       S.fs.rm(dirOf(rid) + "/progress.json", { force: true }).catch(() => {});
-      lsSet("fn:msg:" + rid, ""); if (S.id === rid) $("msgText").value = "";
+      // The box is cleared only if it still holds what went: a message typed meanwhile is a new draft.
+      if ((lsGet("fn:msg:" + rid) || "").trim() === message) lsSet("fn:msg:" + rid, "");
+      if (S.id === rid && $("msgText").value.trim() === message) $("msgText").value = "";
       roundEvent(rid, { type: "sent", via, prompt }); render();
     };
     // On screen, the line over the message box says it, once: no toast. Off screen, a toast says which video's review didn't go.
