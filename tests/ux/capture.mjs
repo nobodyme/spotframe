@@ -169,6 +169,18 @@ await run("A", "setup can't write", async () => {
   await done(s, "setup can't write");
 });
 
+await run("A", "file access lost", async () => {
+  // File access turned off while a video is open: the next save says so, with Turn on.
+  const s = await start({ access: "granted" }); const { page, home } = s;
+  await openVideo(page, filmAs(home, "harbor-launch.mp4", film("harbor-v1"))); await settle(page);
+  await page.evaluate(() => window.__sf.setAccess("denied"));
+  await page.click("#cText"); await page.keyboard.insertText("The logo sits too low here"); await page.keyboard.press("Enter");
+  await waitAlert(page, /file access is off/);
+  await A(page, "access-lost-bar", "File access was turned off while the app ran: the error bar says notes can't be saved, with Turn on.", "turning file access off with a video open, then adding a note.");
+  await small(page, () => shot("K", page, "small-access-lost-bar", "The file-access-off bar, in the smallest window.", "resizing to 960×600."));
+  await done(s, "file access lost");
+});
+
 await run("A", "browser tab", async () => {
   let s = await start({ installed: false, comments: false }, { setUp: false });
   await until(async () => (await text(s.page, "#emptyTitle")).startsWith("Install"));

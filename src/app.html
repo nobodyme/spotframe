@@ -1024,7 +1024,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // The notes that couldn't be read go beside the new ones, not under them.
       if (aside) await S.fs.copyFile(dir + "/review.json", `${dir}/review-unreadable-${Date.now()}.json`);
       await S.fs.writeFile(dir + "/review.json", JSON.stringify(data, null, 2), "utf8");
-    } catch (e) { if (aside && S.screenN === screen) S.unreadable = true; console.warn(e); alertMsg("Couldn't save your notes. They stay on screen, and Spotframe tries again with your next change."); }
+    } catch (e) { if (aside && S.screenN === screen) S.unreadable = true; console.warn(e); saveFailed("Couldn't save your notes. They stay on screen, and Spotframe tries again with your next change.", save); }
     notePending();
   }
 
@@ -1724,10 +1724,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const blob = await shot;
       if (S.screenN !== screen) return;
       S.urls[rid + "/" + id] = URL.createObjectURL(blob);
-      try {
+      const writeFrame = async () => {
         await S.fs.mkdir(dirOf(rid) + "/frames", { recursive: true });
         await S.fs.writeFile(dirOf(rid) + "/" + saved.frame, new Uint8Array(await blob.arrayBuffer()));
-      } catch (e) { console.warn(e); alertMsg("Couldn't save this note's frame picture. The note is kept, but Claude won't see the picture."); }
+      };
+      try { await writeFrame(); }
+      catch (e) { console.warn(e); saveFailed("Couldn't save this note's frame picture. The note is kept, but Claude won't see the picture.", writeFrame); }
       if (S.screenN !== screen) return;
       S.notes.push(saved); S.notes.sort((a, b) => a.t - b.t);
       await save(); render();
@@ -2849,21 +2851,42 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const accessState = (desk) => desk.permissions.state("full-access").catch(() => "unavailable");
   // The desktop app answers "prompt" before it has asked, and can answer "unavailable" while it is still loading this window.
   const accessAnswer = (st) => (st === "granted" ? startDesktop() : access(st === "denied" ? "denied" : "asking"));
-  async function turnOnAccess() {
-    // Called from the Turn on button's click, so the app can show its own Allow dialog.
+  // Asks the desktop app to turn file access on, from a Turn on button's click so it can show its own Allow dialog.
+  // Says what it is now: "granted", "denied", another state, or null when the app couldn't be asked.
+  async function requestAccess() {
     const desk = S.desk;
     let r = null;
     try { r = await desk.permissions.request(["full-access"]); }
-    catch (e) { toast(ACCESS_HELP, 8000); return; }
+    catch (e) { toast(ACCESS_HELP, 8000); return null; }
     const st = r && r["full-access"];
     if (st === "denied") {
       try { await desk.permissions.manage(); }
       catch (e) { toast(ACCESS_HELP, 8000); }
-      return (await accessState(desk)) === "granted" ? startDesktop() : access("denied");
+      return (await accessState(desk)) === "granted" ? "granted" : "denied";
     }
-    accessAnswer(st || "unavailable");
     if (st !== "granted") toast(ACCESS_HELP, 8000);
+    return st || "unavailable";
   }
+  async function turnOnAccess() {
+    const st = await requestAccess();
+    if (st) accessAnswer(st);
+  }
+  // File access turned off while the app runs: a save that fails checks it, and the error bar says so, with the same
+  // Turn on. Once it's on again (Turn on, or Spotframe → Permissions and back to the window), the bar goes and the
+  // saves that failed run again.
+  let accessRetry = [];
+  async function saveFailed(text, retry) {
+    if (!S.desk || (await accessState(S.desk)) === "granted") return alertMsg(text);
+    accessRetry.push(retry);
+    banner("Spotframe's file access is off, so your notes can't be saved.", "Turn on", async () => { await requestAccess(); accessBack(); });
+  }
+  async function accessBack() {
+    if (!accessRetry.length || (await accessState(S.desk)) !== "granted") return;
+    const todo = accessRetry; accessRetry = [];
+    banner(null);
+    for (const f of todo) await f().catch((e) => console.warn(e));
+  }
+  window.addEventListener("focus", accessBack);
   async function setupAccess(desk) {
     // Asked again every 3 s and when the window comes forward, until it's on.
     const check = async () => { if (!filesOn()) accessAnswer(await accessState(desk)); };

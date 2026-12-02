@@ -973,6 +973,24 @@ try {
   page = s.page;
   check("No script errors in the access session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
+  // File access turned off while a video is open: a save that fails says why, and turning it back on saves the note.
+  s = await session("access-lost", { access: "granted" });
+  page = s.page;
+  await openVideo(page, CLIP);
+  await page.evaluate(() => window.__sf.setAccess("denied"));
+  await typedNote(page, "saved after access is back");
+  check("With file access turned off while the app runs, saving a note says so, with Turn on",
+    await until(async () => (await text(page, "#bannerText")) === "Spotframe's file access is off, so your notes can't be saved." && (await text(page, "#bannerBtn")) === "Turn on", 3000),
+    `${await text(page, "#bannerText")} / ${await text(page, "#bannerBtn")}`);
+  await page.evaluate(() => window.__sf.setAccess("granted"));
+  await page.click("#bannerBtn");
+  const lostDir = () => { const r = path.join(s.home, ".spotframe/reviews"); return fs.existsSync(r) ? fs.readdirSync(r).map((d) => path.join(r, d))[0] : null; };
+  check("Turned back on, the bar goes and the note and its frame picture are saved",
+    await until(async () => !(await visible(page, "#banner")) && readJSON(path.join(lostDir() || "/none", "review.json"))?.notes.length === 1
+      && fs.readdirSync(path.join(lostDir(), "frames")).length === 1, 3000),
+    `${await text(page, "#banner")} / ${lostDir() && fs.existsSync(path.join(lostDir(), "review.json")) ? fs.readFileSync(path.join(lostDir(), "review.json"), "utf8").slice(0, 200) : "no review"}`);
+  check("No script errors in the access-lost session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
 
   /* ================= 13b. Review copies ================= */
   section = "Review copy";
