@@ -1402,7 +1402,7 @@ try {
     return { gap: Math.round(document.getElementById("rateBtn").getBoundingClientRect().left - document.getElementById("tcDur").getBoundingClientRect().right), hint: ta.placeholder, fits: g.measureText(ta.placeholder).width <= ta.clientWidth - 4 };
   });
   check("In a 960 px window the duration keeps a gap before the speed control, and the note field's hint fits whole", tight.gap >= 12 && tight.fits && tight.hint.length > 10, JSON.stringify(tight));
-  check("In a 960 px wide window, the hint bar leaves out whole shortcuts that don't fit, last ones first, and keeps the frame size",
+  check("In a 960 px wide window, the hint bar leaves out whole shortcuts that don't fit (the generic ones, last in the bar), and keeps the frame size",
     !small.keys.includes("cut") && small.keys.slice(0, 4).every((k) => k === "in") && small.keys.join().replace(/^(in,?)+/, "").split(",").every((k) => k === "out" || k === "") && /^in \d+×\d+ · /.test(small.size), JSON.stringify(small));
   await page.setViewportSize({ width: 1360, height: 860 });
   const wide = await until(async () => { const h = await hintBar(); return h.keys.length === 7 && h.keys.every((k) => k === "in") && h.size.startsWith("in ") ? h : null; }, 2000);
@@ -2532,6 +2532,17 @@ try {
   ];
   check("The Keyboard Shortcuts sheet lists every key the app answers to", JSON.stringify(sheetRows) === JSON.stringify(KEY_TABLE.map((k) => k[0])), JSON.stringify(sheetRows));
   for (const [row, probe] of KEY_TABLE) { const ok = await probe().catch((e) => { console.log(e); return false; }); check(`Shortcuts sheet: ${row.replace(" | ", ": ")}, and it does`, ok); await sleep(300); }
+  // In the smallest window the hint bar keeps the shortcuts that matter here (Compare, on a version with a Last render) and drops the generic ones.
+  await page.setViewportSize({ width: 960, height: 600 });
+  const hintFit = await until(() => page.evaluate(() => {
+    const bar = document.querySelector(".hint .hkeys").getBoundingClientRect();
+    const spans = [...document.querySelectorAll(".hint .hkeys > span:not([hidden])")].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.trim(), r.top < bar.bottom - 1 && r.right <= bar.right + 0.5]; });
+    return spans.some(([, shown]) => !shown) ? spans : null;
+  }), 2000);
+  const shownHint = (hintFit || []).filter(([, on]) => on).map(([t]) => t).join(" | "), droppedHint = (hintFit || []).filter(([, on]) => !on).map(([t]) => t);
+  check("In a 960 px window the hint bar keeps Compare last render and Hide notes, and drops the generic ones (jumps, frame steps) first",
+    /Compare last render/.test(shownHint) && /Hide notes/.test(shownHint) && droppedHint.length > 0 && droppedHint.every((t) => /Jump|Step one frame/.test(t)), JSON.stringify(hintFit));
+  await page.setViewportSize({ width: 1360, height: 860 });
   check("No script errors in the shortcuts session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

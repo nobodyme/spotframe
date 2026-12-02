@@ -512,14 +512,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   <footer class="hint" aria-label="Keyboard shortcuts">
     <div class="hkeys">
+    <!-- In a narrow window the last ones drop out first: the ones that matter on this screen come before the generic ones. -->
     <span><kbd>Space</kbd>Play / pause</span>
     <span><kbd>N</kbd>Add a note</span>
-    <span><kbd>,</kbd><kbd>.</kbd>Step one frame</span>
-    <span><kbd>←</kbd><kbd>→</kbd>Jump 1s</span>
-    <span><kbd>⇧</kbd><kbd>←</kbd><kbd>→</kbd>Jump 5s</span>
     <span id="hkCompare" hidden><kbd>C</kbd>Compare last render</span>
     <span id="hkNext" hidden><kbd>⌘</kbd><kbd>]</kbd>Next that needs you</span>
     <span id="hkNotes"><kbd>⌘</kbd><kbd>B</kbd>Hide notes</span>
+    <span><kbd>,</kbd><kbd>.</kbd>Step one frame</span>
+    <span><kbd>←</kbd><kbd>→</kbd>Jump 1s</span>
+    <span><kbd>⇧</kbd><kbd>←</kbd><kbd>→</kbd>Jump 5s</span>
     </div>
     <span class="meta" id="hintMeta"></span>
   </footer>
