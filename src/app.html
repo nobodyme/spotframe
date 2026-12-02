@@ -1656,7 +1656,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (ready) img.src = ready; else thumbUrl(rid, n).then((u) => { if (u) img.src = u; });
     const nt = el("div", "nt");
     const meta = el("div", "meta");
-    meta.append(el("span", "n", isPrev ? "·" : String(num)), el("span", null, short(n.t)));
+    if (!isPrev) meta.append(el("span", "n", String(num)));
+    meta.append(el("span", null, short(n.t)));
     if (!n.rect) meta.append(el("span", "kind", "· frame"));
     // A note is sent when it was written, or last edited, before the latest Send.
     if (!isPrev && S.sentAt && Date.parse(n.editedAt || n.createdAt) <= S.sentAt) {
