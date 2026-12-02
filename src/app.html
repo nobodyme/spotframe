@@ -370,13 +370,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       </button>
       <div class="pop" id="skillPop" hidden role="dialog" aria-label="Skill for these notes">
         <div><h3>Skill for these notes</h3><p>Optional. Claude loads it before it applies your notes.</p></div>
-        <div class="lbl">A skill file</div>
-        <div class="row"><button class="btn pick" id="skillPick">Choose skill file…</button></div>
+        <div class="lbl" id="skillPickLbl" hidden>A skill file</div>
+        <div class="row" id="skillPickRow" hidden><button class="btn pick" id="skillPick">Choose skill file…</button></div>
         <div class="file" id="skillFile" hidden></div>
         <div class="lbl">Or a skill Claude already has, by name</div>
         <input id="skillName" type="text" placeholder="e.g. video-review" autocomplete="off" spellcheck="false">
         <div class="sugg" id="skillSugg"></div>
-        <div class="row"><button class="btn" id="skillNone">No skill</button></div>
+        <div class="row" hidden><button class="btn" id="skillNone">Remove skill</button></div>
         <div class="guide" id="guideRow" hidden><span id="guideText"></span><button class="btn" id="setupBtn">Install</button></div>
       </div>
     </div>
@@ -1803,8 +1803,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     b.classList.toggle("set", !!s);
     b.title = s ? (s.path ? "Claude uses the skill at " + s.path : "Claude uses the " + s.name + " skill") : "Pick a skill for Claude to use with these notes";
     $("skillName").value = s && s.name ? s.name : "";
-    const fileLabel = s && s.path;
-    $("skillFile").hidden = !fileLabel; $("skillFile").textContent = fileLabel || "";
+    // A skill from a file shows its folder's name; the full path is in the tooltip.
+    const path = s && s.path;
+    $("skillFile").hidden = !path; $("skillFile").textContent = path ? skillText(s) : ""; $("skillFile").title = path || "";
+    $("skillNone").parentElement.hidden = !s;
   }
   async function setSkill(s) {
     S.skill = s; lsSet("fn:skill", JSON.stringify(s)); renderSkill();
@@ -1832,12 +1834,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   $("skillName").addEventListener("change", () => { const n = $("skillName").value.trim(); if (n && (!S.skill || S.skill.name !== n)) setSkill({ name: n }); });
   $("skillNone").onclick = () => { setSkill(null); closeSkill(); };
   $("skillPick").onclick = async () => {
-    if (!(S.desk && S.desk.childProcess)) { toast("Choose skill file… works in the installed app with file access."); return; }
-    if (!S.fs) {
-      const p = await S.desk.permissions.request(["full-access"]).catch(() => null);
-      if (!(p && p["full-access"] === "granted")) { toast("Allow file access to choose a skill file.", 5000); return; }
-      await startDesktop();
-    }
     try {
       const r = await S.desk.childProcess.exec(`osascript -e 'POSIX path of (choose file with prompt "Choose the skill Claude should use (a SKILL.md or any guide)")'`, { timeout: 300000 });
       const path = (r.stdout || "").trim();
@@ -2114,9 +2110,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       : newCards === 1 ? "Claude Code gets one more permission, limited to Spotframe’s own files. It still asks before it changes your project or renders."
         : "Claude Code gets two permissions, both limited to Spotframe’s own files. It still asks before it changes your project or renders.";
     const at = +lsGet("fn:setupAt") || 0;
-    $("guideRow").hidden = false;
-    $("guideText").textContent = ready ? "Claude Code setup: ready" : S.setup.state === "new" ? "Claude Code setup: one more permission" : "Claude Code setup (optional)";
-    $("setupBtn").textContent = ready ? "View" : S.setup.state === "new" ? "Review" : "Set up";
+    // The skill menu offers the setup only while it needs something; once it's done, Help → Set Up Claude Code… still opens it.
+    $("guideRow").hidden = ready;
+    $("guideText").textContent = st.bad ? "Claude Code's settings file is damaged" : S.setup.state === "new" ? "Claude Code setup: one more permission" : "Claude Code setup (optional)";
+    $("setupBtn").textContent = st.bad ? "Details" : S.setup.state === "new" ? "Review" : "Set up";
     // A file Spotframe can't add to leaves nothing to allow: the sheet only says so, with one button to close it.
     if (st.bad) console.warn(`${SETTINGS_PATH} ${st.bad}`);
     $("setupMain").hidden = !!st.bad; $("setupBad").hidden = !st.bad;
@@ -2398,7 +2395,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (S.started) return;
     S.started = true;
     S.fs = S.desk.fs;
-    $("skillPick").hidden = false;
+    // A skill file can be chosen only in the installed app, with file access.
+    $("skillPickLbl").hidden = $("skillPickRow").hidden = false;
     gate(null);
     banner(null);
     renderStart();

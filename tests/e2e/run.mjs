@@ -183,7 +183,7 @@ try {
   check("Set up installs the guide and its helper",
     fs.existsSync(path.join(s.home, ".claude/skills/spotframe/SKILL.md")) && fs.existsSync(path.join(s.home, ".claude/skills/spotframe/spotframe.sh"))
     && fs.readFileSync(path.join(s.home, ".claude/skills/spotframe/spotframe.sh"), "utf8") === fs.readFileSync(path.join(BUILD, "spotframe.sh"), "utf8"));
-  check("Once set up, the skill menu says Claude is ready", await until(async () => (await text(page, "#guideText")).includes("ready"), 2000), await text(page, "#guideText"));
+  check("Once set up, the skill menu has no setup row (Help → Set Up Claude Code… still opens the sheet)", await until(() => page.$eval("#guideRow", (e) => e.hidden), 2000), await text(page, "#guideRow"));
   check("Once set up, nothing is left to decide and the start screen is the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
   // Reopened when everything is in place, the sheet is no request: each permission is marked as on.
   await clickMenu(page, ["Help", "Set Up Claude Code…"]);
@@ -519,6 +519,8 @@ try {
   /* ================= 8. Attach a skill ================= */
   section = "Skill";
   await page.click("#skillBtn");
+  check("With no skill attached and Claude Code set up, the skill menu shows neither a setup row nor a remove button",
+    (await until(() => visible(page, "#skillPop"), 2000)) && !(await visible(page, "#guideRow")) && !(await visible(page, "#skillNone")), await text(page, "#skillPop"));
   await page.keyboard.type("half-typ");
   await page.keyboard.press("Escape");
   await sleep(300);
@@ -1577,6 +1579,14 @@ try {
   await page.click("#skillBtn");
   await page.click("#skillPick");
   check("Choose skill file… uses the Finder dialog and shows the skill", await until(async () => (await text(page, "#skillLabel")) === "Skill · demo"), await text(page, "#skillLabel"));
+  await page.click("#skillBtn");
+  const fileSkill = await page.evaluate(() => ({ file: document.getElementById("skillFile").textContent, tip: document.getElementById("skillFile").title }));
+  check("A skill from a file shows its folder name, with the full path in the tooltip", fileSkill.file === "demo" && fileSkill.tip === "/Users/me/skills/demo/SKILL.md", JSON.stringify(fileSkill));
+  check("Before Claude Code is set up, the skill menu keeps its setup row", await visible(page, "#guideRow"), await text(page, "#guideRow"));
+  check("With a skill attached, the menu offers Remove skill", (await visible(page, "#skillNone")) && (await text(page, "#skillNone")) === "Remove skill", await text(page, "#skillNone"));
+  await page.click("#skillNone");
+  await page.click("#skillBtn");
+  check("Remove skill takes it off, and the menu no longer offers it", (await text(page, "#skillLabel")) === "Attach skill" && !(await visible(page, "#skillNone")), await text(page, "#skillLabel"));
   check("No script errors in the skill-file session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -1588,6 +1598,7 @@ try {
     await until(async () => (await text(page, "#emptyAccess")) === "Install as app" && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
     await text(page, "#empty"));
   check("In a browser tab, there's no separate install banner", !(await visible(page, "#banner")), await text(page, "#banner"));
+  check("In a browser tab, Choose skill file… isn't offered", await page.evaluate(() => document.getElementById("skillPickRow")?.hidden === true && document.getElementById("skillPickLbl")?.hidden === true));
   check("Without Claude attached, Send's destination says so", (await text(page, "#routeLabel")) === "No Claude Code session attached", await text(page, "#routeLabel"));
   check("No script errors in the browser session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
