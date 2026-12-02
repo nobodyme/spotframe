@@ -717,6 +717,7 @@ try {
   check("The review comment tells the session to load the Spotframe guide, so one started before the guide changed reads the current one", sent[0] && sent[0].includes("Load the spotframe skill first"), sent[0]);
   check("The review comment gives the video's path and says what the review folder holds",
     sent[0] && sent[0].includes(`\nVideo: ${CLIP}\n`) && sent[0].includes(`Review folder: ~/.spotframe/reviews/${rid}/ (review.json has every note in full`), sent[0]);
+  check("A first Send lists the notes under a heading", sent[0] && /\nNotes:\n- /.test(sent[0]), sent[0]);
   check("A first Send doesn't talk about new notes", sent[0] && !/new since the last Send/.test(sent[0]), sent[0]);
   check("The review comment tells Claude where to report progress", sent[0] && sent[0].includes(`~/.spotframe/reviews/${rid}/progress.json`), sent[0]);
   await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 90000; });
@@ -775,8 +776,12 @@ try {
   await sleep(300);
   const noteChurn = await listChurnWhileTyping(page, "#cText", "Late new note");
   check("Typing a note never redraws the note list (no thumbnail blink)", noteChurn === 0, `${noteChurn} changes`);
+  await page.evaluate(() => document.querySelectorAll("#noteList .th img").forEach((i, k) => { i.__pic = k + 1; }));
   await page.keyboard.press("Enter");
   check("Adding a note re-enables Send and says one new note", await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note"), await text(page, "#sendBtn"));
+  check("Adding a note keeps the pictures of the notes already listed (no blink)",
+    await page.evaluate(() => { const imgs = [...document.querySelectorAll("#noteList .th img")]; return imgs.length === 3 && imgs[0].__pic === 1 && imgs[1].__pic === 2 && !imgs[2].__pic; }),
+    await page.evaluate(() => [...document.querySelectorAll("#noteList .th img")].map((i) => i.__pic).join(",")));
   await notesShown(false);
   check("With the notes hidden and a note not sent, the notes panel button carries a violet dot", await until(async () => (await panelDot()) === "pdot unsent", 2000), await panelDot());
   await notesShown(true);
@@ -908,9 +913,17 @@ try {
   if (await visible(page, "#abImg")) await page.keyboard.press("c");
 
   section = "Checks";
+  // A mark changes only the mark: the cards keep their pictures (a new picture paints a frame late, and the list blinks black).
+  await page.locator("#prevList > li").nth(1).locator("p").click();
+  const tagPics = (list) => page.evaluate((l) => document.querySelectorAll(`${l} .th img`).forEach((i, k) => { i.__pic = k + 1; }), list);
+  const samePics = (list, n) => page.evaluate(([l, n]) => { const imgs = [...document.querySelectorAll(`${l} .th img`)]; return imgs.length === n && imgs.every((i, k) => i.__pic === k + 1); }, [list, n]);
+  await tagPics("#prevList");
   await page.locator("#prevList > li").nth(0).locator("button.wrong").click();
   await page.locator("#prevList > li").nth(1).locator("button.fix").click();
   check("Last render counts the marks", await until(async () => (await text(page, "#prevCount")) === "1 fixed · 1 still wrong · 1 to check"), await text(page, "#prevCount"));
+  check("Marking earlier notes keeps every Last render picture in place, and the selected card stays selected",
+    await samePics("#prevList", 3) && await page.evaluate(() => document.querySelectorAll("#prevList > li")[1].classList.contains("sel")),
+    await page.evaluate(() => [...document.querySelectorAll("#prevList > li")].map((l) => `${l.className} ${l.querySelector("img").__pic}`).join(" | ")));
   check("Send offers the still-wrong note back", (await text(page, "#sendBtn")) === "Send 1 note back", await text(page, "#sendBtn"));
   await page.locator("#prevList > li").nth(2).locator("button.wrong").click();
   check("Two Still wrong marks: Send 2 notes back", await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes back", 2000), await text(page, "#sendBtn"));
@@ -2485,9 +2498,10 @@ try {
   await page.evaluate(() => { window.__SF_CONFIG.sendError = "unavailable"; });
   await watchClipboard(page);
   await page.click("#sendBtn");
-  check("A Send that can't reach Claude Code copies the prompt to paste, and says so",
+  check("A Send that can't reach Claude Code copies the prompt to paste, with what the comment would have said, and says so",
     await until(async () => (await text(page, "#toast")) === "Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude.", 3000)
-      && JSON.stringify(await copied(page)) === JSON.stringify([`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`]), `${await text(page, "#toast")} / ${JSON.stringify(await copied(page))}`);
+      && (await copied(page)).length === 1 && (await copied(page))[0].startsWith(`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/\n\nSpotframe review of clip.mp4`)
+      && /\n- \[new\] .*one more\n/.test((await copied(page))[0]), `${await text(page, "#toast")} / ${JSON.stringify(await copied(page))}`);
   // Claude needs you: the message box answers it. The note still unsent goes too, after the answer.
   await page.evaluate(() => { window.__SF_CONFIG.sendError = null; });
   fs.writeFileSync(going, JSON.stringify({ step: "error", detail: "Which logo should I use?" }));
@@ -2529,15 +2543,15 @@ try {
   await watchClipboard(page);
   const prompt1 = `Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`;
   await page.click("#sendBtn");
-  check("Pressing it copies the prompt to paste and writes done.json",
+  check("Pressing it copies the prompt to paste, the instruction first and then the review, and writes done.json",
     await until(() => readJSON(path.join(s.home, ".spotframe/done.json"))?.review === reviewIdFor(CLIP), 3000)
-      && JSON.stringify(await copied(page)) === JSON.stringify([prompt1]), JSON.stringify(await copied(page)));
+      && (await copied(page)).length === 1 && (await copied(page))[0].startsWith(prompt1 + "\n\nSpotframe review of clip.mp4: 1 note") && /\nNotes:\n- .*: a note\n/.test((await copied(page))[0]), JSON.stringify(await copied(page)));
   const copiedFoot = () => page.evaluate(() => ({ line: document.getElementById("claudeLine").hidden ? null : document.getElementById("claudeText").textContent, steps: !document.getElementById("steps").hidden, foot: document.getElementById("foot").innerText }));
   check("Then one line says it's copied and where to paste it, and nothing says Sent",
     await until(async () => { const f = await copiedFoot(); return f.line === "Copied. Paste it into a Claude Code chat." && !f.steps && !/Sent/.test(f.foot + await text(page, "#sendBtn")); }, 2000)
       && (await page.locator("#noteList .sentmark").count()) === 0, JSON.stringify(await copiedFoot()) + " / " + await text(page, "#sendBtn"));
   await page.click("#copyAgain");
-  check("Copy again copies the same prompt again", await until(async () => JSON.stringify(await copied(page)) === JSON.stringify([prompt1, prompt1]), 2000), JSON.stringify(await copied(page)));
+  check("Copy again copies the same prompt again", await until(async () => { const c = await copied(page); return c.length === 2 && c[1] === c[0]; }, 2000), JSON.stringify(await copied(page)));
   // Away and back, and minutes later: still the one line, with no timers and no guesses about a session.
   const other = path.join(s.home, "other.mp4");
   fs.copyFileSync(CLIP, other); fs.appendFileSync(other, Buffer.alloc(8));
@@ -2578,6 +2592,16 @@ try {
   check("It copies the reply itself, and says to paste it",
     await until(async () => ((await copied(page)).at(-1) || "").startsWith("Spotframe reply on the review of clip.mp4") && (await copiedFoot()).line === "Copied. Paste it into a Claude Code chat.", 3000),
     JSON.stringify((await copied(page)).at(-1)) + " / " + JSON.stringify(await copiedFoot()));
+  // A second copy, after a note is deleted and another added: the text says what changed, as a second Send would.
+  await typedNote(page, "a later note");
+  await until(async () => (await noteCount(page)) === 2, 3000);
+  { const li = page.locator("#noteList > li", { hasText: "a note" }).first(); await li.hover(); await li.locator('button[aria-label="Delete note"]').click(); await confirmDialog(page); await page.click("#cfOk"); }
+  await until(async () => (await noteCount(page)) === 1, 3000);
+  const nCopied = (await copied(page)).length;
+  await page.click("#sendBtn");
+  const copy2 = await until(async () => (await copied(page))[nCopied], 3000);
+  check("A second Copy for Claude says what changed since the first: the note withdrawn and the one that's new",
+    !!copy2 && copy2.startsWith(prompt1 + "\n\n") && /\nWithdrawn since the last Send: 1 note [^\n]*:\n- .*: a note\n/.test(copy2) && /\n- \[new\] .*a later note\n/.test(copy2), String(copy2));
   check("No script errors in the no-session session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -2623,6 +2647,8 @@ try {
   again = await sendNow();
   check("The next Send lists the deleted note as withdrawn, with its timecode",
     !!again && /\nWithdrawn since the last Send[^\n]*:\n- 00:00:01:15: two\n/.test(again) && noteLine(again, "four").startsWith("- 00:"), again);
+  check("After the withdrawn notes, it says how many there are, and the notes still wanted follow under their own heading",
+    !!again && /\nWithdrawn since the last Send: 1 note \([^\n]*\):\n- 00:00:01:15: two\nNotes[^\n]*:\n- /.test(again), again);
   check("With Claude on the round, it says Claude has the rest and to make the changes in that round",
     !!again && again.includes("\n1 note is edited since the last Send, marked [edited]. You already have the rest: make these changes in the round you're on.\n"), again);
   // Clear all after a Send: no notes are left, and the withdrawal can still go out.
@@ -2723,6 +2749,99 @@ try {
     (await noteCount(page)) === 2 && !!keptDlg && /^You have 2 notes you haven't sent/.test(keptDlg.body) && JSON.stringify(keptDlg.buttons) === JSON.stringify(["Cancel", (await text(page, "#sendBtn")) + " first", "Open new version"]),
     `${await noteCount(page)} notes / ${JSON.stringify(keptDlg)}`);
   if (await visible(page, "#confirm")) await page.click("#cfCancel");
+  // A long review, sent once: a later Send puts the notes changed since first, inside what the comment channel takes,
+  // and review.json says which they are.
+  const tcAt = (t) => { const f = Math.round(t * 30); return `00:00:${String(Math.floor(f / 30)).padStart(2, "0")}:${String(f % 30).padStart(2, "0")}`; };
+  const seedReview = (file, edited) => {
+    const notes = Array.from({ length: 45 }, (_, i) => { const t = +(0.05 + i * 0.08).toFixed(3); return { id: `seed${i + 1}`, t, tc: tcAt(t), rect: null, text: `Note ${i + 1}: the title card typography should be heavier and the kerning tighter here`, frame: `frames/seed${i + 1}.jpg` }; });
+    const lastSent = { notes: notes.map((n) => ({ id: n.id, tc: n.tc, text: n.text.slice(0, 40), sig: edited ? "older words" : JSON.stringify([n.t, n.rect, n.text]) })), checks: {} };
+    const dir = path.join(s.home, ".spotframe/reviews", reviewIdFor(file));
+    fs.mkdirSync(path.join(dir, "frames"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "review.json"), JSON.stringify({ version: 1, notes, previous: null, carried: [], sentAt: Date.now() - 60000, lastSent, message: null }));
+    return dir;
+  };
+  const [many, manyAll] = ["many.mp4", "many-all.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 9)); return f; });
+  const manyDir = seedReview(many, false);
+  await openVideo(page, many);
+  await onScreen(many);
+  await until(async () => (await noteCount(page)) === 45, 4000);
+  await noteAt(3.95, "NEW at the end: fade out slower");
+  await editNote(43, "Note 44 EDITED: make it red");
+  await sleep(300);
+  const long = await sendNow();
+  const listed = (long || "").split("\n").filter((l) => l.startsWith("- "));
+  check("On a long review, a later Send lists the new and the edited note before the rest, inside the 4 KiB the comment channel takes",
+    !!long && Buffer.byteLength(long) <= 4096 && listed.slice(0, 2).some((l) => /^- \[new\] .*NEW at the end/.test(l)) && listed.slice(0, 2).some((l) => /^- \[edited\] .*Note 44 EDITED/.test(l)), String(long));
+  const manySent = readJSON(path.join(manyDir, "review.json"))?.lastSent?.changes;
+  check("review.json says which notes that Send changed",
+    !!manySent && manySent.new.length === 1 && JSON.stringify(manySent.edited) === JSON.stringify(["seed44"]) && manySent.withdrawn.length === 0, JSON.stringify(manySent));
+  // More changed notes than the comment can hold: it says how many more, and where review.json has them.
+  const manyAllDir = seedReview(manyAll, true);
+  await openVideo(page, manyAll);
+  await onScreen(manyAll);
+  await until(async () => (await noteCount(page)) === 45, 4000);
+  const allChanged = await sendNow();
+  check("When even the changed notes don't fit, the comment says how many more changed and where review.json lists them",
+    !!allChanged && Buffer.byteLength(allChanged) <= 4096 && /\n…and \d+ more edited notes? not listed here: review\.json lists every changed note under lastSent\.changes\.\n/.test(allChanged)
+      && readJSON(path.join(manyAllDir, "review.json"))?.lastSent?.changes?.edited.length === 45, String(allChanged));
+  // Still wrong, and why: an optional line on the card once Still wrong is chosen, sent with the note and carried on.
+  const [rs, rs2, rs3] = ["rs.mp4", "rs-v2.mp4", "rs-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 11)); return f; });
+  await openVideo(page, rs);
+  await onScreen(rs);
+  await noteAt(0.5, "sky too orange"); await noteAt(1.5, "logo too small");
+  await sendNow();
+  // A Send that only withdraws a note, once Claude has the review: the note left is listed as one it already has.
+  fs.writeFileSync(path.join(s.home, ".spotframe/reviews", reviewIdFor(rs), "progress.json"), JSON.stringify({ step: "received", detail: "Read 2 notes" }));
+  await until(async () => (await stepsNow()) === "Claude has it | Read 2 notes", 3000);
+  await deleteNote(1);
+  const rsGone = await sendNow();
+  check("A Send that only withdraws a note says the notes left are unchanged and Claude has them already",
+    !!rsGone && /\nWithdrawn since the last Send: 1 note [^\n]*:\n- 00:00:01:15: logo too small\nNotes \(unchanged since the last Send: you have them already\):\n- 00:00:00:15 whole frame: sky too orange\n/.test(rsGone), String(rsGone));
+  await claudeSends(rs2, reviewIdFor(rs));
+  await onScreen(rs2);
+  await until(async () => (await page.locator("#prevList > li").count()) === 1, 3000);
+  const card = (i) => page.locator("#prevList > li").nth(i);
+  const why = (i) => card(i).locator("textarea.why");
+  check("Before Still wrong is chosen, a Last render card has no reason field", (await page.locator("#prevList textarea.why").count()) === 0, await page.locator("#prevList textarea.why").count());
+  await card(0).locator("button.wrong").click();
+  check("Choosing Still wrong shows one optional line for what's still wrong",
+    await until(async () => (await why(0).count()) === 1 && (await why(0).getAttribute("placeholder")) === "What's still wrong?", 2000) && (await page.locator("#prevList textarea.why").count()) === 1,
+    await page.locator("#prevList textarea.why").count());
+  await why(0).click();
+  await page.keyboard.type("still orange near the horizon");
+  await page.keyboard.press("Enter");
+  const rsReview = () => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(rs2), "review.json"));
+  check("Return saves the reason with the mark, and the card shows it",
+    await until(() => Object.values(rsReview()?.previous?.reasons || {})[0] === "still orange near the horizon", 2000)
+      && (await why(0).inputValue()) === "still orange near the horizon" && !(await why(0).evaluate((e) => e === document.activeElement)), JSON.stringify(rsReview()?.previous));
+  let rsSent = await sendNow();
+  check("The note goes back to Claude with what is still wrong now",
+    !!rsSent && /\nStill wrong, redo these[^\n]*:\n- 00:00:00:15 whole frame: sky too orange\n  Now: still orange near the horizon\n/.test(rsSent), String(rsSent));
+  // A reason changed after that Send is unsent; leaving the field saves it.
+  await why(0).fill("orange only in the last second");
+  await page.click("#prevCount");
+  check("Leaving the field saves a changed reason, and Send turns back on for it",
+    await until(async () => !(await page.isDisabled("#sendBtn")), 2000) && Object.values(rsReview()?.previous?.reasons || {})[0] === "orange only in the last second", `${await sendLabel()} / ${JSON.stringify(rsReview()?.previous)}`);
+  rsSent = await sendNow();
+  check("That Send gives the new reason, marked as changed since the last Send",
+    !!rsSent && /\n- \[changed\] 00:00:00:15 whole frame: sky too orange\n  Now: orange only in the last second\n/.test(rsSent), String(rsSent));
+  // Fixed takes the reason away.
+  await card(0).locator("button.fix").click();
+  check("Choosing Fixed removes the reason field and the saved reason",
+    await until(async () => (await page.locator("#prevList textarea.why").count()) === 0 && !Object.keys(rsReview()?.previous?.reasons || {}).length, 2000), JSON.stringify(rsReview()?.previous));
+  await card(0).locator("button.wrong").click();
+  await until(async () => (await why(0).count()) === 1, 2000);
+  await why(0).fill("still orange");
+  await why(0).press("Enter");
+  await until(() => Object.values(rsReview()?.previous?.reasons || {})[0] === "still orange", 2000);
+  await sendNow();
+  // The next version lists the note as still wrong in v2, with the reason under it.
+  await claudeSends(rs3, reviewIdFor(rs2));
+  await onScreen(rs3);
+  const carriedCard = () => page.evaluate(() => [...document.querySelectorAll("#prevList > li")].map((l) => l.innerText.replace(/\s+/g, " ")).find((t) => t.includes("sky too orange")) || "");
+  check("On the next version the note says it was still wrong in v2, and what was wrong",
+    await until(async () => /Still wrong in v2 still orange/.test(await carriedCard()), 3000)
+      && rsReview()?.carried?.find((n) => n.text === "sky too orange")?.seen?.reason === "still orange", await carriedCard());
   check("No script errors in the send-changes session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
