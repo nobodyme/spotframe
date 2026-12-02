@@ -13,7 +13,9 @@ case "${1:-}" in
     video="${2:-}"; previous="${3:-}"
     case "$video" in /*) ;; *) echo "error: give the video's absolute path" >&2; exit 2 ;; esac
     case "$previous" in *[!A-Za-z0-9._-]*) echo "error: not a review id: $previous" >&2; exit 2 ;; esac
-    esc=$(printf '%s' "$video" | sed 's/\\/\\\\/g; s/"/\\"/g')
+    # The path as a JSON string, written the way the app writes it back (a tab as \t), so the answer can be found.
+    tab=$(printf '\t')
+    esc=$(printf '%s' "$video" | sed "s/\\\\/\\\\\\\\/g; s/\"/\\\\\"/g; s/$tab/\\\\t/g")
     if [ -n "$previous" ]; then prev="\"$previous\""; else prev=null; fi
     req=$(printf '{"path": "%s", "previous": %s}' "$esc" "$prev")
     # open.json holds one request at a time. Wait for the one before (another session's) to be picked up, then
@@ -32,10 +34,10 @@ case "${1:-}" in
       sleep 1; i=$((i + 1))
       [ -z "$picked" ] && [ "$(cat "$DIR/open.json" 2>/dev/null)" != "$req" ] && picked=1
       if [ -n "$picked" ] && line=$(grep -F "$mine" "$DIR/status.json" 2>/dev/null); then ans=$line; fi
-      case "$ans" in *'"state":"loaded"'*|*'"state":"error"'*|*'"state":"queued"'*|*'"state":"asking"'*) break ;; esac
+      case "$ans" in *'"state":"loaded"'*|*'"state":"error"'*|*'"state":"queued"'*) break ;; esac
       case "$ans" in *'"state":"copying"'*) [ "$i" -ge 1800 ] && break ;; *) [ "$i" -ge 30 ] && break ;; esac
     done
-    if [ -n "$ans" ]; then echo "$ans"; else echo "no answer"; fi
+    if [ -n "$ans" ]; then printf '%s\n' "$ans"; else echo "no answer"; fi
     ;;
   wait)
     rm -f "$DIR/done.json"

@@ -850,6 +850,8 @@ try {
   check("The app opens it and tells Claude it loaded", !!status, JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
   await Promise.race([helperDone, sleep(8000)]);
   check("The helper Claude runs opens the video and prints that it loaded", /"state":"loaded"/.test(helperOut), helperOut);
+  const helperSaid = (() => { try { return JSON.parse(helperOut); } catch { return null; } })();
+  check("What the helper prints is valid JSON naming the video, for a path with quotes and a backslash", helperSaid?.path === v2, helperOut);
   check("The new version starts with no notes", await until(async () => (await noteCount(page)) === 0));
   check("Last render lists the earlier notes", await until(async () => (await page.locator("#prevList > li").count()) === 3), await page.locator("#prevList > li").count());
   const prevMeta = () => page.$$eval("#prevList > li .meta", (ms) => ms.map((m) => m.textContent.trim()));
@@ -977,14 +979,18 @@ try {
   const v3 = path.join(s.home, "clip-v3.mp4");
   fs.copyFileSync(CLIP, v3);
   await claudeRequest(s.home, { path: v3, previous: reviewIdFor(v2) });
+  check("A new version from Claude while you have unsent notes asks nothing: it waits in the bar, and Claude is told it's waiting there",
+    await until(async () => readJSON(path.join(s.home, ".spotframe/status.json"))?.state === "queued" && (await text(page, "#readyText")) === "New version of clip-v2.mp4 is ready (v3)", 3000)
+      && !(await visible(page, "#confirm")) && (await noteCount(page)) === 2,
+    `${JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json")))} / ${await text(page, "#readyText")} / dialog ${await text(page, "#cfTitle")}`);
+  await page.click("#readyBtn");
   const nv3 = await confirmDialog(page);
-  check("A new version from Claude while you have unsent notes asks first, and says what stays",
-    nv3 && nv3.title === "Open Claude's new version?" && nv3.body === "You have 2 new notes you haven't sent. They stay saved with this version and come back when you open it again."
-      && JSON.stringify(nv3.buttons) === JSON.stringify(["Cancel", "Send 2 new notes first", "Open new version"]), JSON.stringify(nv3));
+  check("Open on the bar then asks first, and says what stays, naming it as Send does",
+    nv3 && nv3.title === "Open Claude's new version?" && nv3.body === "You have 2 new notes you haven't sent. They stay saved with this version and come back when you open it again. Not now leaves the new version in the bar."
+      && JSON.stringify(nv3.buttons) === JSON.stringify(["Not now", "Send 2 new notes first", "Open new version"]), JSON.stringify(nv3));
   await page.click("#cfCancel");
-  check("Cancel keeps your notes, the new version waits in the bar, and Claude is told it's waiting there",
-    (await noteCount(page)) === 2 && await until(async () => readJSON(path.join(s.home, ".spotframe/status.json"))?.state === "queued" && (await text(page, "#readyText")) === "New version of clip-v2.mp4 is ready (v3)", 2000),
-    `${JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json")))} / ${await text(page, "#readyText")}`);
+  check("Cancel keeps your notes, and the new version goes on waiting in the bar",
+    (await noteCount(page)) === 2 && (await text(page, "#readyText")) === "New version of clip-v2.mp4 is ready (v3)", await text(page, "#readyText"));
   await page.evaluate(() => { document.getElementById("v").currentTime = 2; });
   await sleep(200);
   await dragBoxNote(page, "temp c", [0.4, 0.2], [0.7, 0.5]);
@@ -1105,7 +1111,7 @@ try {
   await page.evaluate((f) => window.__sf.release(f), stopCopy);
   await sleep(600);
   check("…and the video doesn't open after all once the copy is read", !(await visible(page, "#frame")) && (await visible(page, '#empty button:visible:has-text("Open video…")')));
-  // One Claude sent, stopped while ffmpeg is still working: ffmpeg is stopped, and Claude hears the person stopped it.
+  // One Claude sent, stopped while ffmpeg is still working: ffmpeg is stopped, it waits in the bar, and Claude hears the person stopped it.
   const stopMov2 = path.join(s.home, "stop2.mov");
   fs.writeFileSync(stopMov2, Buffer.alloc(4096, 6));
   await page.evaluate(() => { window.__SF_CONFIG.copyDelay = 4000; });
@@ -1113,9 +1119,11 @@ try {
   await until(() => visible(page, "#openStop"), 4000);
   await page.click("#openStop", { timeout: 3000 }).catch(() => {});
   await page.evaluate(() => { window.__SF_CONFIG.copyDelay = 0; });
-  const stopStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.path === stopMov2 && j.state === "error" ? j : null; }, 3000);
-  check("Cancel on a copy Claude asked for stops ffmpeg, and tells Claude the person stopped it",
-    stopStatus?.message === "declined: the person stopped making the playable copy" && (await sfState(page, "kills")) === 1 && await visible(page, '#empty button:visible:has-text("Open video…")'), JSON.stringify(stopStatus) + " / kills " + await sfState(page, "kills"));
+  const stopStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.path === stopMov2 && j.state === "queued" ? j : null; }, 3000);
+  check("Cancel on a copy Claude asked for stops ffmpeg, keeps the video waiting in the bar, and tells Claude the person stopped it",
+    /^the person stopped making its playable copy/.test(stopStatus?.message || "") && (await sfState(page, "kills")) === 1 && await visible(page, '#empty button:visible:has-text("Open video…")')
+      && await until(async () => (await text(page, "#readyText")) === "Claude sent stop2.mov", 2000), JSON.stringify(stopStatus) + " / kills " + await sfState(page, "kills") + " / " + await text(page, "#readyText"));
+  if (await visible(page, "#readyX")) await page.click("#readyX");
   const odd = path.join(s.home, "talk.mov");
   fs.writeFileSync(odd, Buffer.alloc(4096, 7));
   // With nothing else on screen, the start card says what's happening while the copy is made (its reading is held here).
@@ -1173,7 +1181,8 @@ try {
   s = await session("nocopy", { access: "granted" });
   page = s.page;
   const odd2 = path.join(s.home, "talk.mov");
-  fs.writeFileSync(odd2, Buffer.alloc(4096, 7));
+  // A QuickTime header the app can't play (a ProRes file, say): it needs a playable copy.
+  fs.writeFileSync(odd2, Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from("ftypqt  "), Buffer.alloc(4084, 7)]));
   await openVideo(page, odd2);
   check("Without ffmpeg, the app says how to get it, naming the video once",
     await until(async () => /^Couldn't open talk\.mov: .*install ffmpeg/.test(await text(page, "#bannerText")) && (await text(page, "#bannerText")).split("talk.mov").length === 2, 4000), await text(page, "#bannerText"));
@@ -1244,6 +1253,13 @@ try {
     return until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && ["loaded", "queued", "error"].includes(j.state) ? j : null; }, 5000);
   };
   const junkStatus = await statusOf({ path: junk, previous: null });
+  const DAMAGED = "it's empty or damaged, so there's no video to play. Render or export it again.";
+  check("A file with no video in it is said to be empty or damaged, to Claude and to you, not to need ffmpeg",
+    junkStatus?.message === DAMAGED && await until(async () => (await text(page, "#bannerText")) === "Couldn't open junk.mp4: " + DAMAGED, 2000), JSON.stringify(junkStatus) + " / " + await text(page, "#bannerText"));
+  const empty = path.join(s.home, "empty.mp4");
+  fs.writeFileSync(empty, "");
+  const emptyStatus = await statusOf({ path: empty, previous: null });
+  check("An empty file is said to be empty or damaged", emptyStatus?.state === "error" && emptyStatus.message === DAMAGED, JSON.stringify(emptyStatus));
   check("A file that fails to open leaves the video on screen as it was",
     junkStatus?.state === "error" && (await text(page, "#fileLabel")).includes("clip") && !(await page.evaluate(() => document.getElementById("frame").hidden)),
     JSON.stringify(junkStatus) + " / " + await text(page, "#fileLabel"));
@@ -1270,6 +1286,15 @@ try {
   for (const f of [nfc, nfd]) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.copyFileSync(CLIP, f); }
   const idC = (await statusOf({ path: nfc, previous: null }))?.review, idD = (await statusOf({ path: nfd, previous: null }))?.review;
   check("A name with an accent gets the same review id however the accent is stored", !!idC && idC === idD, `${idC} / ${idD}`);
+  // The review id Spotframe gives Claude for a video nobody wrote notes on is one it knows the next time.
+  const plain1 = path.join(s.home, "plain-v1.mp4"), plain2 = path.join(s.home, "plain-v2.mp4");
+  fs.copyFileSync(CLIP, plain1); fs.appendFileSync(plain1, Buffer.alloc(96)); fs.copyFileSync(CLIP, plain2); fs.appendFileSync(plain2, Buffer.alloc(104));
+  const given = (await statusOf({ path: plain1, previous: null }))?.review;
+  const givenNext = await statusOf({ path: plain2, previous: given });
+  check("A review id Spotframe gave Claude for a video with no notes is known: the next version opens as v2 with an empty Last render, and nothing says it wasn't found",
+    !!given && givenNext?.state === "loaded" && !givenNext.message && await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === plain2 && (await text(page, "#roundChip")) === "v2", 3000)
+      && !(await visible(page, "#banner")) && (await page.locator("#prevList > li").count()) === 0,
+    `${given} / ${JSON.stringify(givenNext)} / ${await text(page, "#roundChip")} / ${await text(page, "#bannerText")}`);
   check("No script errors in the no-ffmpeg session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -1878,6 +1903,27 @@ try {
   await sleep(1200);
   check("An Open from the bar that fails keeps offering that new version in the bar",
     (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "New version of kd.mp4 is ready (v2)", `${await text(page, "#toast")} / bar: ${await visible(page, "#readyBar")}`);
+  // The bar can be dismissed: the entry goes, the file stays.
+  if (await visible(page, "#bannerBtn")) await page.click("#bannerBtn");
+  const dismiss = page.locator('#readyBar button[aria-label="Dismiss"]');
+  check("The ready bar has a Dismiss button", (await dismiss.count()) === 1 && (await dismiss.isVisible()), String(await dismiss.count()));
+  await dismiss.click().catch(() => {});
+  await page.click("#swBtn");
+  check("Dismiss drops that waiting version from the bar and the switcher, and leaves its file alone",
+    await until(async () => !(await visible(page, "#readyBar")) && !(await text(page, "#swPop")).includes("New version ready"), 2000) && fs.existsSync(kD2),
+    `bar ${await visible(page, "#readyBar")} / ${await text(page, "#swPop")}`);
+  await page.keyboard.press("Escape");
+  // A version waiting in the bar whose file is gone by the time it's opened: it leaves the bar, and the error says what to do.
+  const kDg = path.join(s.home, "v2g", "kd.mp4");
+  fs.mkdirSync(path.dirname(kDg), { recursive: true }); fs.copyFileSync(CLIP, kDg); fs.appendFileSync(kDg, Buffer.alloc(88));
+  await claudeRequest(s.home, { path: kDg, previous: reviewIdFor(kD) });
+  await until(async () => (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "New version of kd.mp4 is ready (v2)", 3000);
+  fs.rmSync(kDg);
+  await page.click("#readyBtn");
+  check("Open on a waiting version whose file is gone says to ask Claude to render it again, and the bar stops offering it",
+    await until(async () => (await text(page, "#bannerText")) === "Couldn't open kd.mp4: it isn't where it was. It may have been moved or deleted. Ask Claude to render it again." && !(await visible(page, "#readyBar")), 4000),
+    `${await text(page, "#bannerText")} / bar ${await visible(page, "#readyBar")}`);
+  await page.click("#bannerBtn").catch(() => {});
   // Another session opens a first render, which answers no review, while a round you sent is on screen.
   await typedNote(page, "b goes too");
   await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
@@ -1979,8 +2025,11 @@ try {
   await sleep(300);
   await typedNote(page, "spotted late");
   await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note", 3000);
-  // Claude's new version arrives with that note unsent, and you send it first: it wasn't in what Claude rendered.
+  // Claude's new version arrives with that note unsent: it waits in the bar. Opened from there, you send the note
+  // first: it wasn't in what Claude rendered.
   await claudeOpens(L2, idL1);
+  await until(async () => (await text(page, "#readyText")).startsWith("New version of late.mp4"), 3000);
+  await page.click("#readyBtn");
   const lateDlg = await confirmDialog(page);
   await page.click("#cfSend");
   await onScreen(L2);
@@ -2024,6 +2073,8 @@ try {
   await until(async () => (await text(page, "#sendBtn")) === "Send 1 note", 3000);
   await page.evaluate(() => { Object.assign(window.__SF_CONFIG, { sendError: "consent_required", sendDelay: 1500 }); });
   await claudeOpens(L4, idL1);
+  await until(async () => (await text(page, "#readyText")).startsWith("New version of late.mp4"), 3000);
+  await page.click("#readyBtn");
   await confirmDialog(page);
   await page.click("#cfSend");
   await onScreen(L4);
@@ -2062,53 +2113,52 @@ try {
   await noteAt(1, "wrong twice");
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length === 1, 3000);
-  // Claude's new version arrives while a note is half typed: you're asked first, and Claude hears that at once
-  // instead of waiting for an answer that may take a while.
+  // Claude's new version arrives while a note is half typed: nothing is asked, the keys stay in the note, and Claude
+  // hears at once that it waits in the bar.
   await page.click("#cText");
   await page.keyboard.type("half typed");
   const asker = spawn("sh", [path.join(BUILD, "spotframe.sh"), "open", t2, reviewIdFor(t1)], { env: { ...process.env, HOME: s.home } });
   let askOut = "";
   asker.stdout.on("data", (d) => { askOut += d; });
-  const askDlg = await confirmDialog(page);
-  await Promise.race([new Promise((r) => asker.on("close", r)), sleep(5000)]);
+  await Promise.race([new Promise((r) => asker.on("close", r)), sleep(8000)]);
   asker.kill();
-  check("Claude's new version while a note is half typed asks first, and the helper tells Claude the person is being asked",
-    askDlg?.title === "Open Claude's new version?" && askDlg.body === "The note you're writing now will be lost." && /"state":"asking"/.test(askOut), JSON.stringify(askDlg) + " / " + askOut);
   await page.keyboard.type(" and on");
   await sleep(300);
-  check("Keys typed as that dialog appears press none of its buttons", (await visible(page, "#confirm")) && (await page.evaluate(() => document.getElementById("fileLabel").title)) === t1,
-    `dialog ${await visible(page, "#confirm")}, on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}`);
-  if (await visible(page, "#confirm")) await page.click("#cfCancel");
-  check("Cancel keeps the half-typed note, the new version waits in the bar, and Claude's answer becomes that it's waiting there",
-    (await page.inputValue("#cText")) === "half typed" && await until(async () => readJSON(path.join(s.home, ".spotframe/status.json"))?.state === "queued" && (await text(page, "#readyText")) === "New version of cut.mp4 is ready (v2)", 2000),
-    `"${await page.inputValue("#cText")}" / ${JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json")))}`);
-  // Claude asks again, and then a second time while its first question is still up: the second takes the first's place,
-  // and Claude was told you're being asked, so the first still gets its final answer, before the second is announced.
+  check("Claude's new version while a note is half typed raises no dialog: it waits in the bar, and the helper tells Claude it's queued",
+    !(await visible(page, "#confirm")) && /"state":"queued"/.test(askOut) && (await text(page, "#readyText")) === "New version of cut.mp4 is ready (v2)", `${await text(page, "#cfTitle")} / ${askOut} / ${await text(page, "#readyText")}`);
+  check("Typing goes on in the note, which stays focused, on the same video",
+    (await page.inputValue("#cText")) === "half typed and on" && (await page.evaluate(() => document.activeElement.id)) === "cText" && (await page.evaluate(() => document.getElementById("fileLabel").title)) === t1,
+    `"${await page.inputValue("#cText")}" / focus ${await page.evaluate(() => document.activeElement.id)}`);
+  // Claude sends it twice more in a row: each is answered at once that it waits in the bar, where it shows once.
   const statusNow = () => readJSON(path.join(s.home, ".spotframe/status.json"));
   await page.evaluate(() => {
     const bridge = window.__fsBridge; window.__statuses = [];
     window.__fsBridge = (op, p, arg) => {
-      if (op === "writeFile" && /status\.json$/.test(p)) { const j = JSON.parse(arg.text); window.__statuses.push(j.state + (/^declined/.test(j.message || "") ? " (declined)" : "")); }
+      if (op === "writeFile" && /status\.json$/.test(p)) window.__statuses.push(JSON.parse(arg.text).state);
       return bridge(op, p, arg);
     };
   });
   await claudeRequest(s.home, { path: t2, previous: reviewIdFor(t1) });
-  await until(() => statusNow()?.state === "asking", 4000);
-  await sleep(50);
+  await until(() => statusNow()?.state === "queued", 4000);
   await claudeRequest(s.home, { path: t2, previous: reviewIdFor(t1) });
-  check("When Claude's next question takes the place of its first, the first is answered that it waits in the bar, then the next is announced",
-    await until(async () => (await page.evaluate(() => window.__statuses.length)) >= 3, 3000) && JSON.stringify(await page.evaluate(() => window.__statuses)) === JSON.stringify(["asking", "queued", "asking"])
-      && (await text(page, "#cfTitle")) === "Open Claude's new version?", `${JSON.stringify(await page.evaluate(() => window.__statuses))} / ${await text(page, "#cfTitle")}`);
-  if (await visible(page, "#confirm")) await page.click("#cfCancel");
+  check("Claude sending the same version again while you type is answered queued each time, with no dialog and one entry in the bar",
+    await until(async () => JSON.stringify(await page.evaluate(() => window.__statuses)) === JSON.stringify(["queued", "queued"]), 3000)
+      && !(await visible(page, "#confirm")) && (await text(page, "#readyText")) === "New version of cut.mp4 is ready (v2)",
+    `${JSON.stringify(await page.evaluate(() => window.__statuses))} / ${await text(page, "#readyText")}`);
   await page.click("#cText");
   await page.keyboard.press("Escape");
   await onScreen(t1);
-  // A dialog left open when Claude's new version arrives is about the video that was on screen: it closes with it.
+  // A dialog you opened stays when Claude's new version arrives: the version waits in the bar.
   await page.click("#clearBtn");
   await confirmDialog(page);
-  await nextVersion(t2, t1);
-  check("A dialog open when Claude's new version arrives closes, and nothing it asked about is done",
-    await until(async () => !(await visible(page, "#confirm")), 2000) && roundFile(t1)?.notes.length === 2, `${await text(page, "#cfTitle")} / ${roundFile(t1)?.notes.length} notes`);
+  await claudeRequest(s.home, { path: t2, previous: reviewIdFor(t1) });
+  await until(() => statusNow()?.state === "queued", 4000);
+  check("A dialog open when Claude's new version arrives stays as it was, and nothing it asked about is done",
+    (await visible(page, "#confirm")) && (await text(page, "#cfTitle")) === "Clear all 2 notes?" && (await page.evaluate(() => document.getElementById("fileLabel").title)) === t1 && roundFile(t1)?.notes.length === 2,
+    `${await text(page, "#cfTitle")} / ${roundFile(t1)?.notes.length} notes`);
+  await page.click("#cfCancel");
+  await page.click("#readyBtn");
+  await onScreen(t2);
   if (await visible(page, "#confirm")) await page.click("#cfCancel");
   await until(async () => (await lastRender()).length === 2, 3000);
   check("A new version's review carries the earlier notes from the moment it opens", await until(() => roundFile(t2)?.carried?.length === 2, 2000), JSON.stringify(roundFile(t2)?.carried));
@@ -2167,7 +2217,8 @@ try {
   page = s.page;
   const [q1, q2, q3] = ["ask.mp4", "ask-v2.mp4", "ask-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); return f; });
   const asked = () => readJSON(path.join(s.home, ".spotframe/status.json"));
-  const claudeAsks = (file, of) => claudeRequest(s.home, { path: file, previous: reviewIdFor(of) });
+  // Claude's request, once the app has picked it up and answered it.
+  const claudeAsks = async (file, of) => { await claudeRequest(s.home, { path: file, previous: reviewIdFor(of) }); await until(() => !fs.existsSync(path.join(s.home, ".spotframe/open.json")), 4000); };
   // Esc on the setup sheet is the same as its Not now button: the sheet closes and the skipped setup is remembered.
   await clickMenu(page, ["Help", "Set Up Claude Code…"]);
   await until(() => visible(page, "#setup"), 2000);
@@ -2182,16 +2233,15 @@ try {
   await until(async () => (await noteCount(page)) === 1, 3000);
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length === 1, 3000);
-  // Claude's new version arrives while a note is half written. Focus can reach the field behind the dialog (Tab,
-  // or a click that lands there as it opens): one Esc then answers the dialog, and does not also throw the note away.
+  // Claude's new version arrives while a note is half written: no question comes up over it, so nothing takes the keys
+  // meant for the note, and the version waits in the bar.
   await page.click("#cText");
   await page.keyboard.type("half a thought");
   await claudeAsks(q2, q1);
-  await confirmDialog(page);
-  await page.focus("#cText");
-  await page.keyboard.press("Escape");
-  check("With a note half written, one Esc closes Claude's question and keeps the note",
-    await until(async () => !(await visible(page, "#confirm")), 2000) && (await page.inputValue("#cText")) === "half a thought" && await until(() => asked()?.state === "queued", 2000),
+  await until(() => asked()?.state === "queued", 3000);
+  await page.keyboard.type(" more");
+  check("With a note half written, Claude's new version asks nothing and the note keeps the keys",
+    !(await visible(page, "#confirm")) && (await page.inputValue("#cText")) === "half a thought more" && (await text(page, "#readyText")) === "New version of ask.mp4 is ready (v2)",
     `dialog ${await visible(page, "#confirm")}, note "${await page.inputValue("#cText")}", ${JSON.stringify(asked())}`);
   // The person opens a dialog of their own (File → Open Video…, with the note still half written), and Claude's new
   // version arrives under it: the dialog stays what it was, and the version waits in the bar.
@@ -2202,15 +2252,15 @@ try {
     await until(() => asked()?.state === "queued", 3000) && (await text(page, "#cfTitle")) === "Open another video?" && (await text(page, "#readyText")) === "New version of ask.mp4 is ready (v2)",
     `${await text(page, "#cfTitle")} / ${JSON.stringify(asked())} / ${await text(page, "#readyBar")}`);
   await page.click("#cfCancel");
-  // Claude asks again with the note still half written; finishing the note under the dialog changes what it says:
+  // Open on the bar with the note still half written; finishing the note under the dialog changes what it says:
   // it is now a note you haven't sent, and the dialog offers to send it first.
-  await claudeAsks(q2, q1);
+  await page.click("#readyBtn");
   const staleDlg = await confirmDialog(page);
   await page.focus("#cText");
   await page.keyboard.press("Enter");
   await until(async () => (await noteCount(page)) === 2, 3000);
-  check("Saving the note under Claude's question updates it: one note isn't sent, and it can be sent first",
-    staleDlg?.body === "The note you're writing now will be lost." && await until(async () => (await text(page, "#cfBody")) === "You have 1 new note you haven't sent. It stays saved with this version and comes back when you open it again.", 2000)
+  check("Saving the note under the question updates it: one note isn't sent, and it can be sent first",
+    staleDlg?.body === "The note you're writing now will be lost. Not now leaves the new version in the bar." && await until(async () => (await text(page, "#cfBody")) === "You have 1 new note you haven't sent. It stays saved with this version and comes back when you open it again. Not now leaves the new version in the bar.", 2000)
       && (await page.locator("#confirm .sf button:visible").allTextContents()).includes("Send 1 new note first"),
     `${await text(page, "#cfBody")} / ${await page.locator("#confirm .sf button:visible").allTextContents()}`);
   await page.click("#cfCancel");
@@ -2245,8 +2295,8 @@ try {
   await page.keyboard.press("Escape");
   check("Esc closes the dialog and nothing else, and keeps the half-written note",
     (await openOnes()) === "dialog false, switcher false, shortcuts false, setup false" && (await page.inputValue("#cText")) === "under a dialog", `${await openOnes()} / "${await page.inputValue("#cText")}"`);
-  // Boxing a spot with the mouse still down when Claude's question appears: letting go finishes the box, but must not
-  // put the cursor in the note field behind the dialog.
+  // Boxing a spot with the mouse still down when Claude's new version arrives: nothing comes up, letting go finishes
+  // the box and the note field takes the keys, and the version waits in the bar.
   await focusStage(page);
   await page.keyboard.press("n");
   const fb = await frameBox(page);
@@ -2254,12 +2304,12 @@ try {
   await page.mouse.down();
   await page.mouse.move(fb.x + fb.width * 0.5, fb.y + fb.height * 0.5, { steps: 4 });
   await claudeAsks(q3, q2);
-  await confirmDialog(page);
+  await until(() => asked()?.state === "queued" && asked().path === q3, 3000);
   await page.mouse.up();
   await sleep(200);
-  check("Letting go of a box under Claude's question leaves the focus off the note field behind it",
-    (await visible(page, "#confirm")) && (await page.evaluate(() => document.activeElement.id)) !== "cText", await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
-  await page.click("#cfCancel");
+  check("Claude's new version arriving mid-drag asks nothing: letting go puts the cursor in the note field, and the version waits in the bar",
+    !(await visible(page, "#confirm")) && (await page.evaluate(() => document.activeElement.id)) === "cText" && asked()?.path === q3 && (await text(page, "#readyText")) === "New version of ask-v2.mp4 is ready (v3)",
+    `${await visible(page, "#confirm")} / ${await page.evaluate(() => document.activeElement.id || document.activeElement.tagName)} / ${JSON.stringify(asked())} / ${await text(page, "#readyText")}`);
   check("No script errors in the dialogs session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -2275,7 +2325,8 @@ try {
     await claudeRequest(s.home, req);
   };
   const answer = () => readJSON(path.join(s.home, ".spotframe/status.json"));
-  await openVideo(page, o1);
+  // Claude opened o1, so the review id it holds for it names a review that exists.
+  await inbox({ path: o1, previous: null });
   await onScreen(o1);
   // Claude's new version is still loading (its file is being read, held here) when the person opens another video.
   const holdRead = (f) => page.evaluate((f) => window.__sf.hold(f), f), releaseRead = (f) => page.evaluate((f) => window.__sf.release(f), f);
@@ -2287,11 +2338,13 @@ try {
   await releaseRead(o2);
   check("A video you open while Claude's new version is still loading is the one that opens", await onScreen(o3), await page.evaluate(() => document.getElementById("fileLabel").title));
   check("Claude's new version isn't lost: it waits in the bar, and Claude is told",
-    await until(async () => (await text(page, "#readyText")) === "New version of one-v2.mp4 is ready" && answer()?.state === "queued", 4000), `${await text(page, "#readyBar")} / ${JSON.stringify(answer())}`);
+    await until(async () => (await text(page, "#readyText")) === "New version of one.mp4 is ready (v2)" && answer()?.state === "queued", 4000), `${await text(page, "#readyBar")} / ${JSON.stringify(answer())}`);
   // A second new version waits too: the bar names the latest, and the count of the others opens the switcher.
   await inbox({ path: o4, previous: "elsewhere-review" });
-  check("With two new versions waiting, the bar's count of the others opens the switcher",
-    await until(async () => (await text(page, "#readyText")) === "New version of after.mp4 is ready · 1 more", 3000)
+  check("A video naming a review Spotframe doesn't know waits as what it is, and Claude hears the review wasn't found",
+    await until(() => answer()?.state === "queued" && /elsewhere-review wasn't found/.test(answer().message || ""), 3000), JSON.stringify(answer()));
+  check("With two waiting, the bar names the latest without calling it a new version, and its count of the others opens the switcher",
+    await until(async () => (await text(page, "#readyText")) === "Claude sent after.mp4 · 1 more", 3000)
       && await page.click("#readyText button").then(() => until(() => visible(page, "#swPop"), 2000), () => false), `${await text(page, "#readyText")} / switcher ${await visible(page, "#swPop")}`);
   await page.keyboard.press("Escape");
   await inbox({ path: o4, previous: null });
@@ -2313,13 +2366,24 @@ try {
   await openVideo(page, o1);
   await onScreen(o1);
   await releaseRead(o4);
-  await until(() => answer()?.state === "error", 3000);
+  await until(() => answer()?.state === "queued", 3000);
   await sleep(300);
   const overToasts = await page.evaluate(() => [...new Set(window.__toasts)]);
-  check("An open overtaken by a video you open shows no error, and Claude hears you opened another video instead",
-    !overToasts.some((t) => t.includes("another video")) && answer()?.state === "error" && answer().message === "declined: the person opened another video instead", `${JSON.stringify(overToasts)} / ${JSON.stringify(answer())}`);
+  const roundIds = () => page.evaluate(() => JSON.parse(localStorage.getItem("fn:rounds") || "[]").map((r) => r.id));
+  check("A first video from Claude overtaken by one you open shows no error and isn't lost: it waits in the bar as what it is, and Claude hears you opened another video instead",
+    !overToasts.some((t) => t.includes("another video")) && answer()?.state === "queued" && answer().path === o4 && /^the person opened another video instead/.test(answer().message || "")
+      && await until(async () => (await text(page, "#readyText")) === "Claude sent after.mp4 · 1 more" && (await text(page, "#readyBtn")) === "Open", 2000)
+      && (await roundIds()).every((id) => typeof id === "string" && id),
+    `${JSON.stringify(overToasts)} / ${JSON.stringify(answer())} / ${await text(page, "#readyText")} / ${JSON.stringify(await roundIds())}`);
+  await page.click("#swBtn");
+  check("The switcher lists it under Needs you as sent by Claude, with Open",
+    await until(async () => (await text(page, '#swPop .vrow:has-text("after.mp4") .vsub')) === "Sent by Claude" && (await text(page, '#swPop .vrow:has-text("after.mp4") .vend')) === "Open", 2000),
+    await text(page, "#swPop"));
+  await page.keyboard.press("Escape");
   await openVideo(page, o4);
   await onScreen(o4);
+  check("Once it's open, however it was opened, it leaves the bar",
+    await until(async () => (await text(page, "#readyText")) === "New version of one.mp4 is ready (v2)" && !(await roundIds()).includes(o4), 2000), `${await text(page, "#readyText")} / ${JSON.stringify(await roundIds())}`);
   check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:00:02:00", 3000), await text(page, "#tcNow"));
   // A note written while the video you picked is still loading: you're asked when it arrives, not left without the note.
   await holdRead(o3);
@@ -2350,13 +2414,9 @@ try {
   await page.click("#cText");
   await page.keyboard.type("my own thought");
   await releaseRead(o4v2);
-  const claudeLeave = await confirmDialog(page);
-  check("A note written while Claude's new version loads isn't thrown away when it arrives: you're asked first",
-    claudeLeave?.title === "Open Claude's new version?" && claudeLeave.body === "The note you're writing now will be lost.", JSON.stringify(claudeLeave));
-  if (claudeLeave) await page.click("#cfCancel");
-  check("Keeping your note leaves Claude's new version waiting in the bar, and Claude is told",
+  check("A note written while Claude's new version loads isn't thrown away when it arrives, and nothing is asked: the version waits in the bar, and Claude is told",
     await until(async () => (await text(page, "#readyText")).startsWith("New version of after.mp4 is ready") && answer()?.state === "queued" && answer().path === o4v2, 3000)
-      && (await page.inputValue("#cText")) === "my own thought", `${await text(page, "#readyText")} / ${JSON.stringify(answer())} / "${await page.inputValue("#cText")}"`);
+      && !(await visible(page, "#confirm")) && (await page.inputValue("#cText")) === "my own thought", `${await text(page, "#readyText")} / ${JSON.stringify(answer())} / "${await page.inputValue("#cText")}" / ${await text(page, "#cfTitle")}`);
   await page.keyboard.press("Enter");
   await until(async () => (await noteCount(page)) === 1, 3000);
   // That version, opened by hand (Open Video…) instead of from the bar: it's the same new version, with its Last render.
@@ -2365,8 +2425,8 @@ try {
   check("Opening by hand the file that waits in the bar opens it as that new version, and the bar stops offering it",
     await until(async () => (await page.locator("#prevList > li").count()) === 1 && !(await text(page, "#readyText")).includes("after.mp4"), 3000),
     `${await page.locator("#prevList > li").count()} earlier notes / bar: ${await text(page, "#readyText")}`);
-  // A note written while Claude's next version loads, then Add note first: that note is unsent on the version Claude is
-  // replacing, so you're asked again, as when the dialog comes before the load; and the new version lists it under Last render.
+  // A note written while Claude's next version loads: it waits in the bar. Open there, then Add note first: that note
+  // is unsent on the version Claude is replacing, so you're asked again; and the new version lists it under Last render.
   const o4v3 = path.join(s.home, "v3", "after.mp4");
   fs.mkdirSync(path.dirname(o4v3), { recursive: true }); fs.copyFileSync(CLIP, o4v3); fs.appendFileSync(o4v3, Buffer.alloc(24));
   await holdRead(o4v3);
@@ -2375,17 +2435,21 @@ try {
   await page.click("#cText");
   await page.keyboard.type("added at the last moment");
   await releaseRead(o4v3);
-  await confirmDialog(page);
+  await until(() => answer()?.state === "queued" && answer().path === o4v3, 3000);
+  await page.click("#readyBtn");
+  const barLeave = await confirmDialog(page);
+  check("Open on the bar with a note half written asks first, and offers to add it",
+    barLeave?.title === "Open Claude's new version?" && barLeave.body === "The note you're writing now will be lost. Not now leaves the new version in the bar." && JSON.stringify(barLeave.buttons) === JSON.stringify(["Not now", "Add note first", "Open new version"]), JSON.stringify(barLeave));
   await page.click("#cfAdd");
   await until(async () => (await noteCount(page)) === 1, 3000);
   const addedDlg = await until(async () => { const d = await confirmDialog(page); return d && d.body.startsWith("You have") ? d : null; }, 3000);
   const addedFirst = (await text(page, "#sendBtn")) + " first";
-  check("Add note first, at the question asked when Claude's new version arrives, saves the note, then asks again with what is now unsent",
-    addedDlg?.title === "Open Claude's new version?" && addedDlg.body === "You have 1 note you haven't sent. It stays saved with this version and comes back when you open it again."
-      && JSON.stringify(addedDlg.buttons) === JSON.stringify(["Cancel", addedFirst, "Open new version"]), `${addedFirst} / ${JSON.stringify(addedDlg)}`);
+  check("Add note first, at Open on the bar, saves the note, then asks again with what is now unsent",
+    addedDlg?.title === "Open Claude's new version?" && addedDlg.body === "You have 1 note you haven't sent. It stays saved with this version and comes back when you open it again. Not now leaves the new version in the bar."
+      && JSON.stringify(addedDlg.buttons) === JSON.stringify(["Not now", addedFirst, "Open new version"]), `${addedFirst} / ${JSON.stringify(addedDlg)}`);
   if (addedDlg) await page.click("#cfOk");
-  check("Opened anyway, the new version lists the note just added under Last render, and Claude hears it loaded",
-    await onScreen(o4v3) && await until(async () => (await page.$$eval("#prevList > li p", (ps) => ps.map((p) => p.textContent))).includes("added at the last moment") && answer()?.state === "loaded" && answer().path === o4v3, 3000),
+  check("Opened anyway, the new version lists the note just added under Last render; Claude's answer stays that it waited in the bar",
+    await onScreen(o4v3) && await until(async () => (await page.$$eval("#prevList > li p", (ps) => ps.map((p) => p.textContent))).includes("added at the last moment") && answer()?.state === "queued" && answer().path === o4v3, 3000),
     `${JSON.stringify(await page.$$eval("#prevList > li p", (ps) => ps.map((p) => p.textContent)))} / ${JSON.stringify(answer())}`);
   // Two Claude sessions run the helper at the same moment: each request is opened or queued, and each helper prints its own answer.
   const [h1, h2] = ["first.mp4", "second.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length)); return f; });
@@ -2400,6 +2464,12 @@ try {
   check("Two sessions opening videos at the same moment both get their own answer: one opens, the other waits in the bar",
     said1?.path === h1 && said1.state === "loaded" && said2?.path === h2 && said2.state === "queued", `${out1} / ${out2}`);
   check("Spotframe removes open.json once it has answered it", !fs.existsSync(path.join(s.home, ".spotframe/open.json")));
+  // A name with a tab in it: the helper still finds its answer.
+  const tabbed = path.join(s.home, "tab\tname.mp4");
+  fs.copyFileSync(CLIP, tabbed); fs.appendFileSync(tabbed, Buffer.alloc(120));
+  const tabOut = await runHelper(tabbed);
+  const tabSaid = (() => { try { return JSON.parse(tabOut); } catch { return null; } })();
+  check("The helper finds its answer for a video whose name has a tab in it", tabSaid?.path === tabbed && ["loaded", "queued"].includes(tabSaid.state), tabOut);
   check("No script errors in the overlap session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -2778,11 +2848,14 @@ try {
   await until(async () => (await stepsNow()) === "Claude has it | Read 4 notes", 3000);
   await deleteNote(1);
   check("After a Send, deleting a note leaves Send on as Send 1 deleted note", await until(async () => (await sendLabel()) === "Send 1 deleted note", 2000), await sendLabel());
-  // Claude's new version arrives while the deletion is unsent: the dialog is about that change, not about checks.
+  // Claude's new version arrives while the deletion is unsent: it waits in the bar, and Open there asks about that
+  // change, not about checks.
   await claudeSends(chg2, reviewIdFor(chg));
+  check("Claude's new version while a deletion is unsent waits in the bar", await until(async () => (await text(page, "#readyText")).startsWith("New version of chg.mp4"), 3000) && !(await visible(page, "#confirm")), await text(page, "#readyText"));
+  await page.click("#readyBtn");
   const delDlg = await confirmDialog(page);
-  check("Claude's new version while a deletion is unsent names it, as Send does, and offers to send it first",
-    delDlg && delDlg.body === "You have 1 deleted note you haven't sent. It stays saved with this version and comes back when you open it again." && JSON.stringify(delDlg.buttons) === JSON.stringify(["Cancel", "Send 1 deleted note first", "Open new version"]), JSON.stringify(delDlg));
+  check("Open on it while a deletion is unsent names it, as Send does, and offers to send it first",
+    delDlg && delDlg.body === "You have 1 deleted note you haven't sent. It stays saved with this version and comes back when you open it again. Not now leaves the new version in the bar." && JSON.stringify(delDlg.buttons) === JSON.stringify(["Not now", "Send 1 deleted note first", "Open new version"]), JSON.stringify(delDlg));
   if (delDlg) await page.click("#cfCancel");
   await editNote(1, "three, reworded");
   again = await sendNow();
@@ -2834,9 +2907,11 @@ try {
   await page.locator("#prevList > li").nth(0).locator("button.fix").click();
   await until(async () => (await sendLabel()) === "Check the last render's notes (off)", 2000);
   await claudeSends(fx3, reviewIdFor(fx));
+  await until(async () => (await text(page, "#readyText")).startsWith("New version of fix.mp4"), 3000);
+  await page.click("#readyBtn");
   const midChecks = await confirmDialog(page);
-  check("Claude's new version part-way through the checks asks, with no Send button while Send itself is off",
-    midChecks && midChecks.body === "Your marks on the last render haven't been sent. They stay saved with this version." && JSON.stringify(midChecks.buttons) === JSON.stringify(["Cancel", "Open new version"]), JSON.stringify(midChecks));
+  check("Claude's new version part-way through the checks waits in the bar; Open there asks, with no Send button while Send itself is off",
+    midChecks && midChecks.body === "Your marks on the last render haven't been sent. They stay saved with this version. Not now leaves the new version in the bar." && JSON.stringify(midChecks.buttons) === JSON.stringify(["Not now", "Open new version"]), JSON.stringify(midChecks));
   if (midChecks) await page.click("#cfCancel");
   await page.locator("#prevList > li").nth(1).locator("button.fix").click();
   await until(async () => (await sendLabel()) === "All fixed ✓ (off)", 2000);
@@ -2855,6 +2930,8 @@ try {
   await noteAt(1.5, "written while Claude renders");
   fs.appendFileSync(same, Buffer.alloc(24));
   await claudeSends(same, sameId);
+  await until(async () => (await text(page, "#readyText")).startsWith("New version of same.mp4"), 3000);
+  await page.click("#readyBtn");
   if (await confirmDialog(page)) await page.click("#cfOk");
   await until(async () => (await page.locator("#prevList > li").count()) === 2, 4000);
   await page.click("#swBtn");
@@ -2862,7 +2939,8 @@ try {
   check("A re-render saved over the same file doesn't leave the version it replaced in the switcher",
     await until(async () => JSON.stringify(await sameRows()) === JSON.stringify(["same.mp4 | On screen · 2 notes to check"]), 2500), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
-  // Claude's new version while a note is half written: the dialog offers to keep it, and its Send says what Send says.
+  // Claude's new version while a note is half written waits in the bar: Open there offers to keep the note, and its
+  // Send says what Send says.
   const [lv, lv2, lv3] = ["lv.mp4", "lv-v2.mp4", "lv-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 8)); return f; });
   await openVideo(page, lv);
   await onScreen(lv);
@@ -2879,16 +2957,18 @@ try {
   await page.click("#cText");
   await page.keyboard.type("half kept");
   await claudeSends(lv3, reviewIdFor(lv2));
+  await until(async () => (await text(page, "#readyText")).startsWith("New version of lv"), 3000);
+  await page.click("#readyBtn");
   const keepDlg = await confirmDialog(page);
   // Send would add the half-written note too, so the dialog first offers only to add it: then it asks again, offering Send.
-  check("With a note half written, Claude's new version offers to add it first, and offers Send once it is added",
-    !!keepDlg && JSON.stringify(keepDlg.buttons) === JSON.stringify(["Cancel", "Add note first", "Open new version"]), `${lvLabel} / ${JSON.stringify(keepDlg)}`);
+  check("With a note half written, Open on Claude's new version offers to add it first, and offers Send once it is added",
+    !!keepDlg && JSON.stringify(keepDlg.buttons) === JSON.stringify(["Not now", "Add note first", "Open new version"]), `${lvLabel} / ${JSON.stringify(keepDlg)}`);
   await page.click("#cfAdd").catch(() => {});
   await until(async () => (await noteCount(page)) === 2, 3000);
   await sleep(300);
   const keptDlg = await confirmDialog(page);
   check("Add note first saves the note, then asks again with what is now unsent, naming what its Send button names",
-    (await noteCount(page)) === 2 && !!keptDlg && keptDlg.body.startsWith("You have 2 notes and 1 Still wrong mark you haven't sent. They stay saved") && JSON.stringify(keptDlg.buttons) === JSON.stringify(["Cancel", (await text(page, "#sendBtn")) + " first", "Open new version"]),
+    (await noteCount(page)) === 2 && !!keptDlg && keptDlg.body.startsWith("You have 2 notes and 1 Still wrong mark you haven't sent. They stay saved") && JSON.stringify(keptDlg.buttons) === JSON.stringify(["Not now", (await text(page, "#sendBtn")) + " first", "Open new version"]),
     `${await noteCount(page)} notes / ${JSON.stringify(keptDlg)}`);
   if (await visible(page, "#confirm")) await page.click("#cfCancel");
   // A long review, sent once: a later Send puts the notes changed since first, inside what the comment channel takes,

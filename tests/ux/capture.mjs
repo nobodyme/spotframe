@@ -539,24 +539,30 @@ await run("F", "rounds", async () => {
   await sleep(250); await settle(page);
   await F1(page, "last-render-still-wrong-reason", "What's still wrong, saved: it reads as a line of text under the marks, and a click edits it.", "typing what's still wrong on the Still wrong card and pressing Return.");
   await small(page, async () => { await settle(page); await F1(page, "small-last-render-still-wrong-reason", "The same in the smallest window.", "resizing to 960×600."); });
-  // Claude renders again while only checks are unsent.
-  writeOpen(sf, V3, id2); await waitStatus(sf, ["asking"]); await until(() => visible(page, "#confirm")); await sleep(200);
-  await F2(page, "ask-new-version-unsent-checks", "Claude's next version arrives while checks are unsent: the app asks first.", "Claude opening another version while Fixed / Still wrong marks haven't been sent.");
+  // Claude renders again while only checks are unsent: it waits in the bar, and Open there asks.
+  writeOpen(sf, V3, id2); await waitStatus(sf, ["queued"]); await until(() => visible(page, "#readyBar")); await sleep(300); await settle(page);
+  await F2(page, "new-version-waits-unsent-checks", "Claude's next version arrives while checks are unsent: nothing is asked, it waits in the bar over the picture.", "Claude opening another version while Fixed / Still wrong marks haven't been sent.");
+  await small(page, async () => { await settle(page); await F2(page, "small-new-version-waits-unsent-checks", "The same bar in the smallest window.", "resizing to 960×600."); });
+  await page.click("#readyBtn"); await until(() => visible(page, "#confirm")); await sleep(200);
+  await F2(page, "ask-new-version-unsent-checks", "Open pressed on that bar while checks are unsent: the app asks first.", "pressing Open in the bar.");
   await page.click("#cfCancel"); await sleep(200);
   await boxNote(page, 2.0, "New on this version: the title now overlaps the mast", [0.4, 0.1], [0.7, 0.4]);
   await deselect(page); await page.evaluate(() => { const n = document.getElementById("newCap"); if (n) n.scrollIntoView({ block: "center" }); }); await settle(page);
   await F1(page, "new-version-new-note", "A new note on a version with a Last render list: it goes under its own “New notes 1” heading, below the earlier notes, and the Notes heading counts it.", "drawing a box and writing a note on the new version.");
-  writeOpen(sf, V3, id2); await waitStatus(sf, ["asking"]); await until(() => visible(page, "#confirm")); await sleep(200);
-  await F2(page, "ask-new-version-unsent-note", "The same question with an unsent note: three buttons.", "Claude opening another version while one note is unsent.");
+  await page.click("#readyBtn"); await until(() => visible(page, "#confirm")); await sleep(200);
+  await F2(page, "ask-new-version-unsent-note", "The same question with an unsent note: three buttons.", "pressing Open in the bar while one note is unsent.");
   await page.click("#cfCancel"); await sleep(200);
   await seekTo(page, 3.0); await page.click("#cText"); await page.keyboard.insertText("and the horizon is");
-  writeOpen(sf, V3, id2); await waitStatus(sf, ["asking"]); await until(() => visible(page, "#confirm")); await sleep(200);
-  await F2(page, "ask-new-version-half-typed", "The same question while a note is half typed as well: Add note first is offered.", "Claude opening another version while one note is unsent and another is being written.");
-  await small(page, async () => { await settle(page); await F2(page, "small-ask-new-version-half-typed", "The same in the smallest window.", "resizing to 960×600."); });
+  // Claude sends an unrelated video while a note is half typed: it waits too, and the latest one shows in the bar.
+  writeOpen(sf, T, null); await waitStatus(sf, ["queued"]); await until(async () => (await text(page, "#readyText")).startsWith("Claude sent")); await sleep(300); await settle(page);
+  await F2(page, "claude-sent-video-waiting", "Claude sends a different video while a note is half typed: the note keeps the keyboard, and the bar reads “Claude sent tide-promo.mp4 · 1 more”.", "Claude opening an unrelated video while a note is being written and a new version already waits.");
+  await small(page, async () => { await settle(page); await F2(page, "small-claude-sent-video-waiting", "The same bar in the smallest window.", "resizing to 960×600."); });
+  await page.click("#readyBtn"); await until(() => visible(page, "#confirm")); await sleep(200);
+  await F2(page, "ask-open-claude-sent-video", "Open pressed on that bar with a note half typed: “Open tide-promo.mp4?”, Add note first offered.", "pressing Open in the bar while a note is being written.");
   await page.click("#cfCancel"); await sleep(200);
-  // Claude sends an unrelated video while a note is half typed.
-  writeOpen(sf, T, null); await waitStatus(sf, ["asking"]); await until(() => visible(page, "#confirm")); await sleep(200);
-  await F2(page, "ask-claude-sent-other-video", "Claude sends a different video while a note is half typed: “Claude sent tide-promo.mp4. Open it?”", "Claude opening an unrelated video while a note is being written.");
+  await page.keyboard.press("Meta+p"); await until(() => visible(page, "#swPop")); await page.locator('#swPop .vrow:has-text("New version ready (v3)")').click(); await until(() => visible(page, "#confirm")); await sleep(200);
+  await F2(page, "ask-new-version-half-typed", "Opening the waiting new version from the switcher while one note is unsent and another is being written: Add note first is offered as well.", "pressing its row in the switcher (⌘P).");
+  await small(page, async () => { await settle(page); await F2(page, "small-ask-new-version-half-typed", "The same in the smallest window.", "resizing to 960×600."); });
   await page.click("#cfCancel"); await sleep(200);
   await page.click("#cText"); await page.keyboard.press("Escape"); await deselect(page); await settle(page);
   await sendAndWait(page);
@@ -579,7 +585,10 @@ await run("F", "ready bar", async () => {
   writeOpen(sf, A2, reviewIdFor(A1)); await waitStatus(sf, ["queued"]); await sleep(500); await settle(page);
   await F4(page, "new-version-ready-bar", "Claude's new version of another video arrives while this one is on screen: a bar over the picture with Open, and an orange 1 on the switcher chevron.", "Claude opening harbor-launch-v2.mp4 while tide-promo.mp4 is on screen.");
   writeOpen(sf, L2, reviewIdFor(L1)); await waitStatus(sf, ["queued"]); await sleep(500); await settle(page);
-  await F4(page, "two-new-versions-ready", "Two new versions waiting: the bar names the latest and adds “· 1 more”, which opens the switcher.", "Claude opening lantern-teaser-v2.mp4 as well.");
+  await F4(page, "two-new-versions-ready", "Two new versions waiting: the bar names the latest and adds “· 1 more”, which opens the switcher, with Open and × (Dismiss).", "Claude opening lantern-teaser-v2.mp4 as well.");
+  await small(page, async () => { await settle(page); await F4(page, "small-two-new-versions-ready", "The same bar in the smallest window.", "resizing to 960×600."); });
+  await page.click("#readyX"); await sleep(300); await settle(page);
+  await F4(page, "ready-bar-after-dismiss", "After × on the bar: that version is no longer offered (its file stays), and the one waiting before it shows.", "pressing × on the bar.");
   await done(s, "ready bar");
 });
 
@@ -669,6 +678,11 @@ const I = (...a) => shot("I", ...a);
 await run("I", "errors", async () => {
   const s = await start(); const { page, home, sf } = s;
   const V = filmAs(home, "harbor-launch.mp4", film("harbor-v1"));
+  // Claude answers with a review id that doesn't exist, with nothing on screen: the video opens and a bar says so.
+  const W = filmAs(home, "tide-promo-v2.mp4", film("tide-v2"));
+  writeOpen(sf, W, "tide-promo-zzzz"); await waitStatus(sf, ["loaded"]); await waitAlert(page, /couldn't be found/); await sleep(400);
+  await I(page, "wrong-review-id", `Claude's new version names a review that doesn't exist: the video opens with no Last render list and no version chip (its number isn't known), and a bar says “${await text(page, "#bannerText")}”.`, "Claude running the helper with a wrong review id while nothing is on screen.");
+  await hideToast(page);
   await openVideo(page, V); await settle(page);
   writeOpen(sf, path.join(home, "Movies/harbor-launch-v2.mp4"), null); await waitAlert(page, /isn't where it was/);
   await I(page, "file-gone", "Claude asks to open a file that isn't there.", "Claude running the helper with a path that doesn't exist.");
@@ -676,16 +690,19 @@ await run("I", "errors", async () => {
   writeOpen(sf, path.join(home, "Movies"), null); await waitAlert(page, /folder/);
   await I(page, "a-folder", "Claude asks to open a folder.", "Claude running the helper with a folder's path.");
   await hideToast(page);
-  const odd = path.join(home, "Movies/talk.mov"); fs.writeFileSync(odd, Buffer.alloc(4096, 7));
+  const odd = path.join(home, "Movies/talk.mov"); fs.writeFileSync(odd, Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from("ftypqt  "), Buffer.alloc(4084, 7)]));
   await page.evaluate((f) => { window.__sf.nextPick = f; }, odd); await page.click((await visible(page, "#openBtn")) ? "#openBtn" : '#empty button:visible:has-text("Open video…")'); await waitAlert(page, /ffmpeg/);
   await I(page, "unplayable-no-ffmpeg", "A video the app can't play, on a Mac without ffmpeg.", "choosing a file Chromium can't decode in Open video…, with no ffmpeg found.");
   await hideToast(page);
+  const junk = path.join(home, "Movies/export-failed.mp4"); fs.writeFileSync(junk, "not a video at all".repeat(100));
+  writeOpen(sf, junk, null); await waitAlert(page, /empty or damaged/);
+  await I(page, "empty-or-damaged", "Claude asks to open a file with no video in it (a failed export): it's called empty or damaged, not one that needs ffmpeg.", "Claude running the helper with a file of plain text named .mp4, on a Mac without ffmpeg.");
+  await hideToast(page);
   const V2 = filmAs(home, "harbor-launch-v2.mp4", film("harbor-v2"));
-  // Claude answers with a review id that doesn't exist. With a video on screen the version first waits in the bar.
-  writeOpen(sf, V2, "harbor-launch-zzzz"); await waitStatus(sf, ["queued"]);
+  // Claude answers with a review id that doesn't exist while a video is on screen: it waits in the bar as itself.
+  writeOpen(sf, V2, "harbor-launch-zzzz"); await waitStatus(sf, ["queued"]); await until(() => visible(page, "#readyBar")); await sleep(300);
+  await I(page, "wrong-review-id-waiting", "Claude's video names a review that doesn't exist while another video is on screen: the bar offers it as “Claude sent harbor-launch-v2.mp4”, not as a new version.", "Claude running the helper with a wrong review id.");
   await page.click("#readyBtn"); await until(async () => (await text(page, "#fileLabel")).includes("v2"), 8000); await sleep(400);
-  await waitAlert(page, /couldn't be found/);
-  await I(page, "wrong-review-id", `Claude's new version names a review that doesn't exist: the video opens with no Last render list and no version chip (its number isn't known), and a bar says “${await text(page, "#bannerText")}”.`, "Claude running the helper with a wrong review id, then pressing Open in the bar.");
   // A video whose saved notes are damaged: it opens with no notes, and a bar says they were kept.
   const damaged = filmAs(home, "damaged-notes.mp4", film("tide-v2"));
   const damagedDir = path.join(sf, "reviews", reviewIdFor(damaged));
