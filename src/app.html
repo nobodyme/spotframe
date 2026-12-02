@@ -32,7 +32,6 @@ svg { display: block; }
 /* The shortcuts wrap inside a strip one row high: one that doesn't fit drops to a row out of sight, whole, rather than being cut mid-word. */
 .hint .hkeys { flex: 1; min-width: 0; height: 34px; display: flex; flex-wrap: wrap; column-gap: 18px; overflow: hidden; }
 .hint span { display: flex; align-items: center; gap: 3px; height: 34px; }
-.hint .sep { color: var(--t3); }
 .hint .meta { flex: none; color: var(--t3); font: 11px var(--mono); }
 .hint kbd, .keys kbd { display: inline-block; min-width: 13px; text-align: center; font: 500 11px/1 var(--mono); color: var(--t1); background: var(--raised); padding: 3px 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--bd2), inset 0 -1px 0 rgba(0,0,0,.45); }
 .hint kbd:last-of-type { margin-right: 4px; }
@@ -1312,8 +1311,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (cur && cur.kind === "confirm") { overlay(null); await cur.settled; }
     await tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
     // Cancelled, Claude's new version isn't dropped: it waits in the bar. A video that answers no review can't wait there.
-    askOpen(req.name, (sent) => openVideo({ ...req, sent }), { fromClaude: true, reply, onCancel: () => (req.previous ? offerReady(req, KEPT)
-      : tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" })) });
+    reopen(req);
   }
 
   /* ---------- rounds ---------- */

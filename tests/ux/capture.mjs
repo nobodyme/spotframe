@@ -47,7 +47,7 @@ const B = (...a) => shot("B", ...a);
 await run("A", "starting", async () => {
   // The desktop runtime takes a moment to answer on a real launch; here it's held for 5 s so the first screen can be seen.
   const s = await start({ access: "granted" }, { extraInit: `(() => { const u = window.claude.use; window.claude.use = async (n) => { await new Promise((r) => setTimeout(r, 5000)); return u(n); }; })();` });
-  await A(s.page, "starting", "The first thing on screen at launch, before the desktop runtime has answered: “Starting Spotframe”.", "opening the app with the runtime's answer held back 5 s (on a real launch this shows for a moment).");
+  await A(s.page, "starting", "The first thing on screen at launch, before the desktop runtime has answered: “Starting…”.", "opening the app with the runtime's answer held back 5 s (on a real launch this shows for a moment).");
   await done(s, "starting");
 });
 
