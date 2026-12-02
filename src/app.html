@@ -762,8 +762,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Notes sent from the dialog ("Send notes first") went to the review this version answers after Claude rendered it,
     // so that round isn't over: the new version goes on following it from that Send.
     req.late = !!req.sent && req.previous === S.id;
-    // A note being written now was asked about already, if it had to be. One written while the file loads wasn't.
-    req.draftSeen = hasDraft() ? $("cText").value : null;
+    // A note you are writing now was asked about already, if it had to be. One written while the file loads wasn't.
+    const seen = hasDraft() ? $("cText").value : null;
     S.opening = { n, req };
     showOpening("Opening " + req.name + "…");
     const told = tellClaude(req, { state: "loading", path: req.path });
@@ -772,11 +772,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       try {
         next = await buildScreen(req, (text) => { if (mine()) showOpening(text); });
         if (!mine()) out = "overtaken";
-        else if (hasDraft() && $("cText").value !== req.draftSeen) {
-          tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
+        // What Claude sent never interrupts: if you started something while it loaded, it waits in the bar.
+        else if (req.by === "claude") { if (inProgress(S.opening)) out = "waits"; }
+        else if (hasDraft() && $("cText").value !== seen) {
           const a = await ask(leaveQuestion(req));
           // Add note first: the note is saved on the video it was written on. Then the open starts again as one asked
-          // before it loads (askOpen): a note now unsent on a version Claude is replacing is asked about, and the new
+          // before it loads (askOpen): a note now unsent on a version being replaced is asked about, and the new
           // version is read again, so it lists that note under Last render.
           if (a === "add" && mine()) {
             note({ type: "write" }); saveNote(); await saveQueue;
@@ -792,18 +793,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     })();
     return told;
   }
-  // An open asked about again, the way the bar, the switcher and Claude's requests ask before they open.
-  const reopen = (req) => askOpen(req.name, (sent) => openVideo({ ...req, sent }), {
-    fromClaude: req.by === "claude" || !!req.previous, reply: answersScreen(req.previous),
-    onCancel: req.by === "claude" ? () => offerReady(req, KEPT) : null,
-  });
-  // Asked when the video arrives, about a note written while it loaded. Keys typed into the note press none of its buttons.
+  // An open you started, asked about again the way the bar and the switcher ask before they open.
+  const reopen = (req) => askOpen(req.name, (sent) => openVideo({ ...req, sent }), { newVersion: !!req.previous, reply: answersScreen(req.previous) });
+  // Asked when the video you opened arrives, about a note written while it loaded. Keys typed into the note press none of its buttons.
   const leaveQuestion = (req) => ({
-    title: req.previous ? "Open Claude's new version?" : req.by === "claude" ? `Claude sent ${req.name}. Open it?` : `Open ${req.name}?`,
+    title: req.previous ? "Open Claude's new version?" : `Open ${req.name}?`,
     body: "The note you're writing now will be lost.", add: "Add note first", ok: req.previous ? "Open new version" : "Open video", focus: $("confirm").firstElementChild,
   });
   // How an open ended, said once: on screen, to Claude if Claude asked for it, and in the lists. out is "loaded",
-  // "overtaken" (a later open took its place), "kept" (the person kept the video on screen) or "error".
+  // "overtaken" (a later open took its place), "kept" (the person kept the video on screen), "waits" (Claude's video
+  // found the person in the middle of something) or "error".
   function finishOpen(req, out, e, mine, next) {
     if (mine) { S.opening = null; showOpening(null); }
     if (out === "loaded") {
@@ -825,7 +824,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       return;
     }
     // What Claude sent that didn't open now isn't lost: it waits in the bar.
-    if (out !== "error" && (req.previous || req.by === "claude")) return offerReady(req, out === "kept" ? KEPT : null);
+    if (out !== "error" && (req.previous || req.by === "claude")) return offerReady(req, BUSY);
     if (out !== "error") return;
     tellClaude(req, { state: "error", path: req.path, message: errText(e) + (e && e.detail ? ` (${e.detail})` : "") });
     // A file that is gone leaves the lists that offer it: the switcher and File → Open Recent. Only the video's own
@@ -1141,9 +1140,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const delivered = () => { const r = roundOf(S.id); return !r || (r.phase !== "sending" && !copiedOnly(r)); };
   const hasDraft = () => S.note.kind !== "none" && !!$("cText").value.trim();
   // Switching videos asks only before losing a half-written note: unsent notes stay with their video and
-  // wait in the switcher. Claude's new version of the video on screen also asks while something is unsent,
+  // wait in the switcher. Opening Claude's new version of the video on screen also asks while something is unsent,
   // or it would come back under Last render as notes Claude never got.
   const needsConfirm = (opts = {}) => !!S.video && (hasDraft() || (!!opts.reply && hasUnsent()));
+  // Whether the person is in the middle of something: anything unsent on the video on screen (notes, marks, the
+  // message), a note or an edit being written or a box aimed, a text field in use, a dialog, sheet or popover, or an
+  // open other than self. A video from Claude opens by itself only when this is false; otherwise it waits in the bar.
+  const inProgress = (self = null) => (!!S.opening && S.opening !== self) || !!S.overlay || S.note.kind !== "none" || !!S.edit
+    || (!!S.video && (hasUnsent() || !!$("msgText").value.trim()))
+    || !!(document.activeElement && document.activeElement.matches("input, textarea, select, [contenteditable]"));
   function askOpen(name, proceed, opts = {}) {
     if (!needsConfirm(opts)) return proceed();
     const question = () => {
@@ -1154,32 +1159,26 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       else if (left) parts.push("Your changes to the notes haven't been sent. They stay saved with this version.");
       if (hasDraft()) parts.push("The note you're writing now will be lost.");
       return {
-        title: opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?",
+        title: opts.newVersion ? "Open Claude's new version?" : name ? `Open ${name}?` : "Open another video?",
         body: parts.join(" "),
         // A half-written note can be kept: it's saved, and the question asked again.
         add: hasDraft() ? "Add note first" : null,
         // Sending first is offered only while Send itself is on, in Send's own words.
         send: left && st.enabled ? st.first : null,
-        ok: opts.reply ? "Open new version" : name ? "Open video" : "Choose video…",
-        // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
-        // then no button takes the focus, so a key meant for the note presses nothing.
-        focus: opts.onCancel && hasDraft() ? $("confirm").firstElementChild : $("cfOk"),
+        ok: opts.newVersion ? "Open new version" : name ? "Open video" : "Choose video…",
+        focus: $("cfOk"),
       };
     };
     const answered = ask(question());
     // The state under the dialog keeps changing (a note saved, Send pressed): the dialog says what is true now.
     S.overlay.refill = () => fillAsk(question());
-    // Claude was told the person is being asked, so it is owed a final answer: cancelled or replaced, it gets one.
-    S.overlay.claude = !!opts.onCancel;
-    S.overlay.settled = answered.then(async (a) => {
+    answered.then(async (a) => {
       if (a === "ok") proceed();
       else if (a === "send") { const was = S.sentAt; $("sendBtn").click(); proceed(S.sentAt !== was); }
       else if (a === "add") {
         note({ type: "write" }); saveNote(); await saveQueue;
         askOpen(name, proceed, opts);
-        if (S.overlay && S.overlay.kind === "confirm") await S.overlay.settled;
       }
-      else if (opts.onCancel) await opts.onCancel();
     });
   }
 
@@ -1301,20 +1300,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     try { q = JSON.parse(raw); } catch (e) { return tellClaude(claude, { state: "error", message: "open.json is not valid JSON: " + errText(e) }); }
     if (!q || typeof q.path !== "string") return tellClaude(claude, { state: "error", message: 'open.json needs "path": the video\'s absolute path' });
     const req = { path: q.path, name: basename(q.path), previous: typeof q.previous === "string" ? q.previous : null, by: "claude" };
-    const reply = answersScreen(req.previous);
-    // A new version of a review that isn't on screen waits in a bar instead of replacing what you're looking at.
-    if (S.video && req.previous && !reply) return offerReady(req);
-    // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
-    // A dialog or sheet you opened is never replaced by Claude's question: the new version waits in the bar.
-    if (!needsConfirm({ reply })) return openVideo(req);
-    if (S.overlay && MODAL.includes(S.overlay.kind) && !S.overlay.claude) return offerReady(req);
-    // Claude hears at once that you're being asked, rather than waiting on your answer. A dialog still up
-    // from an earlier request is answered first, so its answer can't land on top of this one.
-    const cur = S.overlay;
-    if (cur && cur.kind === "confirm") { overlay(null); await cur.settled; }
-    await tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
-    // Cancelled, what Claude sent isn't dropped: it waits in the bar.
-    askOpen(req.name, (sent) => openVideo({ ...req, sent }), { fromClaude: true, reply, onCancel: () => offerReady(req, KEPT) });
+    // Nothing Claude sends asks a question or takes the keyboard. A new version of a review that isn't on screen waits
+    // in the bar instead of replacing what you're looking at; anything else opens by itself unless you're in the middle
+    // of something, and then it waits in the bar too.
+    if (S.video && req.previous && !answersScreen(req.previous)) return offerReady(req);
+    if (inProgress()) return offerReady(req, BUSY);
+    return openVideo(req);
   }
 
   /* ---------- rounds ---------- */
@@ -1413,7 +1404,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     for (const r of S.rounds) if (r !== here && r.phase !== "waiting" && !copiedOnly(r) && Date.now() - (Date.parse(r.report && r.report.at) || r.since) >= DAY) roundEvent(r.id, { type: "end" });
     renderRounds();
   }
-  const KEPT = "the person kept the video on screen open for now; Spotframe offers this one to open when they're ready";
+  const BUSY = "the person is in the middle of something in Spotframe; it offers this video in a bar, to open when they're ready";
   async function offerReady(req, message) {
     // The bar says which video this is a new version of: the one the review was on. A video that answers no review is
     // offered as itself, kept under its path.
@@ -1446,7 +1437,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The bar keeps offering it until it has opened, which ends its round. Pressed again while it loads, it lets that open go on.
   const openReady = (r) => {
     if (S.opening && S.opening.req.path === r.answer.path) return;
-    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: answers(r), by: "person", sent }), { fromClaude: true, reply: answersScreen(answers(r)) });
+    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: answers(r), by: "person", sent }), { newVersion: !!answers(r), reply: answersScreen(answers(r)) });
   };
 
   /* ---------- video switcher ---------- */

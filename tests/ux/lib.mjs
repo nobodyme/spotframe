@@ -195,7 +195,7 @@ export function writeOpen(sf, file, previous = null) {
   fs.writeFileSync(f, JSON.stringify({ path: file, previous }) + "\n");
   const t = Date.now() / 1000 + (++bump) * 0.01; fs.utimesSync(f, t, t);
 }
-export const waitStatus = (sf, states = ["loaded", "error", "queued", "asking"], ms = 8000) => need(until(() => { const j = readJSON(path.join(sf, "status.json")); return j && states.includes(j.state) ? j : null; }, ms), "status.json saying " + states.join("/"));
+export const waitStatus = (sf, states = ["loaded", "error", "queued"], ms = 8000) => need(until(() => { const j = readJSON(path.join(sf, "status.json")); return j && states.includes(j.state) ? j : null; }, ms), "status.json saying " + states.join("/"));
 /** Writes progress.json as a Claude session would. minutesAgo backdates the file's save time (the app times a report by it). */
 export function writeProgress(sf, id, step, detail = "", minutesAgo = 0) {
   const dir = path.join(sf, "reviews", id), f = path.join(dir, "progress.json");

@@ -473,23 +473,29 @@ await run("F", "rounds", async () => {
   await page.locator("#prevList > li").nth(2).locator("button.fix").click();
   await sleep(250); await settle(page);
   await F1(page, "last-render-checks-mixed", "One Fixed, one Still wrong, one not checked: the heading counts them and Send reads “Send 1 note back”.", "marking the second Still wrong and clearing the third.");
-  // Claude renders again while only checks are unsent.
-  writeOpen(sf, V3, id2); await waitStatus(sf, ["asking"]); await until(() => visible(page, "#confirm")); await sleep(200);
-  await F2(page, "ask-new-version-unsent-checks", "Claude's next version arrives while checks are unsent: the app asks first.", "Claude opening another version while Fixed / Still wrong marks haven't been sent.");
+  // Claude renders again while only checks are unsent: it waits in the bar, and Open there asks.
+  writeOpen(sf, V3, id2); await waitStatus(sf, ["queued"]); await until(() => visible(page, "#readyBar")); await sleep(300); await settle(page);
+  await F2(page, "new-version-waits-unsent-checks", "Claude's next version arrives while checks are unsent: nothing is asked, it waits in the bar over the picture.", "Claude opening another version while Fixed / Still wrong marks haven't been sent.");
+  await small(page, async () => { await settle(page); await F2(page, "small-new-version-waits-unsent-checks", "The same bar in the smallest window.", "resizing to 960×600."); });
+  await page.click("#readyBtn"); await until(() => visible(page, "#confirm")); await sleep(200);
+  await F2(page, "ask-new-version-unsent-checks", "Open pressed on that bar while checks are unsent: the app asks first.", "pressing Open in the bar.");
   await page.click("#cfCancel"); await sleep(200);
   await boxNote(page, 2.0, "New on this version: the title now overlaps the mast", [0.4, 0.1], [0.7, 0.4]);
   await deselect(page);
-  writeOpen(sf, V3, id2); await waitStatus(sf, ["asking"]); await until(() => visible(page, "#confirm")); await sleep(200);
-  await F2(page, "ask-new-version-unsent-note", "The same question with an unsent note: three buttons.", "Claude opening another version while one note is unsent.");
+  await page.click("#readyBtn"); await until(() => visible(page, "#confirm")); await sleep(200);
+  await F2(page, "ask-new-version-unsent-note", "The same question with an unsent note: three buttons.", "pressing Open in the bar while one note is unsent.");
   await page.click("#cfCancel"); await sleep(200);
   await seekTo(page, 3.0); await page.click("#cText"); await page.keyboard.insertText("and the horizon is");
-  writeOpen(sf, V3, id2); await waitStatus(sf, ["asking"]); await until(() => visible(page, "#confirm")); await sleep(200);
-  await F2(page, "ask-new-version-half-typed", "The same question while a note is half typed as well: Add note first is offered.", "Claude opening another version while one note is unsent and another is being written.");
-  await small(page, async () => { await settle(page); await F2(page, "small-ask-new-version-half-typed", "The same in the smallest window.", "resizing to 960×600."); });
+  // Claude sends an unrelated video while a note is half typed: it waits too, and the latest one shows in the bar.
+  writeOpen(sf, T, null); await waitStatus(sf, ["queued"]); await until(async () => (await text(page, "#readyText")).startsWith("Claude sent")); await sleep(300); await settle(page);
+  await F2(page, "claude-sent-video-waiting", "Claude sends a different video while a note is half typed: the note keeps the keyboard, and the bar reads “Claude sent tide-promo.mp4 (1 more)”.", "Claude opening an unrelated video while a note is being written and a new version already waits.");
+  await small(page, async () => { await settle(page); await F2(page, "small-claude-sent-video-waiting", "The same bar in the smallest window.", "resizing to 960×600."); });
+  await page.click("#readyBtn"); await until(() => visible(page, "#confirm")); await sleep(200);
+  await F2(page, "ask-open-claude-sent-video", "Open pressed on that bar with a note half typed: “Open tide-promo.mp4?”, Add note first offered.", "pressing Open in the bar while a note is being written.");
   await page.click("#cfCancel"); await sleep(200);
-  // Claude sends an unrelated video while a note is half typed.
-  writeOpen(sf, T, null); await waitStatus(sf, ["asking"]); await until(() => visible(page, "#confirm")); await sleep(200);
-  await F2(page, "ask-claude-sent-other-video", "Claude sends a different video while a note is half typed: “Claude sent tide-promo.mp4. Open it?”", "Claude opening an unrelated video while a note is being written.");
+  await page.keyboard.press("Meta+p"); await until(() => visible(page, "#swPop")); await page.locator('#swPop .vrow:has-text("harbor-launch-v3.mp4")').click(); await until(() => visible(page, "#confirm")); await sleep(200);
+  await F2(page, "ask-new-version-half-typed", "Opening the waiting new version from the switcher while one note is unsent and another is being written: Add note first is offered as well.", "pressing its row in the switcher (⌘P).");
+  await small(page, async () => { await settle(page); await F2(page, "small-ask-new-version-half-typed", "The same in the smallest window.", "resizing to 960×600."); });
   await page.click("#cfCancel"); await sleep(200);
   await page.click("#cText"); await page.keyboard.press("Escape"); await deselect(page); await settle(page);
   await sendAndWait(page);

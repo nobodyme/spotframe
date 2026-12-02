@@ -32,7 +32,7 @@ case "${1:-}" in
       sleep 1; i=$((i + 1))
       [ -z "$picked" ] && [ "$(cat "$DIR/open.json" 2>/dev/null)" != "$req" ] && picked=1
       if [ -n "$picked" ] && line=$(grep -F "$mine" "$DIR/status.json" 2>/dev/null); then ans=$line; fi
-      case "$ans" in *'"state":"loaded"'*|*'"state":"error"'*|*'"state":"queued"'*|*'"state":"asking"'*) break ;; esac
+      case "$ans" in *'"state":"loaded"'*|*'"state":"error"'*|*'"state":"queued"'*) break ;; esac
       case "$ans" in *'"state":"copying"'*) [ "$i" -ge 1800 ] && break ;; *) [ "$i" -ge 30 ] && break ;; esac
     done
     if [ -n "$ans" ]; then echo "$ans"; else echo "no answer"; fi
