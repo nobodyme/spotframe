@@ -266,7 +266,7 @@ try {
   const chip = () => page.evaluate(() => { const c = document.getElementById("roundChip"); return { text: c.textContent, tip: c.title, mono: /Mono/.test(getComputedStyle(c).fontFamily) }; });
   check("The chip beside the file name reads v1, in the app's own font, and says what it means on hover",
     await until(async () => { const c = await chip(); return c.text === "v1" && c.tip === "Version 1: the first version you reviewed" && !c.mono; }, 2000), JSON.stringify(await chip()));
-  check("Duration reads 00:04:00: a video under an hour shows minutes, seconds and frames", (await text(page, "#tcDur")) === "00:04:00", await text(page, "#tcDur"));
+  check("Duration reads 00:00:04:00: hours, minutes, seconds and frames, as saved and sent to Claude", (await text(page, "#tcDur")) === "00:00:04:00", await text(page, "#tcDur"));
   check("The note field shows under the picture", await visible(page, "#composer"));
   check("On a first version with nothing else waiting, the shortcut bar leaves out Compare last render and Next that needs you",
     await until(async () => { const h = await hintShown(); return !/Compare last render|Next that needs you/.test(h) && /Hide notes/.test(h); }, 2000), await hintShown());
@@ -291,11 +291,11 @@ try {
   section = "Playback";
   await focusStage(page);
   for (let i = 0; i < 15; i++) await page.keyboard.press(".");
-  check("Fifteen presses of . step to 00:00:15", await until(async () => (await text(page, "#tcNow")) === "00:00:15", 3000), await text(page, "#tcNow"));
+  check("Fifteen presses of . step to 00:00:00:15", await until(async () => (await text(page, "#tcNow")) === "00:00:00:15", 3000), await text(page, "#tcNow"));
   await page.keyboard.press(",");
-  check(", steps back one frame", await until(async () => (await text(page, "#tcNow")) === "00:00:14", 3000), await text(page, "#tcNow"));
+  check(", steps back one frame", await until(async () => (await text(page, "#tcNow")) === "00:00:00:14", 3000), await text(page, "#tcNow"));
   await page.keyboard.press("ArrowRight");
-  check("→ jumps one second", await until(async () => (await text(page, "#tcNow")).startsWith("00:01:1"), 3000), await text(page, "#tcNow"));
+  check("→ jumps one second", await until(async () => (await text(page, "#tcNow")).startsWith("00:00:01:1"), 3000), await text(page, "#tcNow"));
   await page.keyboard.press("Space");
   const playing = await until(() => page.evaluate(() => !document.getElementById("v").paused), 2000);
   await page.keyboard.press("Space");
@@ -312,12 +312,11 @@ try {
   const n1 = review && review.notes[0];
   check("The boxed note is saved to disk with its box and timecode", n1 && n1.rect && n1.rect.w > 0.2 && n1.tc === "00:00:00:15", JSON.stringify(n1));
   check("Its frame picture is saved to disk", n1 && fs.existsSync(path.join(rdir, n1.frame)));
-  // One timecode format on screen: a video under an hour drops the hours everywhere, the transport included.
-  // What is saved and sent to Claude keeps the full HH:MM:SS:FF.
+  // One timecode format on screen, HH:MM:SS:FF, the same as what is saved and sent to Claude: "00:06:00" would read as six minutes.
   await page.hover("#seek");
-  const shownTimes = { transport: await text(page, "#tcNow"), list: await text(page, "#noteList > li:first-child .meta > span:nth-child(2)"), hover: await text(page, "#hoverTc") };
-  check("The transport, the notes list and the seek-bar hover all read MM:SS:FF on a video under an hour",
-    shownTimes.transport === "00:00:15" && shownTimes.list === "00:00:15" && /^\d\d:\d\d:\d\d$/.test(shownTimes.hover), JSON.stringify(shownTimes));
+  const shownTimes = { transport: await text(page, "#tcNow"), list: await text(page, "#noteList > li:first-child .meta > span:nth-child(2)"), hover: await text(page, "#hoverTc"), field: await text(page, "#cTarget"), mark: await page.getAttribute("#marks .mark", "aria-label") };
+  check("The transport, the note field, the notes list, the seek-bar hover and the marks all read HH:MM:SS:FF, as saved",
+    shownTimes.transport === "00:00:00:15" && shownTimes.list === "00:00:00:15" && shownTimes.field === "00:00:00:15" && /^\d\d:\d\d:\d\d:\d\d$/.test(shownTimes.hover) && shownTimes.mark === "Note 1 at 00:00:00:15", JSON.stringify(shownTimes));
   await page.mouse.move(5, 300);
   check("The review records where the video is on disk, for Claude", review?.video?.path === CLIP, JSON.stringify(review?.video));
   await page.evaluate(() => { document.getElementById("v").currentTime = 1.5; });
@@ -480,7 +479,7 @@ try {
   await first.locator('button[aria-label="Edit note"]').click();
   check("Edit opens one text box", (await first.locator("textarea").count()) === 1, await first.locator("textarea").count());
   check("Starting an edit selects that note, and only it: its frame and box show",
-    await until(async () => (await page.locator("#noteList > li.sel").count()) === 1 && (await first.evaluate((li) => li.classList.contains("sel"))) && (await text(page, "#tcNow")) === "00:00:15" && (await page.locator("#ov .box").count()) === 1, 2000),
+    await until(async () => (await page.locator("#noteList > li.sel").count()) === 1 && (await first.evaluate((li) => li.classList.contains("sel"))) && (await text(page, "#tcNow")) === "00:00:00:15" && (await page.locator("#ov .box").count()) === 1, 2000),
     `${await page.locator("#noteList > li.sel").count()} selected, at ${await text(page, "#tcNow")}`);
   check("Edit shows one Save / Cancel row", (await first.locator(".editrow").count()) === 1, await first.locator(".editrow").count());
   const editBtn = first.locator('button[aria-label="Edit note"]');
@@ -504,7 +503,7 @@ try {
   await page.keyboard.type(" EDITED");
   await second.locator(".th").click();
   check("Selecting a note keeps its open edit box and what was typed in it",
-    await until(async () => (await text(page, "#tcNow")) === "00:01:15", 2000) && (await second.locator("textarea").inputValue().catch(() => null)) === "Whole frame note two EDITED",
+    await until(async () => (await text(page, "#tcNow")) === "00:00:01:15", 2000) && (await second.locator("textarea").inputValue().catch(() => null)) === "Whole frame note two EDITED",
     await text(page, "#noteList > li:nth-child(2)"));
   {
     const sb = await page.locator("#seek").boundingBox();
@@ -524,7 +523,7 @@ try {
   await third.locator('button[aria-label="Delete note"]').click();
   const delDialog = await confirmDialog(page);
   check("Delete asks to confirm", delDialog && /Delete/i.test(delDialog.title), JSON.stringify(delDialog));
-  check("The delete dialog names the note's time as the transport shows it", delDialog && / at \d\d:\d\d:\d\d and /.test(delDialog.body), JSON.stringify(delDialog));
+  check("The delete dialog names the note's time as the transport shows it", delDialog && / at \d\d:\d\d:\d\d:\d\d and /.test(delDialog.body), JSON.stringify(delDialog));
   if (delDialog) await page.click("#cfOk");
   check("Confirming deletes the note", await until(async () => (await noteCount(page)) === 2), await noteCount(page));
   // Starting and cancelling a note hides only note taking's own tips, not another message.
@@ -537,7 +536,7 @@ try {
   /* ================= 7. Selecting notes, views, panel ================= */
   section = "Views";
   await page.locator("#noteList > li").first().locator("p").click();
-  check("Clicking a note jumps to its frame", await until(async () => (await text(page, "#tcNow")) === "00:00:15", 3000), await text(page, "#tcNow"));
+  check("Clicking a note jumps to its frame", await until(async () => (await text(page, "#tcNow")) === "00:00:00:15", 3000), await text(page, "#tcNow"));
   check("Clicking a note shows its box", (await page.locator("#ov .box").count()) === 1);
   await focusStage(page);
   await page.keyboard.press("ArrowRight");
@@ -546,7 +545,7 @@ try {
   await page.keyboard.type("half a note");
   await page.locator("#noteList > li").nth(1).locator("p").click();
   check("Selecting a note keeps a half-written note in the note field",
-    await until(async () => (await text(page, "#tcNow")) === "00:01:15", 2000) && (await page.inputValue("#cText")) === "half a note", `${await text(page, "#tcNow")} "${await page.inputValue("#cText")}"`);
+    await until(async () => (await text(page, "#tcNow")) === "00:00:01:15", 2000) && (await page.inputValue("#cText")) === "half a note", `${await text(page, "#tcNow")} "${await page.inputValue("#cText")}"`);
   await page.click("#cText");
   await page.keyboard.press("Escape");
   await page.click('.seg [data-view="text"]');
@@ -788,7 +787,7 @@ try {
   check("Last render lists the earlier notes", await until(async () => (await page.locator("#prevList > li").count()) === 3), await page.locator("#prevList > li").count());
   const prevMeta = () => page.$$eval("#prevList > li .meta", (ms) => ms.map((m) => m.textContent.trim()));
   check("An earlier note's line starts with its timecode, with no stray dot before it",
-    (await prevMeta()).every((t) => /^\d\d:\d\d:\d\d/.test(t)), JSON.stringify(await prevMeta()));
+    (await prevMeta()).every((t) => /^\d\d:\d\d:\d\d:\d\d/.test(t)), JSON.stringify(await prevMeta()));
   check("Claude's new version reads v2, Claude's first revision, and its review records that",
     await until(async () => { const c = await chip(); return c.text === "v2" && c.tip === "Version 2: Claude's first revision of your notes"; }, 2000)
       && readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(v2), "review.json"))?.version === 2, JSON.stringify(await chip()) + " / " + readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(v2), "review.json"))?.version);
@@ -1122,14 +1121,14 @@ try {
   check("The playback speed you chose carries over to the next video you open", (await speed()) === "0.5× / plays at 0.5", await speed());
   await focusStage(page);
   for (let i = 0; i < 24; i++) await page.keyboard.press(".");
-  check("Twenty-four presses of . step one second of a 24 fps video", await until(async () => (await text(page, "#tcNow")) === "00:01:00", 3000), await text(page, "#tcNow"));
+  check("Twenty-four presses of . step one second of a 24 fps video", await until(async () => (await text(page, "#tcNow")) === "00:00:01:00", 3000), await text(page, "#tcNow"));
   await typedNote(page, "at one second");
   const r24 = await until(() => readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(clip24), "review.json")), 3000);
   check("Claude gets the real frame rate and a timecode in it", r24?.video?.fps === 24 && r24?.notes?.[0]?.tc === "00:00:01:00", JSON.stringify({ fps: r24?.video?.fps, tc: r24?.notes?.[0]?.tc }));
   // The app quits (here: reloads) with that video on screen: it comes back where it was left.
   await page.reload();
   await openVideo(page, clip24);
-  check("The place in the video on screen is remembered across a quit", await until(async () => (await text(page, "#tcNow")) === "00:01:00", 3000), await text(page, "#tcNow"));
+  check("The place in the video on screen is remembered across a quit", await until(async () => (await text(page, "#tcNow")) === "00:00:01:00", 3000), await text(page, "#tcNow"));
   // A video whose saved notes are damaged: they aren't written over by the next save, and the app says so.
   const damaged = path.join(s.home, "damaged.mp4");
   fs.copyFileSync(CLIP, damaged); fs.appendFileSync(damaged, Buffer.alloc(8));
@@ -1324,7 +1323,7 @@ try {
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Yours", "a.mp4 | On screen · 1 note to check", "b.mp4 | 1 note not sent"]), 2000), JSON.stringify(await swRows()));
   await page.click('#swPop .vrow:has-text("b.mp4")');
   check("Picking it brings it back where you left it: same frame, its note, no dialog",
-    await until(async () => (await text(page, "#fileLabel")).includes("b.mp4") && (await text(page, "#tcNow")) === "00:02:15" && (await noteCount(page)) === 1, 4000) && !(await visible(page, "#confirm")),
+    await until(async () => (await text(page, "#fileLabel")).includes("b.mp4") && (await text(page, "#tcNow")) === "00:00:02:15" && (await noteCount(page)) === 1, 4000) && !(await visible(page, "#confirm")),
     `${await text(page, "#fileLabel")} ${await text(page, "#tcNow")} ${await noteCount(page)} notes`);
   // a.mp4's new version was left before its earlier note was checked, so it still waits on you.
   await page.click("#swBtn");
@@ -1956,7 +1955,7 @@ try {
     !overToasts.some((t) => t.includes("another video opened")) && answer()?.state === "error" && /another video opened/.test(answer().message), `${JSON.stringify(overToasts)} / ${JSON.stringify(answer())}`);
   await openVideo(page, o4);
   await onScreen(o4);
-  check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:02:00", 3000), await text(page, "#tcNow"));
+  check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:00:02:00", 3000), await text(page, "#tcNow"));
   // A note written while the video you picked is still loading: you're asked when it arrives, not left without the note.
   await holdRead(o3);
   await page.evaluate((f) => { window.__sf.nextPick = f; }, o3);

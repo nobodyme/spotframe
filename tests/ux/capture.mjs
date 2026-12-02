@@ -181,7 +181,7 @@ await run("C", "notes", async () => {
   await small(page, () => shot("K", page, "small-add-note-mode", "After pressing N, in the smallest window: the aiming hint in the note field.", "resizing to 960×600."));
   await drag(page, [0.33, 0.25], [0.62, 0.6], { release: false });
   await page.mouse.up(); await sleep(200);
-  await C(page, "box-drawn-note-field", "The box is drawn and the note field is active, nothing typed yet (“box · 00:01:15”).", "letting go of the mouse.");
+  await C(page, "box-drawn-note-field", "The box is drawn and the note field is active, nothing typed yet (“box · 00:00:01:15”).", "letting go of the mouse.");
   await page.keyboard.insertText("The logo sits too low here, move it into the top third");
   await page.keyboard.press("Enter");
   await until(async () => (await noteCount(page)) === 1); await settle(page);
@@ -199,7 +199,7 @@ await run("C", "notes", async () => {
   await page.click("#cText");
   await page.keyboard.insertText("The whole shot feels too dark next to the one before");
   await sleep(100);
-  await C(page, "whole-frame-note-typed", "A whole-frame note being written (“frame · 00:03:06”): the picture gets a violet edge.", "clicking the note field and typing, without drawing a box.");
+  await C(page, "whole-frame-note-typed", "A whole-frame note being written (“frame · 00:00:03:06”): the picture gets a violet edge.", "clicking the note field and typing, without drawing a box.");
   await page.click("#cText"); await page.keyboard.press("Enter"); await until(async () => (await noteCount(page)) === 3);
   await hideToast(page);
   await seekTo(page, 3.8);

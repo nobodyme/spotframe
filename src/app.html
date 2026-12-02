@@ -194,8 +194,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .ib[aria-pressed="true"] { background: var(--raised); color: var(--t1); }
 .ib.play { width: 34px; height: 34px; border-radius: 50%; background: var(--t1); color: var(--base); }
 .ib.play:not(:disabled):hover { background: #fff; color: var(--base); }
-.tcbox { font: 500 17px/1 var(--mono); letter-spacing: -.01em; font-variant-numeric: tabular-nums; min-width: 172px; }
+/* The frame on screen reads large; the length beside it, smaller, so both full timecodes fit the smallest window. */
+.tcbox { font: 500 17px/1 var(--mono); letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tcbox span { color: var(--t3); }
+.tcbox > span:last-child { font-size: 13px; }
 .rate { font: 500 12px/30px var(--mono); padding: 0 8px; height: 30px; border-radius: 7px; color: var(--t2); }
 .rate:hover { background: var(--raised); color: var(--t1); }
 .seg-sm { display: flex; background: var(--well); border-radius: 7px; padding: 2px; gap: 2px; }
@@ -413,7 +415,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <div class="ov" id="ov"></div>
     </div>
     <div class="composer" id="composer" hidden>
-      <span class="target" id="cTarget">00:00:00</span>
+      <span class="target" id="cTarget">00:00:00:00</span>
       <textarea id="cText" rows="1" placeholder="Write a note at this frame…  or drag on the picture to box an area"></textarea>
       <button class="ic" id="micBtn" hidden aria-label="Dictate" title="Dictate">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M3.2 7.5a4.8 4.8 0 0 0 9.6 0M8 12.4v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
@@ -446,7 +448,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         <button class="ib" id="backFrame" title="Back one frame (,)" aria-label="Back one frame" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button class="ib play" id="playBtn" aria-label="Play" disabled><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" id="playIco"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg></button>
         <button class="ib" id="fwdFrame" title="Forward one frame (.)" aria-label="Forward one frame" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <div class="tcbox"><span id="tcNow" style="color:var(--t1)">00:00:00</span> <span>/ <span id="tcDur">00:00:00</span></span></div>
+        <div class="tcbox"><span id="tcNow" style="color:var(--t1)">00:00:00:00</span> <span>/ <span id="tcDur">00:00:00:00</span></span></div>
       </div>
       <div class="r">
         <button class="rate" id="rateBtn" title="Playback speed" disabled>1×</button>
@@ -604,14 +606,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   /* ---------- helpers ---------- */
   const pad = (n) => String(n).padStart(2, "0");
   function tc(t) {
+    // One format everywhere, on screen and in what is saved and sent to Claude: HH:MM:SS:FF.
     // Non-drop-frame timecode: frames counted at the real rate, labelled at the nominal one (29.97 counts as 30).
     const fps = S.fps, nominal = Math.round(fps);
     const f = Math.floor((t || 0) * fps + 1e-6), s = Math.floor(f / nominal);
     return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f % nominal)}`;
   }
-  // On screen, one format everywhere: MM:SS:FF for a video under an hour, the full HH:MM:SS:FF for a longer one.
-  // What is saved and sent to Claude is always the full tc().
-  const short = (t) => (S.video && S.video.duration >= 3600 ? tc(t) : tc(t).slice(3));
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
   const slug = (s) => s.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "video";
   // Review ids stay in plain characters (they're folder names, and Claude passes them to the helper). A name with
@@ -977,7 +977,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     label.append(el("span", null, name.length > 18 ? name.slice(0, -10) : ""), el("b", null, (name.length > 18 ? name.slice(-10) : name) + ext));
     label.title = S.video.path || S.video.name;
     ["playBtn", "backFrame", "fwdFrame", "rateBtn"].forEach((id) => { $(id).disabled = false; });
-    $("tcDur").textContent = short(S.video.duration);
+    $("tcDur").textContent = tc(S.video.duration);
     $("hintMeta").textContent = `${S.video.width}×${S.video.height} · ${+S.fps.toFixed(3)} fps${S.fpsKnown ? "" : " (assumed)"}`;
     seekEl.setAttribute("aria-valuemax", String(Math.round(S.video.duration)));
     fit(); drawBox(undefined); showTime(); updateTarget();
@@ -1578,7 +1578,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const onFrame = (t) => Math.floor(t * S.fps + 1e-6) === Math.floor(noteTime() * S.fps + 1e-6);
   function updateTarget() {
     const d = S.note.draft;
-    $("cTarget").textContent = (d ? (!d.rect ? "frame · " : d.rect.spot ? "spot · " : "box · ") : "") + short(d ? d.t : v.currentTime);
+    $("cTarget").textContent = (d ? (!d.rect ? "frame · " : d.rect.spot ? "spot · " : "box · ") : "") + tc(d ? d.t : v.currentTime);
   }
   // S.note is where note taking stands: none, aiming (after N), dragging a box, or writing. Every state but none holds
   // the draft, { t, rect }: rect null is the whole frame, and, once you dictate into it, dict: { base }, the text before
@@ -1873,7 +1873,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const nt = el("div", "nt");
     const meta = el("div", "meta");
     if (!isPrev) meta.append(el("span", "n", String(num)));
-    meta.append(el("span", null, short(n.t)));
+    meta.append(el("span", null, tc(n.t)));
     if (!n.rect) meta.append(el("span", "kind", "· frame"));
     // A note is sent when Claude was last told it as it is now, and that Send has gone out.
     const u = !isPrev && S.lastSent && delivered() ? unsent() : null;
@@ -1930,7 +1930,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ok.click(); } if (e.key === "Escape") { e.stopPropagation(); no.click(); } });
     }
     del.onclick = () => {
-      confirmDelete("Delete this note?", `“${excerpt(n.text)}” at ${short(n.t)} and its frame picture will be deleted. It can't be undone.`, "Delete note", [n]);
+      confirmDelete("Delete this note?", `“${excerpt(n.text)}” at ${tc(n.t)} and its frame picture will be deleted. It can't be undone.`, "Delete note", [n]);
     };
     noteMenu(li, () => [
       { label: "Edit Note", click: () => edit.click() },
@@ -1950,8 +1950,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const check = isPrev && S.previous && S.previous.checks && S.previous.checks[n.id];
       b.className = "mark" + (isPrev ? " prev" : "") + (check === "fixed" ? " fixed" : check === "still-wrong" ? " bad" : "") + (S.sel === (isPrev ? "p:" : "") + n.id ? " sel" : "");
       b.style.left = clamp(n.t / d, 0, 1) * 100 + "%";
-      b.title = `${short(n.t)}  ${n.text}`;
-      b.setAttribute("aria-label", `${isPrev ? "Earlier note" : "Note " + num} at ${short(n.t)}`);
+      b.title = `${tc(n.t)}  ${n.text}`;
+      b.setAttribute("aria-label", `${isPrev ? "Earlier note" : "Note " + num} at ${tc(n.t)}`);
       b.addEventListener("pointerdown", (e) => e.stopPropagation());
       b.onclick = (e) => { e.stopPropagation(); selectNote(n, isPrev); };
       m.appendChild(b);
@@ -1962,9 +1962,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   function showTime() {
     const d = v.duration || 0, t = v.currentTime || 0, p = d ? (t / d) * 100 : 0;
-    $("tcNow").textContent = short(t);
+    $("tcNow").textContent = tc(t);
     $("fill").style.width = p + "%"; $("past").style.width = p + "%"; $("head").style.left = p + "%";
-    seekEl.setAttribute("aria-valuenow", String(Math.round(t))); seekEl.setAttribute("aria-valuetext", short(t));
+    seekEl.setAttribute("aria-valuenow", String(Math.round(t))); seekEl.setAttribute("aria-valuetext", tc(t));
     if (S.mode === "idle") updateTarget();
   }
   (function loop() { if (!v.paused) showTime(); requestAnimationFrame(loop); })();
@@ -2030,7 +2030,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!S.video) return;
     const f = fracX(e), tip = $("hoverTip");
     tip.hidden = false; tip.style.left = clamp(f * 100, 0, 100) + "%";
-    $("hoverTc").textContent = short(f * v.duration);
+    $("hoverTc").textContent = tc(f * v.duration);
     const pic = $("hoverPic");
     const filmMode = !seekEl.classList.contains("bar");
     const ready = S.strip && S.strip.url;
