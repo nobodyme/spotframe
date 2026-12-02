@@ -739,7 +739,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     render();
     buildStrip();
     rememberRecent(S.video); buildMenu();
-    restorePlace(); notePending(); refreshSwitch();
+    restorePlace(); S.settled = S.id; notePending(); refreshSwitch();
   }
 
   // Claude's report on a review, timed by when the file was saved. A Claude session rarely knows the exact
@@ -808,7 +808,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const meta = { name: file.name, size: file.size, path: null };
       try { await openBlob(file, meta); }
       catch (e) {
-        if (e.code !== "UNPLAYABLE" || !(S.desk && S.desk.childProcess)) { toast(errText(e), 6000); return; }
+        if (e.code !== "UNPLAYABLE" || !(S.desk && S.desk.childProcess)) { openFailed(file.name)(e); return; }
         try {
           const id = reviewId(file.name, file.size), ext = (file.name.split(".").pop() || "video").toLowerCase();
           const src = (await S.desk.os.homedir()) + `/.spotframe/copies/${id}-source.${ext}`;
@@ -817,7 +817,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           const copy = await reviewCopy(src, id, file.name);
           S.fs.rm(src, { force: true }).catch(() => {});
           await openBlob(new Blob([await S.fs.readFile(copy)], { type: "video/mp4" }), meta);
-        } catch (e2) { toast(errText(e2), 7000); }
+        } catch (e2) { openFailed(file.name)(e2); }
       }
     });
   }
@@ -963,6 +963,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // from reading the review copy is a different failure: the video is still there.
   const isMissing = (e) => !!e && e.code === "GONE";
   const openFailed = (name, path) => (e) => {
+    // Overtaken by another video opening at the same moment: that one is on screen, and nothing went wrong.
+    if (e.code === "OVERTAKEN") return;
     if (isMissing(e) && path) { const map = loadMap("fn:pending"); for (const [id, u] of Object.entries(map)) if (u.path === path) delete map[id]; lsSet("fn:pending", JSON.stringify(map)); refreshSwitch(); }
     toast(`Couldn't open ${name}: ${errText(e)}`, 7000);
   };
@@ -1040,7 +1042,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // Overtaken by a video the person opened at the same moment: a new version isn't lost, it waits in the bar.
       if (e.code === "OVERTAKEN" && previous) return offerReady(path, previous);
       await writeStatus({ state: "error", path, message: errText(e) });
-      toast("Couldn't open " + basename(path) + ": " + errText(e), 7000);
+      openFailed(basename(path), path)(e);
     }
   }
   let lastInbox = Number(lsGet("fn:lastInbox") || 0);
@@ -1153,8 +1155,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     else delete map[S.id];
     lsSet("fn:pending", JSON.stringify(map));
   }
+  // S.settled is the review whose video has finished opening. One still opening has no place to remember yet:
+  // the player still holds the video before it.
   function rememberPlace() {
-    if (!S.id) return;
+    if (!S.id || S.settled !== S.id) return;
     const map = loadMap("fn:place");
     map[S.id] = { t: v.currentTime, sel: S.sel, at: Date.now() };
     const keep = Object.entries(map).sort((a, b) => b[1].at - a[1].at).slice(0, 50);

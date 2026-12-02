@@ -757,6 +757,13 @@ try {
   await openVideo(page, odd2);
   check("Without ffmpeg, the app says how to get it, naming the video once",
     await until(async () => /^Couldn't open talk\.mov: .*brew install ffmpeg/.test(await text(page, "#toast")) && (await text(page, "#toast")).split("talk.mov").length === 2, 4000), await text(page, "#toast"));
+  // A file dropped on the window that can't be opened: the message names it, as it does for one opened from disk.
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(2048).fill(5)], "dropped.mp4", { type: "video/mp4" }));
+    document.getElementById("stage").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  check("A dropped file that can't be opened says which file", await until(async () => (await text(page, "#toast")).startsWith("Couldn't open dropped.mp4: "), 4000), await text(page, "#toast"));
   // Claude asks for a file that has since gone: a plain answer for Claude and for the person, no error codes.
   const gone = path.join(s.home, "gone.mp4");
   fs.mkdirSync(path.join(s.home, ".spotframe"), { recursive: true });
@@ -1146,6 +1153,31 @@ try {
     await until(async () => (await text(page, "#readyText")) === "Claude's new version of one-v2.mp4 is ready." && answer()?.state === "queued", 4000), `${await text(page, "#readyBar")} / ${JSON.stringify(answer())}`);
   inbox({ path: o4, previous: null });
   check("Spotframe goes on answering Claude after two opens overlapped", await until(() => answer()?.state === "loaded" && answer().path === o4, 5000), JSON.stringify(answer()));
+  // A video Claude opens is overtaken, still loading, by one you open. That isn't an error to show you, and the
+  // overtaken video keeps the place you left it at.
+  await page.evaluate(() => { document.getElementById("v").currentTime = 2; });
+  await sleep(300);
+  await openVideo(page, o3);
+  await onScreen(o3);
+  await page.evaluate(() => {
+    const t = document.getElementById("toast");
+    window.__toasts = [];
+    new MutationObserver(() => { if (!t.hidden) window.__toasts.push(t.textContent); }).observe(t, { childList: true, characterData: true, subtree: true, attributes: true });
+    window.__held = null; window.__hold = true;
+  });
+  inbox({ path: o4, previous: null });
+  await until(() => page.evaluate(() => !!window.__held), 5000);
+  await page.evaluate(() => { window.__hold = false; });
+  await openVideo(page, o1);
+  await onScreen(o1);
+  await until(() => answer()?.state === "error", 3000);
+  await sleep(300);
+  const overToasts = await page.evaluate(() => [...new Set(window.__toasts)]);
+  check("An open overtaken by another video shows no error, and Claude still gets its answer",
+    !overToasts.some((t) => t.includes("another video opened")) && answer()?.state === "error" && /another video opened/.test(answer().message), `${JSON.stringify(overToasts)} / ${JSON.stringify(answer())}`);
+  await openVideo(page, o4);
+  await onScreen(o4);
+  check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:00:02:00", 3000), await text(page, "#tcNow"));
   check("No script errors in the overlap session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
