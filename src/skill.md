@@ -41,6 +41,7 @@ If one of these asks for approval, the setup isn't done: tell the person to clic
    - `error` saying ffmpeg isn't installed: the app can't play this file and makes a playable copy only with ffmpeg. Ask the person to run `brew install ffmpeg`, then open it again.
    - `error` starting `declined`: the person kept their current video open because it had unsent notes. Tell them, and don't send it again unless they ask.
    - `no answer`: Spotframe isn't open or has no file access. Ask the person to open it; it picks up `open.json` when it starts, so don't send it again.
+   - `not sent`: Spotframe hasn't picked up the video it was sent before this one, so this one wasn't sent. Ask the person to open Spotframe, then run the helper again.
 3. If no Claude Code session is attached to Spotframe, wait for Send in the background:
    ```bash
    sh ~/.claude/skills/spotframe/spotframe.sh wait

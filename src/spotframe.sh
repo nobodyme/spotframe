@@ -15,16 +15,27 @@ case "${1:-}" in
     case "$previous" in *[!A-Za-z0-9._-]*) echo "error: not a review id: $previous" >&2; exit 2 ;; esac
     esc=$(printf '%s' "$video" | sed 's/\\/\\\\/g; s/"/\\"/g')
     if [ -n "$previous" ]; then prev="\"$previous\""; else prev=null; fi
-    rm -f "$DIR/status.json"
-    printf '{"path": "%s", "previous": %s}\n' "$esc" "$prev" > "$DIR/open.json"
-    # Up to 30 seconds, or up to 30 minutes while the app makes a playable review copy ("copying").
+    req=$(printf '{"path": "%s", "previous": %s}' "$esc" "$prev")
+    # open.json holds one request at a time. Wait for the one before (another session's) to be picked up, then
+    # write this one only if the slot is still free (set -C: the write fails if the file exists).
     i=0
+    until ( set -C; printf '%s\n' "$req" > "$DIR/open.json" ) 2>/dev/null; do
+      sleep 1; i=$((i + 1))
+      if [ "$i" -ge 30 ]; then echo "not sent: Spotframe hasn't picked up the video it was sent before this one"; exit 1; fi
+    done
+    # The app answers in status.json, then removes open.json. Only an answer naming this video counts, and only once
+    # this request has been picked up: status.json may hold another session's answer, or an older one.
+    mine="\"path\":\"$esc\""
+    i=0; picked=""; ans=""
+    # Up to 30 seconds, or up to 30 minutes while the app makes a playable review copy ("copying").
     while :; do
       sleep 1; i=$((i + 1))
-      grep -qE '"state":"(loaded|error|queued|asking)"' "$DIR/status.json" 2>/dev/null && break
-      if grep -q '"state":"copying"' "$DIR/status.json" 2>/dev/null; then [ "$i" -ge 1800 ] && break; else [ "$i" -ge 30 ] && break; fi
+      [ -z "$picked" ] && [ "$(cat "$DIR/open.json" 2>/dev/null)" != "$req" ] && picked=1
+      if [ -n "$picked" ] && line=$(grep -F "$mine" "$DIR/status.json" 2>/dev/null); then ans=$line; fi
+      case "$ans" in *'"state":"loaded"'*|*'"state":"error"'*|*'"state":"queued"'*|*'"state":"asking"'*) break ;; esac
+      case "$ans" in *'"state":"copying"'*) [ "$i" -ge 1800 ] && break ;; *) [ "$i" -ge 30 ] && break ;; esac
     done
-    cat "$DIR/status.json" 2>/dev/null || echo "no answer"
+    if [ -n "$ans" ]; then echo "$ans"; else echo "no answer"; fi
     ;;
   wait)
     rm -f "$DIR/done.json"
