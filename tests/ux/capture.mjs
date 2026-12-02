@@ -47,14 +47,25 @@ const B = (...a) => shot("B", ...a);
 await run("A", "starting", async () => {
   // The desktop runtime takes a moment to answer on a real launch; here it's held for 5 s so the first screen can be seen.
   const s = await start({ access: "granted" }, { extraInit: `(() => { const u = window.claude.use; window.claude.use = async (n) => { await new Promise((r) => setTimeout(r, 5000)); return u(n); }; })();` });
-  await A(s.page, "starting", "The first thing on screen at launch, before the desktop runtime has answered: “Starting Spotframe”.", "opening the app with the runtime's answer held back 5 s (on a real launch this shows for a moment).");
+  await A(s.page, "starting", "The first thing on screen at launch, before the desktop runtime has answered: “Starting…”.", "opening the app with the runtime's answer held back 5 s (on a real launch this shows for a moment).");
   await done(s, "starting");
+});
+
+await run("A", "reading the setup", async () => {
+  // File access is on and the Claude Code setup is being read: still the quiet Starting… card, no steps yet.
+  const SKILL_FILE = "~/.claude/skills/spotframe/SKILL.md";
+  const s = await start({ access: "granted", hold: [SKILL_FILE] }, { setUp: false });
+  await until(() => s.page.evaluate((p) => window.__sf.waiting(p) > 0, SKILL_FILE));
+  await A(s.page, "starting-reading-setup", "File access is on and the Claude Code setup is being read: the same quiet “Starting…”, no steps or buttons.", "opening the app with the read of the installed guide held back.");
+  await s.page.evaluate((p) => window.__sf.release(p), SKILL_FILE);
+  await done(s, "reading the setup");
 });
 
 await run("A", "access off", async () => {
   const s = await start({ access: "prompt" }, { setUp: false });
   await until(async () => (await stepsOf(s.page)).length === 3);
-  await A(s.page, "first-run-access-off", "First run, file access not given yet: three numbered steps, only the first one live.", "opening the installed app for the first time (access “prompt”, Claude Code never set up).");
+  await A(s.page, "first-run-access-off", "First run, file access not given yet: two numbered steps with the optional setup between them unnumbered; Turn on is the one filled button.", "opening the installed app for the first time (access “prompt”, Claude Code never set up).");
+  await small(s.page, () => shot("K", s.page, "small-first-run-access-off", "First run, file access not given yet, in the smallest window.", "resizing to 960×600."));
   await done(s, "access off");
 });
 
@@ -76,7 +87,8 @@ await run("A", "never set up → set up", async () => {
   const s = await start({ access: "granted" }, { setUp: false });
   const { page } = s;
   await until(async () => (await stepsOf(page)).length === 2);
-  await A(page, "access-on-claude-never-set-up", "File access on, Claude Code never set up: the setup step with Skip / Set up…, then Open a video.", "opening the app with access granted and no Spotframe rules or guide in ~/.claude.");
+  await A(page, "access-on-claude-never-set-up", "File access on, Claude Code never set up: the optional setup row, unnumbered, with Not now / Set up…, then step 1 Open a video, the one filled button.", "opening the app with access granted and no Spotframe rules or guide in ~/.claude.");
+  await small(page, () => shot("K", page, "small-access-on-claude-never-set-up", "File access on, Claude Code never set up, in the smallest window.", "resizing to 960×600."));
   await page.click('#startList button:has-text("Set up…")');
   await until(() => visible(page, "#setup"));
   await B(page, "setup-sheet", "The setup sheet as first opened.", "pressing Set up… on the start screen.");
@@ -121,7 +133,8 @@ await run("A", "one new permission", async () => {
   setUpHome(home, RULES.slice(0, 2));
   const s2 = await start({ access: "granted" }, { home, setUp: false });
   await until(async () => (await stepsOf(s2.page)).length === 2);
-  await A(s2.page, "one-new-permission", "A version that needs one permission the earlier setup didn't have.", "opening the app in a home whose Claude Code settings have two of the three Spotframe rules.");
+  await A(s2.page, "one-new-permission", "An update that needs one permission the earlier setup didn't have: an optional row with Review…, then Open video….", "opening the app in a home whose Claude Code settings have two of the three Spotframe rules.");
+  await small(s2.page, () => shot("K", s2.page, "small-one-new-permission", "One new permission, in the smallest window.", "resizing to 960×600."));
   await s2.page.click('#startList button:has-text("Review…")');
   await until(() => visible(s2.page, "#setup"));
   await B(s2.page, "setup-sheet-one-new", "The setup sheet when one permission is new: that card is outlined and tagged New.", "pressing Review… on the start screen.");
@@ -134,10 +147,11 @@ await run("A", "settings invalid", async () => {
   fs.writeFileSync(path.join(home, ".claude/settings.json"), "{ not json");
   const s = await start({ access: "granted" }, { home, setUp: false });
   await until(async () => (await stepsOf(s.page)).length === 2);
-  await A(s.page, "settings-invalid", "Claude Code's settings file is damaged (isn't valid JSON).", "opening the app in a home whose ~/.claude/settings.json is broken.");
-  await s.page.click('#startList button:has-text("Details…")');
+  await A(s.page, "settings-invalid", "Claude Code's settings file is damaged (isn't valid JSON): a notice marked “!”, saying to ask Claude Code to repair it, with OK.", "opening the app in a home whose ~/.claude/settings.json is broken.");
+  await small(s.page, () => shot("K", s.page, "small-settings-invalid", "The damaged settings notice, in the smallest window.", "resizing to 960×600."));
+  await clickMenu(s.page, ["Help", "Set Up Claude Code…"]);
   await until(() => visible(s.page, "#setup"));
-  await B(s.page, "setup-sheet-settings-invalid", "The setup sheet when the settings file can't be added to: no Allow, one OK.", "pressing Details… on the start screen.");
+  await B(s.page, "setup-sheet-settings-invalid", "The setup sheet when the settings file can't be added to: no Allow, one OK.", "Help → Set Up Claude Code… (the start screen's row has only OK).");
   await done(s, "settings invalid");
 });
 
@@ -151,8 +165,20 @@ await run("A", "setup can't write", async () => {
   await until(() => visible(s.page, "#setup"));
   await s.page.click("#setupWrite");
   await until(async () => (await text(s.page, "#setupState")).startsWith("Couldn't"), 3000);
-  await B(s.page, "setup-sheet-write-failed", "Setup couldn't write its files: the footer shows the raw error.", "pressing Allow in a home where ~/.claude/skills can't be written (a file is in the way).");
+  await B(s.page, "setup-sheet-write-failed", "Setup couldn't write its files: the footer says so in plain words and the button reads Try again.", "pressing Allow in a home where ~/.claude/skills can't be written (a file is in the way).");
   await done(s, "setup can't write");
+});
+
+await run("A", "file access lost", async () => {
+  // File access turned off while a video is open: the next save says so, with Turn on.
+  const s = await start({ access: "granted" }); const { page, home } = s;
+  await openVideo(page, filmAs(home, "harbor-launch.mp4", film("harbor-v1"))); await settle(page);
+  await page.evaluate(() => window.__sf.setAccess("denied"));
+  await page.click("#cText"); await page.keyboard.insertText("The logo sits too low here"); await page.keyboard.press("Enter");
+  await waitAlert(page, /file access is off/);
+  await A(page, "access-lost-bar", "File access was turned off while the app ran: the error bar says notes can't be saved, with Turn on.", "turning file access off with a video open, then adding a note.");
+  await small(page, () => shot("K", page, "small-access-lost-bar", "The file-access-off bar, in the smallest window.", "resizing to 960×600."));
+  await done(s, "file access lost");
 });
 
 await run("A", "browser tab", async () => {
@@ -181,7 +207,7 @@ await run("C", "notes", async () => {
   await small(page, () => shot("K", page, "small-add-note-mode", "After pressing N, in the smallest window: the aiming hint in the note field.", "resizing to 960×600."));
   await drag(page, [0.33, 0.25], [0.62, 0.6], { release: false });
   await page.mouse.up(); await sleep(200);
-  await C(page, "box-drawn-note-field", "The box is drawn and the note field is active, nothing typed yet (“box · 00:01:15”).", "letting go of the mouse.");
+  await C(page, "box-drawn-note-field", "The box is drawn and the note field is active, nothing typed yet (“box · 00:00:01:15”).", "letting go of the mouse.");
   await page.keyboard.insertText("The logo sits too low here, move it into the top third");
   await page.keyboard.press("Enter");
   await until(async () => (await noteCount(page)) === 1); await settle(page);
@@ -199,7 +225,7 @@ await run("C", "notes", async () => {
   await page.click("#cText");
   await page.keyboard.insertText("The whole shot feels too dark next to the one before");
   await sleep(100);
-  await C(page, "whole-frame-note-typed", "A whole-frame note being written (“frame · 00:03:06”): the picture gets a violet edge.", "clicking the note field and typing, without drawing a box.");
+  await C(page, "whole-frame-note-typed", "A whole-frame note being written (“frame · 00:00:03:06”): the picture gets a violet edge.", "clicking the note field and typing, without drawing a box.");
   await page.click("#cText"); await page.keyboard.press("Enter"); await until(async () => (await noteCount(page)) === 3);
   await hideToast(page);
   await seekTo(page, 3.8);
@@ -235,7 +261,7 @@ await run("C", "notes", async () => {
   await deselect(page);
   await page.click('.seg [data-view="frames"]'); await sleep(400);
   await page.keyboard.press("Meta+b"); await sleep(400); await settle(page);
-  await C(page, "notes-hidden", "The notes panel hidden: the Send button and Claude's progress go with it.", "pressing ⌘B.");
+  await C(page, "notes-hidden", "The notes panel hidden: the Send button and Claude's progress go with it, and the notes button at the bottom left carries a violet dot (notes not sent).", "pressing ⌘B.");
   await page.keyboard.press("Meta+b"); await sleep(400);
   { const b = await page.locator("#seek").boundingBox(); await page.mouse.move(b.x + b.width * 0.62, b.y + b.height / 2); }
   await sleep(200);
@@ -256,6 +282,34 @@ await run("C", "notes", async () => {
   await page.setViewportSize({ width: 1512, height: 950 }); await sleep(800); await settle(page);
   await shot("J", page, "full-screen", "Full screen on a 14-inch MacBook Pro (1512×950 below the notch): the logo slides to the left edge where the traffic lights were.", "faking the window's place and size the way tests/e2e/run.mjs does; the screenshot is 1512×950.");
   await done(s, "notes");
+});
+
+await run("C", "very long note, writing kept, long name", async () => {
+  const s = await start(); const { page, home } = s;
+  const V = filmAs(home, "Quarterly-launch-film_FINAL_final_v7_colour-graded_for-the-keynote-stage-export-v2.mp4", film("harbor-v1"));
+  await openVideo(page, V); await settle(page);
+  await small(page, async () => { await settle(page); await K(page, "small-long-file-name", "A long file name in the smallest window: its start shortens with “…”, its end (“-export-v2.mp4”) shows.", "opening a video with an 86-character name, at 960×600."); });
+  await frameNote(page, 1, "Hold the opening card a beat longer");
+  await seekTo(page, 2);
+  await page.click("#cText"); await page.keyboard.insertText("L".repeat(3000)); await page.keyboard.press("Enter");
+  await until(async () => (await noteCount(page)) === 2); await settle(page);
+  await C(page, "very-long-note-selected", "A 3,000-character note just saved (so selected): it shows in a box that scrolls, and the first note stays in sight.", "pasting 3,000 characters into the note field and pressing Return.");
+  await small(page, async () => { await settle(page); await K(page, "small-very-long-note-selected", "The same in the smallest window.", "resizing to 960×600."); });
+  await deselect(page); await settle(page);
+  await C(page, "very-long-note", "The same note, not selected: four lines, then cut.", "Esc to deselect.");
+  await seekTo(page, 3);
+  await drag(page, [0.2, 0.2], [0.45, 0.5], { release: false });
+  await C(page, "box-being-dragged", "A box being dragged, the button still held: the note field already says “box” and asks what should change.", "pressing on the paused picture and dragging, before letting go.");
+  await page.mouse.up();
+  await page.keyboard.insertText("The logo sits too close to the edge");
+  const first = page.locator("#noteList > li").first();
+  await first.hover(); await first.locator('button[title="Edit"]').click();
+  await first.locator("textarea").fill("Hold the opening card two beats longer");
+  await page.reload(); await until(() => page.evaluate(() => document.title === "Spotframe"));
+  await openVideo(page, V); await sleep(500); await settle(page);
+  if ((await page.inputValue("#cText")) !== "The logo sits too close to the edge") throw new Error("the note being written didn't come back");
+  await C(page, "writing-kept-after-reopen", "After a quit, the video opened again: the note being written is back with its box, and the open edit with its text.", "drawing a box and typing a note, editing another, then reloading and opening the video again.");
+  await done(s, "very long note");
 });
 
 await run("C", "dictation", async () => {
@@ -472,7 +526,13 @@ await run("F", "rounds", async () => {
   await page.locator("#prevList > li").nth(1).locator("button.wrong").click();
   await page.locator("#prevList > li").nth(2).locator("button.fix").click();
   await sleep(250); await settle(page);
-  await F1(page, "last-render-checks-mixed", "One Fixed, one Still wrong, one not checked: the heading counts them and Send reads “Send 1 note back”.", "marking the second Still wrong and clearing the third.");
+  await F1(page, "last-render-checks-mixed", "One Fixed, one Still wrong, one not checked: the heading counts them, Send reads “Send 1 note back”, and the Still wrong card has one quiet optional line, “What's still wrong?”.", "marking the second Still wrong and clearing the third.");
+  await small(page, async () => { await settle(page); await F1(page, "small-last-render-checks-mixed", "The same in the smallest window.", "resizing to 960×600."); });
+  await page.locator("#prevList textarea.why").fill("The cut is still hard: fade over half a second");
+  await page.locator("#prevList textarea.why").press("Enter");
+  await sleep(250); await settle(page);
+  await F1(page, "last-render-still-wrong-reason", "What's still wrong, saved: it reads as a line of text under the marks, and a click edits it.", "typing what's still wrong on the Still wrong card and pressing Return.");
+  await small(page, async () => { await settle(page); await F1(page, "small-last-render-still-wrong-reason", "The same in the smallest window.", "resizing to 960×600."); });
   // Claude renders again while only checks are unsent: it waits in the bar, and Open there asks.
   writeOpen(sf, V3, id2); await waitStatus(sf, ["queued"]); await until(() => visible(page, "#readyBar")); await sleep(300); await settle(page);
   await F2(page, "new-version-waits-unsent-checks", "Claude's next version arrives while checks are unsent: nothing is asked, it waits in the bar over the picture.", "Claude opening another version while Fixed / Still wrong marks haven't been sent.");
@@ -481,19 +541,20 @@ await run("F", "rounds", async () => {
   await F2(page, "ask-new-version-unsent-checks", "Open pressed on that bar while checks are unsent: the app asks first.", "pressing Open in the bar.");
   await page.click("#cfCancel"); await sleep(200);
   await boxNote(page, 2.0, "New on this version: the title now overlaps the mast", [0.4, 0.1], [0.7, 0.4]);
-  await deselect(page);
+  await deselect(page); await page.evaluate(() => { const n = document.getElementById("newCap"); if (n) n.scrollIntoView({ block: "center" }); }); await settle(page);
+  await F1(page, "new-version-new-note", "A new note on a version with a Last render list: it goes under its own “New notes 1” heading, below the earlier notes, and the Notes heading counts it.", "drawing a box and writing a note on the new version.");
   await page.click("#readyBtn"); await until(() => visible(page, "#confirm")); await sleep(200);
   await F2(page, "ask-new-version-unsent-note", "The same question with an unsent note: three buttons.", "pressing Open in the bar while one note is unsent.");
   await page.click("#cfCancel"); await sleep(200);
   await seekTo(page, 3.0); await page.click("#cText"); await page.keyboard.insertText("and the horizon is");
   // Claude sends an unrelated video while a note is half typed: it waits too, and the latest one shows in the bar.
   writeOpen(sf, T, null); await waitStatus(sf, ["queued"]); await until(async () => (await text(page, "#readyText")).startsWith("Claude sent")); await sleep(300); await settle(page);
-  await F2(page, "claude-sent-video-waiting", "Claude sends a different video while a note is half typed: the note keeps the keyboard, and the bar reads “Claude sent tide-promo.mp4 (1 more)”.", "Claude opening an unrelated video while a note is being written and a new version already waits.");
+  await F2(page, "claude-sent-video-waiting", "Claude sends a different video while a note is half typed: the note keeps the keyboard, and the bar reads “Claude sent tide-promo.mp4 · 1 more”.", "Claude opening an unrelated video while a note is being written and a new version already waits.");
   await small(page, async () => { await settle(page); await F2(page, "small-claude-sent-video-waiting", "The same bar in the smallest window.", "resizing to 960×600."); });
   await page.click("#readyBtn"); await until(() => visible(page, "#confirm")); await sleep(200);
   await F2(page, "ask-open-claude-sent-video", "Open pressed on that bar with a note half typed: “Open tide-promo.mp4?”, Add note first offered.", "pressing Open in the bar while a note is being written.");
   await page.click("#cfCancel"); await sleep(200);
-  await page.keyboard.press("Meta+p"); await until(() => visible(page, "#swPop")); await page.locator('#swPop .vrow:has-text("harbor-launch-v3.mp4")').click(); await until(() => visible(page, "#confirm")); await sleep(200);
+  await page.keyboard.press("Meta+p"); await until(() => visible(page, "#swPop")); await page.locator('#swPop .vrow:has-text("New version ready (v3)")').click(); await until(() => visible(page, "#confirm")); await sleep(200);
   await F2(page, "ask-new-version-half-typed", "Opening the waiting new version from the switcher while one note is unsent and another is being written: Add note first is offered as well.", "pressing its row in the switcher (⌘P).");
   await small(page, async () => { await settle(page); await F2(page, "small-ask-new-version-half-typed", "The same in the smallest window.", "resizing to 960×600."); });
   await page.click("#cfCancel"); await sleep(200);
@@ -501,7 +562,8 @@ await run("F", "rounds", async () => {
   await sendAndWait(page);
   writeProgress(sf, id2, "rendering", "Rendering 180 frames"); await progressShown(page, "Rendering a new version");
   writeOpen(sf, V3, id2); await waitStatus(sf, ["loaded"]); await sleep(600); await hideToast(page); await settle(page);
-  await F3(page, "round-three-carried", "Round three: Last render lists round two's new note and the two notes carried from round one (not marked Fixed). The chip reads “v3”; the note carried from round one says “Still wrong in v2”.", "Claude opening harbor-launch-v3.mp4 as the answer to round two.");
+  await F3(page, "round-three-carried", "Round three: Last render lists round two's new note and the two notes carried from round one (not marked Fixed). The chip reads “v3”; the note carried from round one says “Still wrong in v2”, with what was still wrong under it.", "Claude opening harbor-launch-v3.mp4 as the answer to round two.");
+  await small(page, async () => { await settle(page); await F3(page, "small-round-three-carried", "The same in the smallest window.", "resizing to 960×600."); });
   await done(s, "rounds");
 });
 
@@ -517,7 +579,7 @@ await run("F", "ready bar", async () => {
   writeOpen(sf, A2, reviewIdFor(A1)); await waitStatus(sf, ["queued"]); await sleep(500); await settle(page);
   await F4(page, "new-version-ready-bar", "Claude's new version of another video arrives while this one is on screen: a bar over the picture with Open, and an orange 1 on the switcher chevron.", "Claude opening harbor-launch-v2.mp4 while tide-promo.mp4 is on screen.");
   writeOpen(sf, L2, reviewIdFor(L1)); await waitStatus(sf, ["queued"]); await sleep(500); await settle(page);
-  await F4(page, "two-new-versions-ready", "Two new versions waiting: the bar names the latest and adds “(1 more)”, with Open and × (Dismiss).", "Claude opening lantern-teaser-v2.mp4 as well.");
+  await F4(page, "two-new-versions-ready", "Two new versions waiting: the bar names the latest and adds “· 1 more”, which opens the switcher, with Open and × (Dismiss).", "Claude opening lantern-teaser-v2.mp4 as well.");
   await small(page, async () => { await settle(page); await F4(page, "small-two-new-versions-ready", "The same bar in the smallest window.", "resizing to 960×600."); });
   await page.click("#readyX"); await sleep(300); await settle(page);
   await F4(page, "ready-bar-after-dismiss", "After × on the bar: that version is no longer offered (its file stays), and the one waiting before it shows.", "pressing × on the bar.");
@@ -613,10 +675,10 @@ await run("I", "errors", async () => {
   // Claude answers with a review id that doesn't exist, with nothing on screen: the video opens and a bar says so.
   const W = filmAs(home, "tide-promo-v2.mp4", film("tide-v2"));
   writeOpen(sf, W, "tide-promo-zzzz"); await waitStatus(sf, ["loaded"]); await waitAlert(page, /couldn't be found/); await sleep(400);
-  await I(page, "wrong-review-id", `Claude's new version names a review that doesn't exist: the video opens with no Last render list, and a bar says “${await text(page, "#bannerText")}”.`, "Claude running the helper with a wrong review id while nothing is on screen.");
+  await I(page, "wrong-review-id", `Claude's new version names a review that doesn't exist: the video opens with no Last render list and no version chip (its number isn't known), and a bar says “${await text(page, "#bannerText")}”.`, "Claude running the helper with a wrong review id while nothing is on screen.");
   await hideToast(page);
   await openVideo(page, V); await settle(page);
-  writeOpen(sf, path.join(home, "Movies/harbor-launch-v2.mp4"), null); await waitAlert(page, /isn't at that path/);
+  writeOpen(sf, path.join(home, "Movies/harbor-launch-v2.mp4"), null); await waitAlert(page, /isn't where it was/);
   await I(page, "file-gone", "Claude asks to open a file that isn't there.", "Claude running the helper with a path that doesn't exist.");
   await hideToast(page);
   writeOpen(sf, path.join(home, "Movies"), null); await waitAlert(page, /folder/);
@@ -650,13 +712,13 @@ await run("I", "errors", async () => {
   await openVideo(page, V); await settle(page);
   await page.click("#swBtn"); await until(() => visible(page, "#swPop"));
   await until(async () => (await text(page, "#swPop")).includes("dropped-clip.mp4"), 3000);
-  await I(page, "dropped-video-cant-reopen", "A sent review of a video that was dropped on the window: its switcher row can't reopen it, and says so.", "dropping a video, sending a note on it, opening another video, then opening the switcher.");
+  await I(page, "dropped-video-cant-reopen", "A sent review of a video that was dropped on the window: its switcher row says to choose it with Open video…, and picking the row opens the file chooser.", "dropping a video, sending a note on it, opening another video, then opening the switcher.");
   await done(s, "errors");
   // The review copy, held for a few seconds so its toast can be seen.
   const s2 = await start({ access: "granted", ffmpeg: "/opt/homebrew/bin/ffmpeg", copySource: film("harbor-v1") }, { extraInit: `(() => { const u = window.claude.use; window.claude.use = async (n) => { const c = await u(n); if (n === "desktop" && c.childProcess && !c.childProcess.__slow) { const sp = c.childProcess.spawn; c.childProcess.spawn = (...a) => { const p = sp(...a), on = p.on; p.on = (e, f) => on(e, (...x) => setTimeout(() => f(...x), 6000)); return p; }; c.childProcess.__slow = true; } return c; }; })();` });
   const odd2 = path.join(s2.home, "interview-prores.mov"); fs.writeFileSync(odd2, Buffer.alloc(4096, 7));
   await s2.page.evaluate((f) => { window.__sf.nextPick = f; }, odd2); await s2.page.click("#emptyOpen"); await until(async () => /playable copy.*%/.test(await text(s2.page, "#emptyTitle")), 8000);
-  await I(s2.page, "making-review-copy", "A ProRes file: ffmpeg makes a playable copy, with a percentage in the card in the middle.", "choosing a file the app can't play, with ffmpeg installed (the stand-in's ffmpeg is held 6 s).");
+  await I(s2.page, "making-review-copy", "A ProRes file: ffmpeg makes a playable copy, with a percentage and a Cancel in the card in the middle.", "choosing a file the app can't play, with ffmpeg installed (the stand-in's ffmpeg is held 6 s).");
   await done(s2, "review copy");
   // ffmpeg is there but can't read the file. The stand-in's ffmpeg prints what the real one prints for a broken file.
   const s3 = await start({ access: "granted", ffmpeg: "/opt/homebrew/bin/ffmpeg" }, { extraInit: `(() => { const u = window.claude.use; window.claude.use = async (n) => { const c = await u(n); if (n === "desktop" && c.childProcess && !c.childProcess.__bad) { c.childProcess.spawn = () => { const L = { err: [], close: [] }; setTimeout(() => { L.err.forEach((f) => f("/Users/sam/Movies/broken-export.mov: Invalid data found when processing input\\n")); L.close.forEach((f) => f(1, null)); }, 150); return { pid: Promise.resolve(1), stdout: { on() {} }, stderr: { on: (_e, f) => L.err.push(f) }, stdin: { write: async () => {}, end: async () => {} }, on: (e, f) => { if (e === "close" || e === "exit") L.close.push(f); }, kill: async () => {} }; }; c.childProcess.__bad = true; } return c; }; })();` });
