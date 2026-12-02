@@ -133,6 +133,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 /* A Send that failed says so here until the next one. */
 .btn.route.fail .rdot { background: var(--warn); box-shadow: none; }
 .btn.route .fail { color: var(--warn); }
+/* Beside a Send that couldn't reach Claude Code: copy it to paste instead. */
+.sendrow:has(#routeCopy:not([hidden])) .btn.route { width: auto; flex: 1; margin-right: 0; }
+/* A failure is read whole: it wraps rather than being cut. */
+.btn.route.fail { height: auto; min-height: 28px; padding-top: 3px; padding-bottom: 3px; }
+.btn.route .w.fail { white-space: normal; line-height: 1.35; }
+#routeCopy { flex: none; height: 24px; margin-top: -4px; padding: 0 8px; font-size: 12px; }
 .pop .lbl { font-size: 11px; font-weight: 600; color: var(--t3); margin-bottom: -4px; }
 .pop .btn.pick { background: var(--raised); color: var(--t1); }
 .pop .btn.pick:hover { background: var(--hover); }
@@ -488,6 +494,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     <div class="sendbar">
       <div class="sendrow">
         <button class="btn route" id="routeBtn" aria-haspopup="dialog" aria-expanded="false" title="Where Send goes"><span class="rdot" aria-hidden="true"></span><span class="w" id="routeLabel">Sends to <b>Claude Code</b></span><span class="w fail" id="routeFail" hidden></span><span class="info" aria-hidden="true">i</span></button>
+        <button class="btn sec" id="routeCopy" hidden>Copy for Claude</button>
       </div>
       <textarea class="msg" id="msgText" rows="2" placeholder="Message to Claude (optional): what these changes are about as a whole" aria-label="Message to Claude"></textarea>
       <button class="btn pri send" id="sendBtn" disabled>Send to Claude</button>
@@ -1822,11 +1829,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("compareBtn").disabled = !(S.sel && S.sel.startsWith("p:"));
     renderRouteFail();
   }
-  // The last Send from the video on screen failed: the line over the message box says so until the next one.
+  // The last Send from the video on screen failed: the line over the message box says so until the next one, and when
+  // Claude Code couldn't be reached, offers to copy it for Claude instead (the main button then still sends, to retry).
   function renderRouteFail() {
-    const f = S.sendFail && S.sendFail.id === S.id ? S.sendFail.text : "";
+    const fail = S.sendFail && S.sendFail.id === S.id ? S.sendFail : null, f = fail ? fail.text : "";
     $("routeBtn").classList.toggle("fail", !!f);
     $("routeLabel").hidden = !!f; $("routeFail").hidden = !f; $("routeFail").textContent = f;
+    $("routeCopy").hidden = !(fail && fail.copy && routeKind() === "code" && !sendingHere());
   }
   // What is unsent, counted the way Send's label and the dialogs that offer to send first name it.
   function unsentCounts(u = unsent()) {
@@ -2365,7 +2374,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     return clipBytes(cleanText(t), 4000);
   }
 
-  $("sendBtn").onclick = () => {
+  $("sendBtn").onclick = () => send(routeKind());
+  // Copy for Claude beside a Send that couldn't reach Claude Code: what Send does with no session attached.
+  $("routeCopy").onclick = () => send("copy");
+  // kind: "code", a comment to the attached Claude Code session, or "copy", the review copied to paste.
+  function send(kind) {
     if (!S.video || sendingHere()) return;
     commitEdit();
     askAlerts();
@@ -2394,9 +2407,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       lsSet("fn:msg:" + rid, ""); if (S.id === rid) $("msgText").value = "";
       roundEvent(rid, { type: "sent", via, prompt }); render();
     };
-    const fail = async (msg, short) => {
+    // On screen, the line over the message box says it, once: no toast. Off screen, a toast says which video's review didn't go.
+    const fail = async (short, offerCopy = false) => {
       const here = S.id === rid;
-      S.sendFail = { id: rid, text: short };
+      let msg = null;
+      S.sendFail = { id: rid, text: short, copy: offerCopy };
       // A Send that didn't go leaves the round before it as it was: Claude may still be working on that one.
       if (here) { S.sentAt = prevSent; S.message = prevMessage; S.lastSent = prevList; save(); }
       else {
@@ -2410,20 +2425,20 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           if (unsent && d.video.path) { map[rid] = { check: 0, answers: d.previous && d.previous.review, ...map[rid], name, path: d.video.path, unsent, at: Date.now() }; lsSet("fn:pending", JSON.stringify(map)); }
         } catch (e) { console.warn(e); }
       }
-      roundEvent(rid, { type: "sendFailed", here }); render(); toast(msg, 7000);
+      roundEvent(rid, { type: "sendFailed", here }); render(); if (msg) toast(msg, 7000);
     };
-    // The prompt to paste is copied only when it's needed: with no session attached, or when the comment can't be sent.
-    // A reply is copied whole: it is the answer itself.
+    // The prompt to paste is copied only when it goes that way: with no session attached, or Copy for Claude after a
+    // Send that couldn't reach Claude Code. A reply is copied whole: it is the answer itself.
     const prompt = reply !== null ? text : `Apply the Spotframe review in ${dirOf(rid)}/${skillPhrase()}`;
-    if (routeKind() === "code") {
+    if (kind === "code") {
       S.comments.anchorFor($("side"))
         .then((anchor) => S.comments.sendToClaude({ anchor, text }))
         .then(() => sent("code"))
         .catch((e) => {
           // Declining the desktop app's "comment as you" prompt isn't a connection problem: say what to do instead.
           const why = `${(e && e.code) || ""} ${errText(e)}`;
-          if (/consent_required/.test(why)) fail("Not sent: Spotframe needs your OK to send comments to Claude. Press Send again and choose Allow.", "Not sent. Press Send again and choose Allow.");
-          else { copy(prompt); fail("Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude.", "Couldn't reach Claude Code. Not sent."); }
+          if (/consent_required/.test(why)) fail("Not sent. Press Send again and choose Allow.");
+          else fail("Couldn't reach Claude Code. Not sent.", true);
           checkRoutes();
         });
       return;
@@ -2434,9 +2449,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         await saved;
         if (reply === null) await S.fs.writeFile(DONE, done, "utf8");
         sent("copy", prompt);
-      } catch (e) { console.warn(e); fail("Couldn't hand your notes to Claude. Press Send to try again.", "Couldn't save the review. Try again."); }
+      } catch (e) { console.warn(e); fail("Couldn't save your notes for Claude. Try again."); }
     })();
-  };
+  }
 
   // Copy again: the prompt for the round on screen that went out as one.
   $("copyAgain").onclick = () => { const r = shownRound(); if (r && r.prompt) copy(r.prompt).then((ok) => toast(ok ? "Copied again." : "Couldn't copy. Try again.")); };

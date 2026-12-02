@@ -2135,9 +2135,9 @@ try {
   await typedNote(page, "a note");
   await watchClipboard(page);
   await page.click("#sendBtn");
-  check("Declining the comment prompt says so and how to fix it, and the note stays unsent",
-    await until(async () => /needs your OK to send comments/.test(await text(page, "#toast")), 3000) && !(await page.isDisabled("#sendBtn")) && (await page.locator("#noteList .sentmark").count()) === 0,
-    `${await text(page, "#toast")} / ${await text(page, "#sendBtn")}`);
+  check("Declining the comment prompt says so once, in the line over the message box, with no toast, and the note stays unsent",
+    await until(async () => (await text(page, "#routeFail")) === "Not sent. Press Send again and choose Allow.", 3000) && !(await visible(page, "#toast")) && !(await page.isDisabled("#sendBtn")) && (await page.locator("#noteList .sentmark").count()) === 0,
+    `${await text(page, "#routeFail")} / toast: ${(await visible(page, "#toast")) ? await text(page, "#toast") : ""} / ${await text(page, "#sendBtn")}`);
   check("It leaves your clipboard alone too: you're asked to press Send again, not to paste anything", (await copied(page)).length === 0, JSON.stringify(await copied(page)));
   const routeNow = () => page.evaluate(() => { const b = document.getElementById("routeBtn"); return { text: [...b.querySelectorAll(".w")].filter((e) => !e.hidden).map((e) => e.textContent).join(" | "), dot: getComputedStyle(b.querySelector(".rdot")).backgroundColor }; });
   const green = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ok").trim());
@@ -2155,18 +2155,19 @@ try {
   await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note", 3000);
   await page.evaluate(() => { window.__SF_CONFIG.sendError = "consent_required"; });
   await page.click("#sendBtn");
-  await until(async () => /needs your OK to send comments/.test(await text(page, "#toast")), 3000);
+  await until(async () => (await text(page, "#routeFail")) === "Not sent. Press Send again and choose Allow.", 3000);
   await sleep(1200);
   check("A refused second Send leaves Claude's progress on the first as it was", fs.existsSync(going) && (await stepsNow()) === "Working on your notes | Note 1 of 1", `file ${fs.existsSync(going)} / ${await stepsNow()}`);
   fs.writeFileSync(going, JSON.stringify({ step: "rendering", detail: "Rendering 0:04" }));
   check("Claude's next report on that round still shows", await until(async () => (await stepsNow()) === "Rendering a new version | Rendering 0:04", 3000), String(await stepsNow()));
-  // A Send that can't reach Claude Code for another reason falls back to the prompt you paste.
+  // A Send that can't reach Claude Code for another reason says so once, leaves the clipboard alone, and offers Copy for Claude.
   await page.evaluate(() => { window.__SF_CONFIG.sendError = "unavailable"; });
   await watchClipboard(page);
   await page.click("#sendBtn");
-  check("A Send that can't reach Claude Code copies the prompt to paste, and says so",
-    await until(async () => (await text(page, "#toast")) === "Couldn't reach Claude Code. The prompt is copied: paste it into a chat with Claude.", 3000)
-      && JSON.stringify(await copied(page)) === JSON.stringify([`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`]), `${await text(page, "#toast")} / ${JSON.stringify(await copied(page))}`);
+  const unreachable = async () => ({ line: await text(page, "#routeFail"), copy: (await visible(page, "#routeCopy")) ? await text(page, "#routeCopy") : null, toast: (await visible(page, "#toast")) ? await text(page, "#toast") : null, send: await text(page, "#sendBtn"), clip: await copied(page) });
+  check("A Send that can't reach Claude Code says so once beside a Copy for Claude button, copies nothing, and Send keeps its label to try again",
+    await until(async () => { const u = await unreachable(); return u.line === "Couldn't reach Claude Code. Not sent." && u.copy === "Copy for Claude" && u.toast === null && u.send === "Send 1 new note" && !u.clip.length; }, 3000),
+    JSON.stringify(await unreachable()));
   // Claude needs you: the message box answers it. The note still unsent goes too, after the answer.
   await page.evaluate(() => { window.__SF_CONFIG.sendError = null; });
   fs.writeFileSync(going, JSON.stringify({ step: "error", detail: "Which logo should I use?" }));
@@ -2192,6 +2193,18 @@ try {
   await page.click("#sendBtn");
   const reply2 = await until(async () => (await comments(page))[nReply + 1], 3000);
   check("A reply alone lists no notes", !!reply2 && reply2.includes("Their answer:\nKeep it") && !reply2.split("\n").some((l) => l.startsWith("- ")), String(reply2));
+  // Copy for Claude beside a Send that couldn't reach Claude Code does what Copy for Claude does with no session attached.
+  await page.evaluate(() => { window.__SF_CONFIG.sendError = "unavailable"; });
+  await typedNote(page, "copied instead");
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note", 3000);
+  await page.click("#sendBtn");
+  await until(async () => (await visible(page, "#routeCopy")), 3000);
+  await watchClipboard(page);
+  await page.click("#routeCopy");
+  check("Its Copy for Claude copies the review to paste, writes done.json and says Copied. Paste it into a Claude Code chat.",
+    await until(async () => JSON.stringify(await copied(page)) === JSON.stringify([`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`]) && (await text(page, "#claudeText")) === "Copied. Paste it into a Claude Code chat." && (await visible(page, "#claudeLine")), 3000)
+      && readJSON(path.join(s.home, ".spotframe/done.json"))?.review === reviewIdFor(CLIP) && !(await visible(page, "#routeCopy")) && !(await visible(page, "#routeFail")),
+    `${JSON.stringify(await copied(page))} / ${await text(page, "#claudeText")} / ${await text(page, "#routeFail")}`);
   check("No script errors in the consent session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
