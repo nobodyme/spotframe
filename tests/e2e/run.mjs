@@ -1520,6 +1520,27 @@ try {
   await sleep(1200);
   check("An Open from the bar that fails keeps offering that new version in the bar",
     (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "New version of kd.mp4 is ready (v2)", `${await text(page, "#toast")} / bar: ${await visible(page, "#readyBar")}`);
+  // The bar can be dismissed: the entry goes, the file stays.
+  if (await visible(page, "#bannerBtn")) await page.click("#bannerBtn");
+  const dismiss = page.locator('#readyBar button[aria-label="Dismiss"]');
+  check("The ready bar has a Dismiss button", (await dismiss.count()) === 1 && (await dismiss.isVisible()), String(await dismiss.count()));
+  await dismiss.click().catch(() => {});
+  await page.click("#swBtn");
+  check("Dismiss drops that waiting version from the bar and the switcher, and leaves its file alone",
+    await until(async () => !(await visible(page, "#readyBar")) && !(await text(page, "#swPop")).includes("New version ready"), 2000) && fs.existsSync(kD2),
+    `bar ${await visible(page, "#readyBar")} / ${await text(page, "#swPop")}`);
+  await page.keyboard.press("Escape");
+  // A version waiting in the bar whose file is gone by the time it's opened: it leaves the bar, and the error says what to do.
+  const kDg = path.join(s.home, "v2g", "kd.mp4");
+  fs.mkdirSync(path.dirname(kDg), { recursive: true }); fs.copyFileSync(CLIP, kDg); fs.appendFileSync(kDg, Buffer.alloc(88));
+  await claudeRequest(s.home, { path: kDg, previous: reviewIdFor(kD) });
+  await until(async () => (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "New version of kd.mp4 is ready (v2)", 3000);
+  fs.rmSync(kDg);
+  await page.click("#readyBtn");
+  check("Open on a waiting version whose file is gone says to ask Claude to render it again, and the bar stops offering it",
+    await until(async () => (await text(page, "#bannerText")) === "Couldn't open kd.mp4: it isn't at that path any more. Ask Claude to render it again." && !(await visible(page, "#readyBar")), 4000),
+    `${await text(page, "#bannerText")} / bar ${await visible(page, "#readyBar")}`);
+  await page.click("#bannerBtn").catch(() => {});
   // Another session opens a first render, which answers no review, while a round you sent is on screen.
   await typedNote(page, "b goes too");
   await until(async () => !(await page.isDisabled("#sendBtn")), 3000);

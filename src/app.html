@@ -181,6 +181,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .banner:not([hidden]) ~ .banner.ready:not([hidden]) ~ .toast { top: 116px; }
 .banner.ready { color: var(--t1); }
 .banner.ready .more { font-size: inherit; }
+.banner.ready .acts { display: flex; gap: 4px; align-items: center; }
+.banner.ready .x { width: 26px; height: 26px; font-size: 18px; line-height: 1; }
 .banner { order: -1; align-self: stretch; flex: none; z-index: 19; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(42,42,46,.96); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--bd2); border-radius: 9px; padding: 8px 8px 8px 12px; font-size: 12px; color: var(--t2); }
 
 /* Deck */
@@ -428,7 +430,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <ol class="start" id="startList" aria-label="Getting started"></ol>
     </div>
     <div class="banner" id="banner" hidden><span id="bannerText"></span><button class="btn" id="bannerBtn" hidden></button></div>
-    <div class="banner ready" id="readyBar" hidden><span id="readyText"></span><button class="btn pri" id="readyBtn">Open</button></div>
+    <div class="banner ready" id="readyBar" hidden><span id="readyText"></span><span class="acts"><button class="btn pri" id="readyBtn">Open</button><button class="ib x" id="readyX" aria-label="Dismiss" title="Dismiss">×</button></span></div>
     <div class="toast" id="toast" hidden role="status"></div>
   </main>
 
@@ -827,8 +829,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (out !== "error" && (req.previous || req.by === "claude")) return offerReady(req, BUSY);
     if (out !== "error") return;
     tellClaude(req, { state: "error", path: req.path, message: errText(e) + (e && e.detail ? ` (${e.detail})` : "") });
-    // A file that is gone leaves the lists that offer it: the switcher and File → Open Recent. Only the video's own
-    // file counts ("GONE"): "No such file" from ffmpeg or from reading the review copy is a different failure.
+    // A file that is gone leaves the lists that offer it: the switcher, the ready bar and File → Open Recent. Only the
+    // video's own file counts ("GONE"): "No such file" from ffmpeg or from reading the review copy is a different failure.
+    // Waiting in the bar, it was Claude's render: the error says to ask for it again.
+    const waited = e && e.code === "GONE" && req.path ? waitingRounds().filter((r) => r.answer.path === req.path) : [];
+    if (waited.length) { waited.forEach((r) => roundEvent(r.id, { type: "drop" })); e.message = "it isn't at that path any more. Ask Claude to render it again."; }
     if (e && e.code === "GONE" && req.path) {
       const map = loadMap("fn:pending"); for (const [id, u] of Object.entries(map)) if (u.path === req.path) delete map[id]; lsSet("fn:pending", JSON.stringify(map)); refreshSwitch();
       lsSet("fn:recent", JSON.stringify(recentVideos().filter((r) => r.path !== req.path))); buildMenu();
@@ -1365,7 +1370,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // Claude's new version, for a review that isn't on screen: it waits in the bar. A newer one replaces it.
       // "of" is the name of the video the review was on; null for a video that answers no review, kept under its path.
       case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, of: ev.of, version: ev.version, check: ev.check, at: ev.at } };
-      // What waits in the bar is gone (opened without answering a review): the round, if that was all it was, is over.
+      // What waits in the bar is gone (opened without answering a review, dismissed, or its file gone): the round, if
+      // that was all it was, is over.
       case "drop": return was && was.answer ? (was.phase === "waiting" ? null : { ...was, answer: null }) : was;
       // Claude's new version of the review opened: the round is over, and nothing waits in the bar for it. A late Send (notes sent from the dialog that
       // asked first) went after Claude rendered it, so that round goes on, shown under the new version.
@@ -1419,6 +1425,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("readyBar").hidden = !r;
     if (!r) return;
     $("readyBtn").onclick = () => openReady(r);
+    // Dismissed, the entry goes (the file stays where it is), and the next one waiting shows.
+    $("readyX").onclick = () => roundEvent(r.id, { type: "drop" });
     const sig = r.answer.of + "|" + r.answer.name + "|" + r.answer.version + "|" + all.length;
     if (sig === readySig) return;
     readySig = sig;
