@@ -478,7 +478,8 @@ await run("F", "rounds", async () => {
   await F2(page, "ask-new-version-unsent-checks", "Claude's next version arrives while checks are unsent: the app asks first.", "Claude opening another version while Fixed / Still wrong marks haven't been sent.");
   await page.click("#cfCancel"); await sleep(200);
   await boxNote(page, 2.0, "New on this version: the title now overlaps the mast", [0.4, 0.1], [0.7, 0.4]);
-  await deselect(page);
+  await deselect(page); await page.evaluate(() => { const n = document.getElementById("newCap"); if (n) n.scrollIntoView({ block: "center" }); }); await settle(page);
+  await F1(page, "new-version-new-note", "A new note on a version with a Last render list: it goes under its own “New notes 1” heading, below the earlier notes, and the Notes heading counts it.", "drawing a box and writing a note on the new version.");
   writeOpen(sf, V3, id2); await waitStatus(sf, ["asking"]); await until(() => visible(page, "#confirm")); await sleep(200);
   await F2(page, "ask-new-version-unsent-note", "The same question with an unsent note: three buttons.", "Claude opening another version while one note is unsent.");
   await page.click("#cfCancel"); await sleep(200);

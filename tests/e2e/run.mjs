@@ -798,6 +798,18 @@ try {
   });
   check("On a new version, Last render comes first, with no empty-notes hint above it",
     await until(async () => { const g = await lastRenderFirst(); return g.prevFirst && !g.hint; }, 2000), JSON.stringify(await lastRenderFirst()));
+  // "Notes 0" over a list of earlier notes reads wrong: the top heading counts new notes only, and they get a heading of their own.
+  const heads = () => page.evaluate(() => { const on = (id) => !!document.getElementById(id) && !!document.getElementById(id).getClientRects().length; return { top: on("noteCount") ? document.getElementById("noteCount").textContent : null, newCap: on("newCap") ? document.getElementById("newCap").textContent.replace(/\s+/g, " ").trim() : null }; });
+  check("With earlier notes and no new ones, the Notes heading shows no count and there's no New notes heading",
+    await until(async () => JSON.stringify(await heads()) === JSON.stringify({ top: null, newCap: null }), 2000), JSON.stringify(await heads()));
+  await typedNote(page, "a new one on v2");
+  check("A new note on this version goes under a New notes heading with its count, below Last render, and the top heading counts it",
+    await until(async () => JSON.stringify(await heads()) === JSON.stringify({ top: "1", newCap: "New notes 1" }) && (await page.evaluate(() => document.getElementById("prevSec").getBoundingClientRect().bottom <= document.getElementById("newCap").getBoundingClientRect().top)), 3000),
+    JSON.stringify(await heads()));
+  await page.locator("#noteList > li").first().hover();
+  await page.locator("#noteList > li").first().locator('button[title="Delete"]').click();
+  await page.click("#cfOk");
+  await until(async () => (await noteCount(page)) === 0, 3000);
   await page.setViewportSize({ width: 960, height: 600 });
   const checksInView = () => page.evaluate(() => {
     const sc = document.getElementById("scroll"), b = document.querySelector("#prevList > li .checks").getBoundingClientRect();

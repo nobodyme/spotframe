@@ -483,6 +483,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         <ol class="notes" id="prevList"></ol>
       </div>
       <div>
+        <div class="cap" id="newCap" hidden>New notes <span id="newCount"></span></div>
         <p class="empty-notes" id="noNotes">Pause, drag a box over the part of the frame you mean, and write what should change. Or just type in the field under the video.</p>
         <ol class="notes" id="noteList"></ol>
       </div>
@@ -1788,7 +1789,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // The open edit box is rebuilt from S.edit; if you were typing in it, the caret goes back where it was.
     const was = list.querySelector("textarea"), caret = was && document.activeElement === was ? [was.selectionStart, was.selectionEnd] : null;
     list.textContent = "";
-    $("noteCount").textContent = String(S.notes.length);
+    // Under a Last render list, the new notes have a heading of their own; the top one counts only them, and only when there are some.
+    const earlier = !!(S.prev && S.prev.notes.length);
+    $("noteCount").textContent = String(S.notes.length); $("noteCount").hidden = earlier && !S.notes.length;
+    $("newCap").hidden = !(earlier && S.notes.length); $("newCount").textContent = String(S.notes.length);
     $("clearBtn").hidden = !S.notes.length;
     // On a new version, Last render comes first and is what to do: the hint on how to write a note doesn't go above it.
     $("noNotes").hidden = S.notes.length > 0 || !!(S.prev && S.prev.notes.length);
