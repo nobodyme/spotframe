@@ -104,6 +104,19 @@ The end-to-end test swaps the Claude desktop runtime (`window.claude`) for a sta
 
 When you fix a bug, add the check that would have caught it to `tests/e2e/run.mjs` first, and see it fail.
 
+### UX walkthrough
+
+`tests/ux/capture.mjs` walks the app through every state a person can be in (start screens, setup, notes, Send and Claude's progress, new versions, the switcher, dialogs, errors; the tightest ones again at 960×600) and saves one PNG of each, with `index.md` saying what each shows and how it was reached. A reviewer looks at every picture for confusing UX, and a pull request that changes what is on screen includes before and after pictures. It uses the same stand-in runtime as the end-to-end test, so it is headless and touches nothing of yours. The films it opens are ffmpeg test patterns, made once into `build/ux-films/`.
+
+```bash
+make ux                                   # build, then ~2.5 min: build/ux/NNN-name.png and index.md
+ONLY=A,C node tests/ux/capture.mjs        # just those parts (A start, C notes, E Send, F new versions, ...), into build/ux-partial/
+OUT=build/ux-before node tests/ux/capture.mjs   # into another folder: do this on the base commit, then again on yours
+node tests/ux/pair.mjs build/ux-before build/ux build/ux-pairs   # side-by-side PNGs and pairs.md
+```
+
+It exits 0 only if every scene reached its state, and names the ones that didn't. Pictures are paired by scene name (the part after the number), so keep a scene's name when its state stays the same. A new state in the app gets a scene in the same pull request; a state that is gone loses its scene.
+
 ### Live rounds
 
 A live round runs a real review through real Claude Code sessions, with the installed app open:
