@@ -913,6 +913,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       blob, id, fps, fpsKnown: !!rate, linked, prevError, unreadable, lost,
       // With the review it answers unreadable, the notes this one carries stay as its file has them.
       carriedKeep: (prevError || lost) && data && Array.isArray(data.carried) ? data.carried : null,
+      // and so does its version number.
+      versionKeep: ((prevError || lost) && data && data.version) || null,
       video: { name: meta.name, size: meta.size, path: meta.path || null, duration: dims.duration, width: dims.width, height: dims.height, fps: +fps.toFixed(3) },
       notes: (data && data.notes) || [], previous, prev, skill, message: (data && data.message) || null,
       sentAt: (data && data.sentAt) || 0, lastSent: (data && data.lastSent) || null,
@@ -951,7 +953,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     Object.assign(S, {
       fps: next.fps, fpsKnown: next.fpsKnown, video: next.video, id: next.id, notes: next.notes, previous: next.previous, prev: next.prev,
       skill: next.skill, message: next.message, sentAt: next.sentAt, lastSent: next.lastSent, sel: null,
-      unreadable: next.unreadable, carriedKeep: next.carriedKeep,
+      unreadable: next.unreadable, carriedKeep: next.carriedKeep, versionKeep: next.versionKeep,
     });
     // The bar says what the person should know about this video, and an error left from the one before goes.
     const said = next.unreadable ? "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list."
@@ -1000,8 +1002,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       return { step: pr.step, detail: typeof pr.detail === "string" ? pr.detail : "", at: new Date(st.mtimeMs).toISOString() };
     } catch { return null; }
   }
-  // The version on screen: 1 for a first video, one more than the review it answers for each new version.
-  const versionNow = () => (S.prev ? S.prev.version + 1 : 1);
+  // The version on screen: 1 for a first video, one more than the review it answers for each new version. With the review
+  // it answers unreadable, the number its file has.
+  const versionNow = () => (S.prev ? S.prev.version + 1 : S.versionKeep || 1);
   async function save() {
     if (!S.id) return;
     // The folder is fixed now too: another video can be on screen by the time the writes run.

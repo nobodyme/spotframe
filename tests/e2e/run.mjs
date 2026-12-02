@@ -1140,13 +1140,15 @@ try {
   fs.mkdirSync(olderDir, { recursive: true }); fs.mkdirSync(newerDir, { recursive: true });
   fs.writeFileSync(path.join(olderDir, "review.json"), "{ damaged");
   const carriedNote = { id: "nold", t: 1, tc: "00:00:01:00", rect: null, text: "carried along", frame: "frames/nold.jpg", from: "earliest-1" };
-  fs.writeFileSync(path.join(newerDir, "review.json"), JSON.stringify({ version: 1, notes: [], previous: { review: reviewIdFor(older), checks: {} }, carried: [carriedNote], changedAt: 0, sentAt: 0, lastSent: [] }));
+  fs.writeFileSync(path.join(newerDir, "review.json"), JSON.stringify({ version: 3, notes: [], previous: { review: reviewIdFor(older), checks: {} }, carried: [carriedNote], changedAt: 0, sentAt: 0, lastSent: [] }));
   await openVideo(page, newer);
   await until(async () => (await text(page, "#fileLabel")).includes("newer"), 3000);
   await typedNote(page, "a note on the new version");
   check("When the earlier review can't be read, saving keeps the notes the new version carries",
     await until(() => readJSON(path.join(newerDir, "review.json"))?.notes?.length === 1, 3000) && JSON.stringify(readJSON(path.join(newerDir, "review.json"))?.carried?.map((n) => n.text)) === JSON.stringify(["carried along"]),
     JSON.stringify(readJSON(path.join(newerDir, "review.json"))?.carried));
+  check("When the earlier review can't be read, the version keeps its number: the chip says v3, and saving keeps version 3",
+    (await text(page, "#roundChip")) === "v3" && readJSON(path.join(newerDir, "review.json"))?.version === 3, `${await text(page, "#roundChip")} / ${readJSON(path.join(newerDir, "review.json"))?.version}`);
   check("No script errors in the frame-rate session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
