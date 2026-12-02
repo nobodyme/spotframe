@@ -1277,6 +1277,24 @@ try {
   check("With every earlier note marked Fixed and nothing new, Claude's new version opens without asking",
     await onScreen(fx3) && !(await visible(page, "#confirm")), `on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}, dialog: ${await text(page, "#cfBody")}`);
   if (await visible(page, "#confirm")) await page.click("#cfCancel");
+  // A re-render saved over the same file, opened with a note still unsent on the version it replaces.
+  const same = path.join(s.home, "same.mp4");
+  fs.copyFileSync(CLIP, same);
+  const sameId = reviewIdFor(same);
+  await openVideo(page, same);
+  await onScreen(same);
+  await noteAt(0.5, "sent before the re-render");
+  await sendNow();
+  await noteAt(1.5, "written while Claude renders");
+  fs.appendFileSync(same, Buffer.alloc(24));
+  claudeSends(same, sameId);
+  if (await confirmDialog(page)) await page.click("#cfOk");
+  await until(async () => (await page.locator("#prevList > li").count()) === 2, 4000);
+  await page.click("#swBtn");
+  const sameRows = async () => (await swRows()).filter((r) => r.startsWith("same.mp4"));
+  check("A re-render saved over the same file doesn't leave the version it replaced in the switcher",
+    await until(async () => JSON.stringify(await sameRows()) === JSON.stringify(["same.mp4 | On screen · 2 notes to check"]), 2500), JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
   check("No script errors in the send-changes session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

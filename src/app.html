@@ -1145,6 +1145,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The switcher lists them under Yours until both are done.
   function notePending() {
     const map = loadMap("fn:pending"), unsent = unsentOf(), check = S.prev ? checkCounts().unmarked : 0;
+    // A re-render saved over the same file took the place of the version that was at that path: its row would only open this one.
+    if (S.video.path) for (const [id, u] of Object.entries(map)) if (id !== S.id && u.path === S.video.path) delete map[id];
     if ((unsent || check) && S.video.path) map[S.id] = { name: S.video.name, path: S.video.path, unsent, check, answers: (S.previous && S.previous.review) || null, at: Date.now() };
     else delete map[S.id];
     lsSet("fn:pending", JSON.stringify(map));
