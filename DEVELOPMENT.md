@@ -26,6 +26,20 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 | Rounds | A sent review keeps being followed after you open another video (`localStorage` `fn:rounds`); its new version waits in a bar (`fn:ready`) and `status.json` says `queued` |
 | Review copies | `~/.spotframe/copies/<review id>.mp4`: an H.264 copy ffmpeg makes of a video the app can't play or read. `status.json` says `copying` meanwhile |
 
+## Note taking
+
+`S.note` is the one value for where a note being written stands, and `note(ev)` the one function that changes it: the pure `nextNote(was, ev)` picks the next state and `renderNote` derives the rest (the drawing cursor, the note field's highlight, the box, the timecode label, the hint, and focus only when the event names it). Every state but `none` holds the draft `{t, rect}` (`rect` null is the whole frame). The text lives only in the note field. Editing a saved note (`S.edit`) is separate.
+
+| Event | none | aiming | dragging | writing |
+|---|---|---|---|---|
+| `write` (field, Add, mic; release; Return while aiming) | writing | writing | writing | writing |
+| `aim` (N) | aiming | | | aiming |
+| `drag` (a press that moves, or a press while aiming) | dragging | dragging | | dragging |
+| `aside` (seek, select a note) | | none, or writing if text | none, or writing if text | none, or writing if text |
+| `cancel` (Esc, save, play, another video) | | none | none | none |
+
+`write` with a box or `null` re-pins the draft to the frame on screen; without one it keeps the draft. A blank cell leaves the state as it is.
+
 ## Testing
 
 ```bash
