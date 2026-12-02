@@ -1263,7 +1263,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Every earlier note marked Fixed, with nothing new or changed, and no mark Claude was told otherwise: there is nothing
   // to send, and Send says so.
   const allFixed = (u = unsent()) => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !u.gone.length && !(S.lastSent && u.checks.length); };
-  const hasUnsent = () => { const u = unsent(); return u.changed && !allFixed(u); };
+  // What is unsent on the video on screen is everything Send would send: notes new, changed or deleted, changed marks
+  // and reasons (unsent(), counted by unsentCounts), the message, and a note written but not added yet. Send's label,
+  // the question an open asks, inProgress, the switcher and the panel dot all go by it. saved: all but that last one.
+  function unsentNow() { const u = unsent(); return { u, saved: (u.changed && !allFixed(u)) || !!u.message, draft: hasDraft() }; }
+  const hasUnsent = () => { const x = unsentNow(); return x.saved || x.draft; };
   // Claude's question on the review on screen, while the round waits on you: the message box answers it.
   const asking = () => { const r = shownRound(); return r && r.phase === "blocked" && r.id === S.id ? r : null; };
   // The question the reply box answers. A reply draft belongs to one question: while you type an answer (S.held, from
@@ -1278,18 +1282,18 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Switching videos asks only before losing a half-written note: unsent notes stay with their video and
   // wait in the switcher. Opening Claude's new version of the video on screen also asks while something is unsent,
   // or it would come back under Last render as notes Claude never got.
-  const needsConfirm = (opts = {}) => !!S.video && (hasDraft() || (!!opts.reply && hasUnsent()));
+  const needsConfirm = (opts = {}) => !!S.video && (hasDraft() || (!!opts.reply && unsentNow().saved));
   // Whether the person is in the middle of something: anything unsent on the video on screen (notes, marks, the
   // message), a note or an edit being written or a box aimed, a text field in use, a dialog, sheet or popover, or an
   // open other than self. A video from Claude opens by itself only when this is false; otherwise it waits in the bar.
   const inProgress = (self = null) => (!!S.opening && S.opening !== self) || !!S.overlay || S.note.kind !== "none" || !!S.edit
     // The box's text, and while it is the reply box, the message set aside under it.
-    || (!!S.video && (hasUnsent() || !!$("msgText").value.trim() || (!!replying() && !!(lsGet("fn:msg:" + S.id) || "").trim())))
+    || (!!S.video && (hasUnsent() || (!!replying() && !!(lsGet("fn:msg:" + S.id) || "").trim())))
     || !!(document.activeElement && document.activeElement.matches("input, textarea, select, [contenteditable]"));
   function askOpen(name, proceed, opts = {}) {
     if (!needsConfirm(opts)) return proceed();
     const question = () => {
-      const parts = [], left = !!opts.reply && hasUnsent(), st = sendState();
+      const parts = [], left = !!opts.reply && unsentNow().saved, st = sendState();
       // The same things Send's label names, in a sentence.
       const c = unsentCounts(), words = unsentWords(c, true), one = c.fresh + c.edited + c.gone + c.wrong + c.marks + c.message === 1;
       const list = words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0];
@@ -2497,7 +2501,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function renderPanelDot() {
     const hidden = $("app").classList.contains("focus"), r = S.video && shownRound();
     const need = !!S.video && ((!!r && r.phase === "blocked") || waitingRounds().some((w) => w.id === S.id || answersScreen(w.id)));
-    const left = !!S.video && (hasUnsent() || !!$("msgText").value.trim());
+    const left = !!S.video && hasUnsent();
     const d = $("panelDot"); d.hidden = !hidden || !(need || left); d.className = "pdot " + (need ? "need" : "unsent");
     const word = hidden ? "Show notes" : "Hide notes";
     $("focusBtn").title = word + (d.hidden ? "" : need ? " · Claude needs you" : " · not sent yet") + " (⌘B)";

@@ -3013,6 +3013,26 @@ try {
   check("A re-render saved over the same file doesn't leave the version it replaced in the switcher",
     await until(async () => JSON.stringify(await sameRows()) === JSON.stringify(["same.mp4 | On screen · 1 note not sent · 1 note to check"]), 2500), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
+  // A message typed and not sent counts as unsent, as Send counts it: Open on Claude's new version asks, and offers to send it first.
+  const [mv, mv2] = ["msgv.mp4", "msgv-v2.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 7)); return f; });
+  await openVideo(page, mv);
+  await onScreen(mv);
+  await noteAt(0.5, "sent with no message");
+  await sendNow();
+  await page.fill("#msgText", "calmer overall");
+  await page.focus("#stage");
+  await claudeSends(mv2, reviewIdFor(mv));
+  await until(async () => (await text(page, "#readyText")).startsWith("New version of msgv.mp4"), 3000);
+  await page.click("#readyBtn");
+  const msgDlg = await confirmDialog(page);
+  check("Open on Claude's new version with a message typed and not sent asks, names the message as Send does, and offers to send it first",
+    msgDlg && msgDlg.body === "You have a message you haven't sent. It stays saved with this version and comes back when you open it again. Not now leaves the new version in the bar." && JSON.stringify(msgDlg.buttons) === JSON.stringify(["Not now", "Send message first", "Open new version"]), JSON.stringify(msgDlg));
+  if (msgDlg) {
+    const n = (await comments(page)).length;
+    await page.click("#cfSend");
+    check("Send message first sends the message, then opens the new version",
+      await until(async () => ((await comments(page))[n] || "").includes("Message from the reviewer:\ncalmer overall"), 3000) && await onScreen(mv2), String((await comments(page))[n]));
+  }
   // Claude's new version while a note is half written waits in the bar: Open there offers to keep the note, and its
   // Send says what Send says.
   const [lv, lv2, lv3] = ["lv.mp4", "lv-v2.mp4", "lv-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 8)); return f; });
