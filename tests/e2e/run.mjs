@@ -218,6 +218,9 @@ try {
     await until(async () => /^Claude Code's settings file is damaged.*Claude Code will ask you each time instead/.test(await text(page, "#startList li:first-child .w")), 2000)
       && (await startSteps())[0].endsWith("| OK")
       && !/json|~\//i.test(await text(page, "#startList")), await text(page, "#startList"));
+  check("The damaged settings file is a notice, not a numbered step, and says what to do about it",
+    (await text(page, "#startList li:first-child .w")).includes("To fix it, ask Claude Code to repair its settings file.") && JSON.stringify(await startMarks()) === JSON.stringify(["!:", "1:Open video…"]),
+    `${await text(page, "#startList li:first-child .w")} / ${JSON.stringify(await startMarks())}`);
   await page.click('#startList li:first-child button:has-text("OK")', { timeout: 2000 }).catch(() => {});
   check("OK puts that row away, and the start screen is the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
   await clickMenu(page, ["Help", "Set Up Claude Code…"]);
@@ -225,7 +228,7 @@ try {
     text: document.querySelector("#setup .sbody").innerText, buttons: [...document.querySelectorAll("#setup .sf button")].filter((b) => b.offsetParent).map((b) => b.textContent) }));
   const bad = await badSheet();
   check("With that file, the setup sheet offers no Allow: it says the file is damaged and Claude Code will ask each time, with one button to close and the path on a line of its own",
-    !!bad && JSON.stringify(bad.buttons) === '["OK"]' && /^Claude Code's settings file is damaged\n/.test(bad.text) && /will ask you each time instead/.test(bad.text)
+    !!bad && JSON.stringify(bad.buttons) === '["OK"]' && /^Claude Code's settings file is damaged\n/.test(bad.text) && /will ask you each time instead/.test(bad.text) && /To fix it, ask Claude Code to repair its settings file\./.test(bad.text)
       && /\n.*~\/\.claude\/settings\.json/.test(bad.text) && !/Allow|valid JSON|two permissions/.test(bad.text), JSON.stringify(bad));
   await page.click("#setupWrite");
   check("OK closes it and leaves the file as it is", await until(async () => !(await visible(page, "#setup")), 2000) && fs.readFileSync(settingsFile, "utf8") === "{ not json");
@@ -2498,6 +2501,7 @@ try {
   await page.click("#setupWrite");
   check("Setup that can't save its files says so in plain words, without an error code or a temporary path",
     await until(async () => /^Couldn't save the files Claude Code needs\./.test(await text(page, "#setupState")), 3000) && !/ENOTDIR|mkdir|\//.test(await text(page, "#setupState")), await text(page, "#setupState"));
+  check("After that, the sheet's button reads Try again, not Allow", (await text(page, "#setupWrite")) === "Try again", await text(page, "#setupWrite"));
   check("No script errors in the setup-can't-save session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

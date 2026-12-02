@@ -147,7 +147,8 @@ await run("A", "settings invalid", async () => {
   fs.writeFileSync(path.join(home, ".claude/settings.json"), "{ not json");
   const s = await start({ access: "granted" }, { home, setUp: false });
   await until(async () => (await stepsOf(s.page)).length === 2);
-  await A(s.page, "settings-invalid", "Claude Code's settings file is damaged (isn't valid JSON).", "opening the app in a home whose ~/.claude/settings.json is broken.");
+  await A(s.page, "settings-invalid", "Claude Code's settings file is damaged (isn't valid JSON): a notice marked “!”, saying to ask Claude Code to repair it, with OK.", "opening the app in a home whose ~/.claude/settings.json is broken.");
+  await small(s.page, () => shot("K", s.page, "small-settings-invalid", "The damaged settings notice, in the smallest window.", "resizing to 960×600."));
   await clickMenu(s.page, ["Help", "Set Up Claude Code…"]);
   await until(() => visible(s.page, "#setup"));
   await B(s.page, "setup-sheet-settings-invalid", "The setup sheet when the settings file can't be added to: no Allow, one OK.", "Help → Set Up Claude Code… (the start screen's row has only OK).");
@@ -164,7 +165,7 @@ await run("A", "setup can't write", async () => {
   await until(() => visible(s.page, "#setup"));
   await s.page.click("#setupWrite");
   await until(async () => (await text(s.page, "#setupState")).startsWith("Couldn't"), 3000);
-  await B(s.page, "setup-sheet-write-failed", "Setup couldn't write its files: the footer shows the raw error.", "pressing Allow in a home where ~/.claude/skills can't be written (a file is in the way).");
+  await B(s.page, "setup-sheet-write-failed", "Setup couldn't write its files: the footer says so in plain words and the button reads Try again.", "pressing Allow in a home where ~/.claude/skills can't be written (a file is in the way).");
   await done(s, "setup can't write");
 });
 

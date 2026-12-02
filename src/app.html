@@ -352,6 +352,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .start .m { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 600 11px var(--mono); box-shadow: inset 0 0 0 1.5px var(--t3); color: var(--t3); }
 .start .now .m { box-shadow: inset 0 0 0 1.5px var(--ice); color: var(--ice); }
 .start [data-mark="optional"] .m { box-shadow: none; outline: 1.5px dashed var(--t3); outline-offset: -1.5px; }
+.start [data-mark="notice"] .m { box-shadow: inset 0 0 0 1.5px var(--warn); color: var(--warn); }
 .start .w b { display: block; color: var(--t1); font-weight: 500; font-size: 13px; }
 .start .later .w b { color: var(--t3); }
 .start .w span { display: block; font-size: 12px; color: var(--t2); }
@@ -551,7 +552,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       </div>
       <div class="sgroup" id="setupBad" hidden>
         <h2>Claude Code's settings file is damaged</h2>
-        <p>Spotframe can't add its permissions to it, so Claude Code will ask you each time instead.</p>
+        <p>Spotframe can't add its permissions to it, so Claude Code will ask you each time instead. To fix it, ask Claude Code to repair its settings file.</p>
         <p class="aside">The file is <code>~/.claude/settings.json</code>.</p>
       </div>
     </div>
@@ -2528,7 +2529,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         await S.fs.writeFile(SETTINGS_PATH, JSON.stringify(settings, null, 2) + "\n", "utf8");
       }
       await refreshSetup(); overlay(null, "done"); toast("Claude Code is set up for Spotframe. Sessions you start from now on use it.");
-    } catch (e) { console.warn(e); $("setupState").textContent = "Couldn't save the files Claude Code needs. Try again, or report a bug from the Help menu."; }
+    } catch (e) { console.warn(e); $("setupState").textContent = "Couldn't save the files Claude Code needs. Try again, or report a bug from the Help menu."; $("setupWrite").textContent = "Try again"; }
   };
 
   // The start screen: what the window shows before a video is open, from S.access and S.setup alone. Starting… says
@@ -2559,7 +2560,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     else if (setup.state === "new") rows.push(["now", "Allow one more thing for Claude Code",
       "New in this update: " + PERMS.filter(([, rules]) => rules.some((r) => setup.missing.includes(r))).map((x) => x[2]).join(", ") + ".",
       [["Not now", "", skipSetup], ["Review…", "sec", openSetup]], ""]);
-    else if (setup.state === "bad") rows.push(["now", "Claude Code's settings file is damaged", "Spotframe can't add its permissions, so Claude Code will ask you each time instead.", [["OK", "", skipSetup]]]);
+    else if (setup.state === "bad") rows.push(["now", "Claude Code's settings file is damaged", "Spotframe can't add its permissions, so Claude Code will ask you each time instead. To fix it, ask Claude Code to repair its settings file.", [["OK", "", skipSetup]], "!"]);
     else rows.push(["now", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Not now", "", skipSetup], ["Set up…", "sec", openSetup]], ""]);
     if (rows.length) rows.push(now === "ready" ? ["now", "Open a video", "Or drop one on the window.", [["Open video…", "pri", pick]]] : ["later", "Open a video"]);
     const opening = !S.video && !!openingText;
