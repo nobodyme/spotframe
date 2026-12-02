@@ -84,7 +84,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .d-unsent { box-shadow: inset 0 0 0 2px var(--vio); }
 .d-sent { box-shadow: inset 0 0 0 2px var(--ice); }
 .d-idle { background: var(--t3); }
-.chip { font: 500 11px/1 var(--mono); color: var(--t2); background: var(--raised); padding: 4px 7px; border-radius: 6px; white-space: nowrap; }
+.chip { font: 500 11.5px/1 var(--sans); color: var(--t2); background: var(--raised); padding: 4px 7px; border-radius: 6px; white-space: nowrap; }
 .top .r { justify-self: end; display: flex; align-items: center; gap: 6px; position: relative; }
 .btn { height: 28px; padding: 0 11px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--t2); white-space: nowrap; }
 .btn:not(:disabled):hover { background: var(--raised); color: var(--t1); }
@@ -267,6 +267,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; }
 .note textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; background: var(--well); border: 0; box-shadow: inset 0 0 0 1px var(--ice); border-radius: 6px; padding: 6px 8px; outline: none; font-size: 13px; line-height: 1.4; }
 .note .editrow { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
+.note .ctag { justify-self: start; font-size: 11px; font-weight: 500; color: var(--warn); background: rgba(255,138,76,.12); padding: 2px 6px; border-radius: 5px; }
 .checks { display: flex; gap: 4px; margin-top: 4px; }
 .checks button { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 500; color: var(--t2); background: var(--raised); }
 .checks button:hover { color: var(--t1); }
@@ -783,7 +784,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         // Last render lists that review's notes and the ones it carried from renders before it: a note stays until
         // it's marked fixed. Each has "from", the review whose folder holds its frame picture.
         const own = (p.notes || []).map((n) => ({ ...n, from: S.previous.review }));
-        S.prev = { notes: [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t), video: p.video || null };
+        S.prev = { notes: [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t), video: p.video || null, version: p.version };
         if (!(data && "skill" in data) && p.skill) S.skill = p.skill;
       } catch (e) { S.prev = null; toast("The last render's notes could not be read: " + errText(e)); }
     }
@@ -791,12 +792,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     renderSkill();
   }
 
+  // The version on screen: 1 for a first video, one more than the review it answers for each new version.
+  const versionNow = () => (S.prev ? S.prev.version + 1 : 1);
   async function save(opts) {
     if (!S.id) return;
     if (!(opts && opts.sent)) S.changedAt = Date.now();
     // The folder is fixed now too: another video can be on screen by the time the writes run.
-    const carried = S.prev ? S.prev.notes.filter((n) => (S.previous.checks || {})[n.id] !== "fixed") : [];
-    const dir = dirOf(S.id), data = { version: 1, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, changedAt: S.changedAt, sentAt: S.sentAt, lastSent: S.lastSent, updatedAt: new Date().toISOString() };
+    // Each note carried on says where it stood on this version: still wrong, or not checked (seen.check null).
+    const checks = (S.previous && S.previous.checks) || {}, version = versionNow();
+    const carried = S.prev ? S.prev.notes.filter((n) => checks[n.id] !== "fixed").map((n) => ({ ...n, seen: { version, check: checks[n.id] || null } })) : [];
+    const dir = dirOf(S.id), data = { version, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, changedAt: S.changedAt, sentAt: S.sentAt, lastSent: S.lastSent, updatedAt: new Date().toISOString() };
     try {
       await S.fs.mkdir(dir + "/frames", { recursive: true });
       await S.fs.writeFile(dir + "/review.json", JSON.stringify(data, null, 2), "utf8");
@@ -1184,7 +1189,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         return was || { id: ev.id, name: ev.name, path: ev.path, phase: "opened", via: "code", since: ev.at, report: null, stage: 0, answer: null, before: null };
       // Claude's new version, for a review that isn't on screen: it waits in the bar. A newer one replaces it.
       // "of" is the name of the video the review was on.
-      case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, of: ev.of, at: ev.at } };
+      case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, of: ev.of, version: ev.version, at: ev.at } };
       // Claude's new version of the review opened: the round is over, and nothing waits in the bar for it. A late Send (notes sent from the dialog that
       // asked first) went after Claude rendered it, so that round goes on, shown under the new version.
       case "answerOpened":
@@ -1206,7 +1211,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   function roundEffects(was, now, ev) {
     if (ev.type === "report" && now && now.phase === "blocked" && now !== was) notify(`Claude needs you on ${now.name}: ${now.report.detail || "open Spotframe to see what it needs"}`);
-    if (ev.type === "answer") notify(`New version of ${ev.of} is ready.`);
+    if (ev.type === "answer") notify(`New version of ${ev.of} is ready` + (ev.version ? ` (v${ev.version}).` : "."));
   }
   async function pollRounds() {
     for (const r of S.rounds.filter((x) => x.phase !== "sending" && x.phase !== "waiting")) {
@@ -1221,7 +1226,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function offerReady(path, prev) {
     // The bar says which video this is a new version of: the one the review was on.
     const p = await S.fs.readFile(dirOf(prev) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
-    roundEvent(prev, { type: "answer", path, name: basename(path), of: p && p.video ? p.video.name : basename(path), at: Date.now() });
+    roundEvent(prev, { type: "answer", path, name: basename(path), of: p && p.video ? p.video.name : basename(path), version: p ? p.version + 1 : null, at: Date.now() });
     await writeStatus({ state: "queued", path, review: prev, message: "the person is on another video; Spotframe offers this one to open when they're ready" });
   }
   // The latest new version waiting, and how many others wait: that count opens the switcher, which lists them.
@@ -1231,14 +1236,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("readyBar").hidden = !r;
     if (!r) return;
     $("readyBtn").onclick = () => openReady(r);
-    const sig = r.answer.of + "|" + all.length;
+    const sig = r.answer.of + "|" + r.answer.version + "|" + all.length;
     if (sig === readySig) return;
     readySig = sig;
-    const t = $("readyText"); t.textContent = `New version of ${r.answer.of} is ready`;
+    const t = $("readyText"); t.textContent = `New version of ${r.answer.of} is ready` + (r.answer.version ? ` (v${r.answer.version}` + (all.length > 1 ? "" : ")") : "");
     if (all.length > 1) {
       const more = el("button", "more", `${all.length - 1} more`); more.title = "Show them all";
       more.onclick = () => toggleSwitch();
-      t.append(" (", more, ")");
+      t.append(r.answer.version ? ", " : " (", more, ")");
     }
   }
   // A version answers the video on screen when it replies to that video's review, or is a newer answer to the
@@ -1595,7 +1600,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       S.prev.notes.forEach((n, i) => prevList.appendChild(noteItem(n, true, i + 1)));
     }
     const rc = $("roundChip");
-    rc.hidden = !S.video; rc.textContent = S.prev ? "round 2+" : "round 1";
+    const ver = versionNow(), nth = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"][ver - 2] || `${ver - 1}th`;
+    rc.hidden = !S.video; rc.textContent = "v" + ver;
+    rc.title = ver === 1 ? "Version 1: the first version you reviewed" : `Version ${ver}: Claude's ${nth} revision of your notes`;
     renderMarks();
     renderSend();
     updateBadge();
@@ -1661,6 +1668,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     meta.appendChild(el("span", "grow"));
     const p = el("p", null, n.text);
     nt.append(meta, p);
+    // A note carried from an earlier version says where it stood on the version before this one.
+    if (isPrev && n.seen) nt.appendChild(el("span", "ctag", `${n.seen.check === "still-wrong" ? "Still wrong" : "Not checked"} in v${n.seen.version}`));
     li.append(th, nt);
     li.addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) selectNote(n, isPrev); });
 

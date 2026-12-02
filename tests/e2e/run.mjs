@@ -226,6 +226,9 @@ try {
   const rid = reviewIdFor(CLIP);
   const rdir = path.join(s.home, ".spotframe/reviews", rid);
   check("The file name shows in the title bar", (await text(page, "#fileLabel")).includes("clip"), await text(page, "#fileLabel"));
+  const chip = () => page.evaluate(() => { const c = document.getElementById("roundChip"); return { text: c.textContent, tip: c.title, mono: /Mono/.test(getComputedStyle(c).fontFamily) }; });
+  check("The chip beside the file name reads v1, in the app's own font, and says what it means on hover",
+    await until(async () => { const c = await chip(); return c.text === "v1" && c.tip === "Version 1: the first version you reviewed" && !c.mono; }, 2000), JSON.stringify(await chip()));
   check("Duration reads 00:00:04:00", (await text(page, "#tcDur")) === "00:00:04:00", await text(page, "#tcDur"));
   check("The note field shows under the picture", await visible(page, "#composer"));
   const tops = await until(async () => {
@@ -693,6 +696,9 @@ try {
   check("The helper Claude runs opens the video and prints that it loaded", /"state":"loaded"/.test(helperOut), helperOut);
   check("The new version starts with no notes", await until(async () => (await noteCount(page)) === 0));
   check("Last render lists the earlier notes", await until(async () => (await page.locator("#prevList > li").count()) === 3), await page.locator("#prevList > li").count());
+  check("Claude's new version reads v2, Claude's first revision, and its review records that",
+    await until(async () => { const c = await chip(); return c.text === "v2" && c.tip === "Version 2: Claude's first revision of your notes"; }, 2000)
+      && readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(v2), "review.json"))?.version === 2, JSON.stringify(await chip()) + " / " + readJSON(path.join(s.home, ".spotframe/reviews", reviewIdFor(v2), "review.json"))?.version);
   check("Once the new version is open, nothing shows under Send: the toast and Last render already say it", await until(async () => !(await visible(page, "#steps")) && !(await visible(page, "#foot")), 3000), JSON.stringify(await prog()));
   const lastRenderFirst = () => page.evaluate(() => {
     const top = (id) => document.getElementById(id).getBoundingClientRect().top;
@@ -1099,13 +1105,13 @@ try {
   fs.mkdirSync(path.dirname(vA2)); fs.copyFileSync(CLIP, vA2); fs.appendFileSync(vA2, Buffer.alloc(16));
   fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: vA2, previous: ridA }));
   check("Its new version doesn't replace the video on screen; a bar offers to open it",
-    await until(async () => (await text(page, "#readyText")) === "New version of a.mp4 is ready" && (await visible(page, "#readyBar")), 3000)
+    await until(async () => (await text(page, "#readyText")) === "New version of a.mp4 is ready (v2)" && (await visible(page, "#readyBar")), 3000)
       && !(await visible(page, "#confirm")) && (await text(page, "#fileLabel")).includes("b.mp4"), await text(page, "#readyBar"));
   check("The bar sits above the video and pushes it down rather than covering it",
     await page.evaluate(() => { const bar = document.getElementById("readyBar").getBoundingClientRect(), f = document.getElementById("frame").getBoundingClientRect(); return bar.bottom <= f.top && f.top - bar.bottom <= 16; }),
     await page.evaluate(() => JSON.stringify([document.getElementById("readyBar").getBoundingClientRect(), document.getElementById("frame").getBoundingClientRect()])));
   check("Claude is told the new version is waiting for you", await until(() => readJSON(path.join(s.home, ".spotframe/status.json"))?.state === "queued", 2000), JSON.stringify(readJSON(path.join(s.home, ".spotframe/status.json"))));
-  check("A notification says it's ready", (await sfState(page, "notifications")).includes("New version of a.mp4 is ready."), JSON.stringify(await sfState(page, "notifications")));
+  check("A notification says it's ready", (await sfState(page, "notifications")).includes("New version of a.mp4 is ready (v2)."), JSON.stringify(await sfState(page, "notifications")));
   await setFocus(page, true);
   // Going back to the old version first doesn't lose the new one waiting in the bar, and doesn't show that round as still going.
   progressA("working", "A late report");
@@ -1113,7 +1119,7 @@ try {
   await onScreen(vA);
   await sleep(1200);
   check("Opening the old version keeps its new version waiting in the bar",
-    (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "New version of a.mp4 is ready" && (await text(page, "#needBadge")) === "1" && (await stepsNow()) === null,
+    (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "New version of a.mp4 is ready (v2)" && (await text(page, "#needBadge")) === "1" && (await stepsNow()) === null,
     `bar: ${await text(page, "#readyBar")} / badge: ${await text(page, "#needBadge")} / progress: ${await stepsNow()}`);
   await openVideo(page, vB);
   await onScreen(vB);
@@ -1286,12 +1292,12 @@ try {
   const kD2 = path.join(s.home, "v2", "kd.mp4");
   fs.writeFileSync(kD2, Buffer.alloc(5000, 7));
   fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: kD2, previous: reviewIdFor(kD) }));
-  await until(async () => (await text(page, "#readyText")) === "New version of kd.mp4 is ready", 3000);
+  await until(async () => (await text(page, "#readyText")) === "New version of kd.mp4 is ready (v2)", 3000);
   await page.click("#readyBtn");
   await until(async () => (await text(page, "#toast")).startsWith("Couldn't open kd.mp4"), 4000);
   await sleep(1200);
   check("An Open from the bar that fails keeps offering that new version in the bar",
-    (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "New version of kd.mp4 is ready", `${await text(page, "#toast")} / bar: ${await visible(page, "#readyBar")}`);
+    (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "New version of kd.mp4 is ready (v2)", `${await text(page, "#toast")} / bar: ${await visible(page, "#readyBar")}`);
   // Another session opens a first render, which answers no review, while a round you sent is on screen.
   await typedNote(page, "b goes too");
   await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
@@ -1525,6 +1531,11 @@ try {
   await nextVersion(t3, t2);
   check("In round three, Last render lists round two's notes and the note still wrong from round one, not the fixed one",
     await until(async () => JSON.stringify(await lastRender()) === JSON.stringify(["wrong twice", "new in round two"]), 3000), JSON.stringify(await lastRender()));
+  check("Round three reads v3, and its review records it",
+    await until(async () => (await text(page, "#roundChip")) === "v3", 2000) && roundFile(t3)?.version === 3, `${await text(page, "#roundChip")} / ${roundFile(t3)?.version}`);
+  const tags = () => page.$$eval("#prevList > li", (lis) => lis.map((li) => li.querySelector(".ctag")?.textContent || ""));
+  check("A note carried from round one says it was still wrong in v2; round two's own note has no tag",
+    await until(async () => JSON.stringify(await tags()) === JSON.stringify(["Still wrong in v2", ""]), 2000), JSON.stringify(await tags()));
   check("The note carried from round one shows its frame picture", await until(() => page.$eval("#prevList > li img", (i) => i.naturalWidth > 0), 3000));
   await page.locator("#prevList > li").nth(0).locator("button.wrong").click();
   await page.locator("#prevList > li").nth(1).locator("button.fix").click();
@@ -1575,7 +1586,7 @@ try {
   check("File → Open Video… with a half-written note asks first", (await confirmDialog(page))?.title === "Open another video?");
   claudeAsks(q2, q1);
   check("Claude's new version doesn't replace a dialog you opened: it waits in the bar",
-    await until(() => asked()?.state === "queued", 3000) && (await text(page, "#cfTitle")) === "Open another video?" && (await text(page, "#readyText")) === "New version of ask.mp4 is ready",
+    await until(() => asked()?.state === "queued", 3000) && (await text(page, "#cfTitle")) === "Open another video?" && (await text(page, "#readyText")) === "New version of ask.mp4 is ready (v2)",
     `${await text(page, "#cfTitle")} / ${JSON.stringify(asked())} / ${await text(page, "#readyBar")}`);
   await page.click("#cfCancel");
   // Claude asks again with the note still half written; finishing the note under the dialog changes what it says:
