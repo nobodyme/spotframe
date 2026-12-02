@@ -1053,8 +1053,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     switch: { el: "swPop", btn: "swBtn" }, skill: { el: "skillPop", btn: "skillBtn" }, route: { el: "routePop", btn: "routeBtn" },
   };
   const MODAL = ["confirm", "setup", "keys"];
+  // It also gives the keyboard back: opened while you were typing in a field, closing the last overlay puts you back in
+  // that field; otherwise on the player. Not when what closed it moved the keyboard on purpose.
   function overlay(next, result = "cancel") {
-    const cur = S.overlay;
+    const cur = S.overlay, a = document.activeElement;
+    if (next) next.back = cur ? cur.back : a && a.matches("textarea, input") ? a : null;
     S.overlay = next || null;
     for (const [kind, o] of Object.entries(OVERLAYS)) {
       const on = !!next && next.kind === kind;
@@ -1063,6 +1066,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     if (cur && cur.close) cur.close(next ? "replaced" : result);
     if (next && next.focus) next.focus();
+    const now = document.activeElement;
+    if (!next && cur && (!now || now === document.body || $(OVERLAYS[cur.kind].el).contains(now))) {
+      const b = cur.back;
+      (b && b.isConnected && b.offsetParent && !b.disabled ? b : stage).focus({ preventScroll: true });
+    }
   }
   // A question for the confirm dialog: { title, body, ok, danger, add, send, focus }. The answer is "ok", "add", "send",
   // "cancel" (Cancel or Esc, or the video it was about leaving the screen) or "replaced" (another dialog took its place).
@@ -1075,7 +1083,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function ask(q) {
     return new Promise((res) => {
       fillAsk(q);
-      overlay({ kind: "confirm", close: (r) => { stage.focus({ preventScroll: true }); res(r); }, focus: () => q.focus.focus() });
+      overlay({ kind: "confirm", close: res, focus: () => q.focus.focus() });
     });
   }
   const answer = (r) => { if (S.overlay && S.overlay.kind === "confirm") overlay(null, r); };

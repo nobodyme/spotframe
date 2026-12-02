@@ -621,6 +621,14 @@ try {
   check("The Keyboard Shortcuts and Setup sheets don't stack: opening one closes the other", setupOver && await until(async () => (await sheets()) === "shortcuts true, setup false", 2000), await sheets());
   if (await visible(page, "#setup")) await page.keyboard.press("Escape");
   await page.click("#keysClose");
+  // A sheet opened while typing gives the keyboard back to where you were typing when it closes.
+  await page.click("#msgText");
+  await clickMenu(page, ["Help", "Keyboard Shortcuts"]);
+  await until(() => visible(page, "#keys"), 2000);
+  await page.keyboard.press("Enter");
+  const focusId = () => page.evaluate(() => document.activeElement && document.activeElement.id);
+  check("Closing the Keyboard Shortcuts sheet puts the keyboard back in the message box it was opened from",
+    await until(async () => !(await visible(page, "#keys")) && (await focusId()) === "msgText", 2000), `sheet ${await visible(page, "#keys")}, focus on "${await focusId()}"`);
   await page.locator("#noteList > li").first().dispatchEvent("contextmenu");
   check("Right-clicking a note offers Edit, Copy Timecode, Show Frame in Finder and Delete",
     await until(async () => JSON.stringify((await sfState(page, "popup") || []).map((x) => x.label || x.type)) === JSON.stringify(["Edit Note", "Copy Timecode", "Show Frame in Finder", "separator", "Delete Note…"]), 2000),
@@ -640,6 +648,7 @@ try {
   await sleep(300);
   check("Esc in the skill box cancels, without attaching what was half typed",
     !(await visible(page, "#skillPop")) && (await text(page, "#skillLabel")) === "Attach skill" && !readJSON(path.join(rdir, "review.json"))?.skill, `${await text(page, "#skillLabel")} / ${JSON.stringify(readJSON(path.join(rdir, "review.json"))?.skill)}`);
+  check("Esc on the skill menu gives the keyboard back to the player", (await focusId()) === "stage", `focus on "${await focusId()}"`);
   await page.click("#skillBtn");
   await page.fill("#skillName", "video-review");
   await page.press("#skillName", "Enter");
