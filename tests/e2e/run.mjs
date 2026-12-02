@@ -279,7 +279,7 @@ try {
   const JARGON = /\/artifacts|app's link|app's comments|review comment/i;
   await page.click("#routeBtn");
   check("Where Send goes, with a session attached, says in plain words where the notes go and how to use another session",
-    await until(async () => /^Your notes go to the Claude Code session/.test(await text(page, "#routeText")) && /another session/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+    await until(async () => /^Your notes go to the Claude Code session/.test(await text(page, "#routeText")) && /To use another session, paste your Spotframe link into it\./.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
   await page.click("#routeBtn");
   const tops = await until(async () => {
     const t = await page.evaluate(() => ["#frame", "#side", ".top", "#openBtn"].map((q) => document.querySelector(q).getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), h: Math.round(r.height) })));
@@ -2213,7 +2213,7 @@ try {
   await openVideo(page, CLIP);
   await page.click("#routeBtn");
   check("Where Send goes, with no session attached, says Send copies a prompt to paste and how to send straight to Claude Code, in plain words",
-    await until(async () => /copies a prompt/.test(await text(page, "#routeText")) && /open Spotframe from/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+    await until(async () => /copies a prompt/.test(await text(page, "#routeText")) && /paste your Spotframe link into the session you want/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
   await page.click("#routeBtn");
   await typedNote(page, "a note");
   check("With no session attached, the button says it copies for Claude", await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (1 note)", 3000), await text(page, "#sendBtn"));
