@@ -390,9 +390,14 @@ await run("E", "send and progress", async () => {
   await E4(page, "claude-needs-you-reply-typed", "A reply typed: Send reads “Send reply”.", "typing in the message box.");
   await small(page, async () => { await settle(page); await E4(page, "small-claude-needs-you-reply-typed", "The same in the smallest window.", "resizing to 960×600."); });
   await page.click("#sendBtn"); await until(async () => /^Sent/.test(await text(page, "#sendBtn")), 4000); await sleep(400); await settle(page);
-  await E4(page, "reply-sent", "The reply went: the round waits on Claude again, with “You said: …” above it.", "pressing Send reply.");
+  await E4(page, "reply-sent", "The reply went: “Reply sent / Waiting for Claude to carry on”, the stages Claude reached still filled, with “You said: …” above it.", "pressing Send reply.");
   writeProgress(sf, id, "ready", "out/harbor-launch-v2.mp4"); await progressShown(page, "Claude says it's done"); await sleep(200);
-  await E4(page, "progress-ready-not-opened", "Claude says the new version is ready but hasn't opened it in the app: the last stage still going, “Claude says it's done. Waiting for the new version to open.”", "Claude writing step “ready” without running the helper that opens the video.");  // A second Send
+  await E4(page, "progress-ready-not-opened", "Claude says the new version is ready but hasn't opened it in the app: the last stage still going, “Claude says it's done. Waiting for the new version to open.”", "Claude writing step “ready” without running the helper that opens the video.");
+  await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 61000; });
+  await need(until(async () => /Still not here/.test(await text(page, "#steps .pdetail")), 4000), "the line “Still not here?”"); await sleep(200); await settle(page);
+  await E4(page, "ready-still-not-here", "A minute after Claude said it's done, with no new version: the line turns orange and says “Still not here? Ask Claude to open it in Spotframe.”", "moving the page's clock a minute on after step “ready”.");
+  await page.evaluate(() => { Date.now = window.__realNow; });
+  // A second Send
   await boxNote(page, 2.4, "One more: the gull crosses the title, mask it out", [0.2, 0.15], [0.5, 0.45]);
   await deselect(page); await settle(page);
   await E4(page, "second-send-new-note", "A note added after Send: it has no ✓, and Send reads “Send 1 new note”.", "writing a fourth note after the review was sent.");
@@ -416,7 +421,7 @@ await run("E", "no update for N min", async () => {
   writeProgress(sf, id, "rendering", "Rendering 180 frames"); await progressShown(page, "Rendering a new version");
   await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 7 * 60000; });
   await need(until(async () => /^No update for/.test(await text(page, "#steps .pdetail")), 4000), "the line “No update for N min”"); await sleep(300); await settle(page);
-  await E(3)(page, "no-update-for-7-min", "Claude's last report is seven minutes old: the detail turns orange and adds “no update for 7 min”.", "Claude writing step “rendering”, then moving the page's clock 7 minutes on.");
+  await E(3)(page, "no-update-for-7-min", "Claude's last report is seven minutes old (“7 min ago” beside the stage): the detail turns orange, says to check that session, then gives the last update.", "Claude writing step “rendering”, then moving the page's clock 7 minutes on.");
   await done(s, "stale");
 });
 

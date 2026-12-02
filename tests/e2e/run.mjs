@@ -687,7 +687,7 @@ try {
   await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 90000; });
   const quiet = await until(async () => { const g = await prog(); return /\d+ min ago/.test(g.time) ? g.detail : null; }, 3000);
   await page.evaluate(() => { Date.now = window.__realNow; });
-  check("A delivered review with no progress after a minute never asks whether the session is open", quiet && !/still open|session.*open/i.test(quiet) && /Delivered/.test(quiet), quiet);
+  check("A delivered review with no progress after a minute never asks whether the session is open, and ends with a full stop", quiet && !/still open|session.*open/i.test(quiet) && /Delivered/.test(quiet) && quiet.endsWith("."), quiet);
   const progress =(step, detail) => fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step, detail, at: new Date().toISOString() }));
   progress("received", "Read 2 notes");
   check("Claude's received step shows as Claude has it, with Sent filled in", await until(async () => { const g = await prog(); return g.name === "Claude has it" && g.detail === "Read 2 notes" && g.bars[0] === "done" && g.bars[1] === "cur"; }, 3000), JSON.stringify(await prog()));
@@ -705,7 +705,8 @@ try {
   await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 6 * 60000; });
   const stale = await until(async () => { const g = await prog(); return g.warn ? g.detail : null; }, 3000);
   await page.evaluate(() => { Date.now = window.__realNow; });
-  check("After five minutes without an update, the warning comes first, ahead of a long report", /^No update for 6 min · A report far longer/.test(stale || ""), String(stale));
+  check("After five minutes without an update, the warning and what to do come first, ahead of a long report, and the age shows only once",
+    /^No update since then\. Check that session: it may be busy or waiting for your OK\. Last update: A report far longer/.test(stale || "") && !/min/.test(stale), String(stale));
   progress("working", "Note 1 of 2: the box");
   check("Working shows what Claude is doing", await until(async () => (await prog()).detail === "Note 1 of 2: the box", 3000), JSON.stringify(await prog()));
   check("While Claude works, a menu bar item says so", await until(async () => (await sfState(page, "tray"))?.title === "Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));
@@ -1513,6 +1514,12 @@ try {
   check("When Claude says it's done but its new version hasn't opened, the last stage is still going and says it waits for that version, with no file path",
     await until(async () => { const g = await prog(); return g.name === "Claude says it's done" && g.detail === "Waiting for the new version to open." && JSON.stringify(g.bars) === JSON.stringify(["done", "done", "done", "done", "cur"]); }, 3000),
     JSON.stringify(await prog()));
+  // A minute on with no new version, it says what to do.
+  await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 61000; });
+  const notHere = await until(async () => { const g = await prog(); return g.detail.includes("Still not here") ? g.detail : null; }, 3000);
+  await page.evaluate(() => { Date.now = window.__realNow; });
+  check("A minute after Claude says it's done with no new version, it says to ask Claude to open it",
+    notHere === "Waiting for the new version to open. Still not here? Ask Claude to open it in Spotframe.", String(notHere));
   await openVideo(page, kB);
   await onScreen(kB);
   await page.click("#swBtn");
@@ -2190,8 +2197,10 @@ try {
       && reply.includes("\nTheir answer:\nThe blue one\n") && reply.includes(`~/.spotframe/reviews/${reviewIdFor(CLIP)}/`), String(reply));
   check("The note that changed since the last Send goes with it, after the answer and apart from it",
     !!reply && reply.indexOf("The blue one") < reply.indexOf("[new]") && /\nThe notes changed too since the last Send/.test(reply) && /- \[new\] .*one more/.test(reply), String(reply));
-  check("After the reply the round waits on Claude again, not on you",
-    await until(async () => (await stepsNow())?.startsWith("Sent | ") && (await page.getAttribute("#msgText", "placeholder")) !== "Reply to Claude…", 3000), String(await stepsNow()));
+  const barsNow = () => page.$$eval("#steps .bars i", (is) => is.map((i) => i.className));
+  check("After the reply the round waits on Claude again, not on you, with the stages Claude had reached still filled",
+    await until(async () => (await stepsNow()) === "Reply sent | Waiting for Claude to carry on" && JSON.stringify(await barsNow()) === JSON.stringify(["done", "done", "done", "cur", ""]) && (await page.getAttribute("#msgText", "placeholder")) !== "Reply to Claude…", 3000),
+    `${await stepsNow()} ${JSON.stringify(await barsNow())}`);
   // A reply alone lists no notes.
   fs.writeFileSync(going, JSON.stringify({ step: "error", detail: "And the font?" }));
   await until(async () => (await stepsNow()) === "Claude needs you | And the font?", 3000);

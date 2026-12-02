@@ -29,7 +29,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 
 ## Rounds
 
-A round is one review's trip to Claude and back. `S.rounds` holds one record per review that is out with Claude, on screen or not: `{ id, name, path, phase, via, since, report, stage, answer, said, prompt, before }` (`said`: the message sent with it, shown above the progress as "You said"). Every change goes through `roundEvent(id, event)`, which runs the pure `nextRound(was, event)`, saves, makes the side effects (`roundEffects`: notifications) and redraws (`renderRounds`: the progress under Send, the ready bar, the menu bar item, the switcher). Opening another video changes no record: a round goes on until its new version opens. The screen shows `shownRound()`: the record of the video on screen, or, until something is sent from a new version, the record of the review it answers.
+A round is one review's trip to Claude and back. `S.rounds` holds one record per review that is out with Claude, on screen or not: `{ id, name, path, phase, via, since, report, stage, reply, answer, said, prompt, before }` (`said`: the message sent with it, shown above the progress as "You said"; `reply`: the Send was an answer to Claude's question, so the stages Claude reached stay filled under "Reply sent"). Every change goes through `roundEvent(id, event)`, which runs the pure `nextRound(was, event)`, saves, makes the side effects (`roundEffects`: notifications) and redraws (`renderRounds`: the progress under Send, the ready bar, the menu bar item, the switcher). Opening another video changes no record: a round goes on until its new version opens. The screen shows `shownRound()`: the record of the video on screen, or, until something is sent from a new version, the record of the review it answers.
 
 | Phase | Means |
 |---|---|
@@ -41,7 +41,7 @@ A round is one review's trip to Claude and back. `S.rounds` holds one record per
 
 | Event | From | Does |
 |---|---|---|
-| `send` | any | `sending`, `since` now |
+| `send(reply)` | any | `sending`, `since` now; a reply keeps the `stage` Claude reached |
 | `sent(via)` | `sending` | `out`. At start, a Send a reload or quit cut off counts as sent (`via` unknown) |
 | `sendFailed(here)` | `sending` | back to `before` on screen; ended off screen |
 | `report(pr)` | `out` … `opened` | ignored if older than `since` or already seen; otherwise the phase its step names |

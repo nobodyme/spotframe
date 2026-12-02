@@ -1369,7 +1369,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const live = was && was.phase !== "waiting" ? was : null;
     switch (ev.type) {
       // Send pressed. A new version waiting in the bar for this review stays there.
-      case "send": return { id: ev.id, name: ev.name, path: ev.path, phase: "sending", via: live ? live.via : null, since: ev.at, report: null, stage: 0, answer: was ? was.answer : null, said: ev.said || null, before: was };
+      // A reply to Claude's question carries on the round: the stages Claude reached stay.
+      case "send": return { id: ev.id, name: ev.name, path: ev.path, phase: "sending", via: live ? live.via : null, since: ev.at, report: null, stage: ev.reply && live ? live.stage : 0, reply: !!ev.reply, answer: was ? was.answer : null, said: ev.said || null, before: was };
       // The comment was accepted (code), or done.json written for a session waiting on it (copy).
       case "sent": return was && was.phase === "sending" ? { ...was, phase: phaseOf(was.report), via: ev.via, prompt: ev.prompt || null, before: null } : was;
       // Refused or unreachable: on screen, the round goes back to what it was; off screen, it ends.
@@ -2286,7 +2287,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const i = STEPS.findIndex((x) => x[0] === pr.step);
       // "error", or a step the app doesn't know, stays on the last stage it knew: Claude has the review, at least.
       if (i >= 0) cur = i; else { cur = Math.max(1, r.stage || 1); err = pr.step === "error"; }
-    }
+    } else if (r.reply) cur = Math.max(1, r.stage || 1);
     // Claude says its new version is ready, and it hasn't opened yet (once it opens, nothing shows here): the last
     // stage is still going. What Claude wrote (often a file path) isn't shown.
     const ready = STEPS[cur][0] === "ready";
@@ -2297,13 +2298,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       b.className = i < cur ? "done" : i === cur ? (err ? "err" : "cur") : "";
       b.title = STEPS[i][1];
     });
-    let d = ready ? "Waiting for the new version to open." : pr && pr.detail ? pr.detail : !pr ? "Waiting for Claude Code to pick it up" : "";
+    let d = ready ? "Waiting for the new version to open." : pr && pr.detail ? pr.detail : !pr ? (r.reply ? "Waiting for Claude to carry on" : "Waiting for Claude Code to pick it up") : "";
     let warn = false;
     // A comment that went out was handed to a session, so silence there means it hasn't reported yet (no guide, busy, or waiting on a prompt), not that it is closed.
-    if (!pr && age > 60000) { d = "Delivered to Claude Code, no update yet. Check that session: it may be busy or waiting for your OK"; warn = true; }
-    // The warning goes first: a long report is cut after three lines, and would take it out of sight.
-    else if (pr && !err && !ready && age > 300000) { d = `No update for ${Math.round(age / 60000)} min` + (d ? " · " + d : ""); warn = true; }
-    box.querySelector(".pname").textContent = err ? "Claude needs you" : ready ? "Claude says it's done" : STEPS[cur][1];
+    if (!pr && age > 60000) { d = "Delivered to Claude Code, no update yet. Check that session: it may be busy or waiting for your OK."; warn = true; }
+    // The warning goes first: a long report is cut after three lines, and would take it out of sight. The age is beside the stage.
+    else if (pr && !err && !ready && age > 300000) { d = "No update since then. Check that session: it may be busy or waiting for your OK." + (d ? " Last update: " + d : ""); warn = true; }
+    // Done, a minute ago, and the new version hasn't come: what to do.
+    else if (ready && age > 60000) { d += " Still not here? Ask Claude to open it in Spotframe."; warn = true; }
+    box.querySelector(".pname").textContent = err ? "Claude needs you" : ready ? "Claude says it's done" : !pr && r.reply ? "Reply sent" : STEPS[cur][1];
     box.querySelector(".ptime").textContent = ago(since);
     const det = box.querySelector(".pdetail"); det.textContent = d; det.classList.toggle("warn", warn);
     // Claude's question on the review on screen can be answered in the message box.
@@ -2408,7 +2411,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.sentAt = Date.now();
     // The screen follows this review's round from now on: the one it followed for the review this version answers ends.
     if (was && was.id !== rid) roundEvent(was.id, { type: "end" });
-    roundEvent(rid, { type: "send", name, path: S.video.path, at: S.sentAt, said: message });
+    roundEvent(rid, { type: "send", name, path: S.video.path, at: S.sentAt, said: message, reply: reply !== null });
     // review.json keeps the message for the whole round; a reply goes in its own comment.
     if (reply === null) S.message = message ? { text: message, at: new Date(S.sentAt).toISOString() } : null;
     S.lastSent = sentSnapshot();
