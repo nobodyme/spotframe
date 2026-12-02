@@ -1349,7 +1349,21 @@ try {
   progressA("ready", "New version sent");
   const vA2 = path.join(s.home, "v2", "a.mp4");
   fs.mkdirSync(path.dirname(vA2)); fs.copyFileSync(CLIP, vA2); fs.appendFileSync(vA2, Buffer.alloc(16));
+  // It arrives while a box is being dragged: the bar waits for the release, so the picture doesn't move under the box.
+  await focusStage(page);
+  await page.keyboard.press("n");
+  const boxFrom = await frameBox(page);
+  await page.mouse.move(boxFrom.x + boxFrom.width * 0.3, boxFrom.y + boxFrom.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(boxFrom.x + boxFrom.width * 0.5, boxFrom.y + boxFrom.height * 0.5, { steps: 4 });
   await claudeRequest(s.home, { path: vA2, previous: ridA });
+  await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.path === vA2 && j.state === "queued"; }, 3000);
+  await sleep(400);
+  check("A new version arriving while a box is dragged waits to show its bar, so the picture stays put under the box",
+    !(await visible(page, "#readyBar")) && Math.abs((await frameBox(page)).y - boxFrom.y) < 1, `bar ${await visible(page, "#readyBar")}, frame moved ${(await frameBox(page)).y - boxFrom.y}`);
+  await page.mouse.up();
+  check("The bar shows once the box is let go", await until(() => visible(page, "#readyBar"), 2000));
+  await page.keyboard.press("Escape");
   check("Its new version doesn't replace the video on screen; a bar offers to open it",
     await until(async () => (await text(page, "#readyText")) === "New version of a.mp4 is ready (v2)" && (await visible(page, "#readyBar")), 3000)
       && !(await visible(page, "#confirm")) && (await text(page, "#fileLabel")).includes("b.mp4"), await text(page, "#readyBar"));
