@@ -2147,14 +2147,18 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function skipSetup() { lsSet("fn:setupSkip", skipKey()); renderStart(); }
   // Opening the sheet reads the setup again, so it reflects settings changed since Spotframe started.
   // One sheet at a time: the shortcuts sheet closes when this one opens, and this one when that opens.
-  const openSetup = async () => { await refreshSetup(); $("skillPreview").textContent = SKILL; overlay({ kind: "setup", focus: () => $("setupWrite").focus() }); };
+  // Not now and Esc both skip a setup that isn't done; Allow and Done close it with "done".
+  const openSetup = async () => {
+    await refreshSetup(); $("skillPreview").textContent = SKILL;
+    overlay({ kind: "setup", focus: () => $("setupWrite").focus(), close: (r) => { if (r === "cancel" && S.setup && S.setup.state !== "ready") skipSetup(); } });
+  };
   const toggleMore = (btn, box) => () => { box.hidden = !box.hidden; btn.setAttribute("aria-expanded", String(!box.hidden)); btn.textContent = btn.textContent.replace(/[›‹]$/, box.hidden ? "›" : "‹"); };
   $("scriptMore").onclick = toggleMore($("scriptMore"), $("scriptExplain"));
   $("guideMore").onclick = toggleMore($("guideMore"), $("skillPreview"));
   $("setupBtn").onclick = openSetup;
-  $("setupClose").onclick = () => { overlay(null); if (S.setup && S.setup.state !== "ready") skipSetup(); };
+  $("setupClose").onclick = () => overlay(null);
   $("setupWrite").onclick = async () => {
-    if (S.setup && S.setup.state === "ready") { overlay(null); return; }
+    if (S.setup && S.setup.state === "ready") { overlay(null, "done"); return; }
     try {
       // Check the settings first, so a file we won't touch leaves nothing half set up.
       const st = await readSettings();
@@ -2167,7 +2171,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         settings.permissions.allow = [...(settings.permissions.allow || []), ...add];
         await S.fs.writeFile(SETTINGS_PATH, JSON.stringify(settings, null, 2) + "\n", "utf8");
       }
-      await refreshSetup(); overlay(null); toast("Claude Code is set up for Spotframe. Sessions you start from now on use it.");
+      await refreshSetup(); overlay(null, "done"); toast("Claude Code is set up for Spotframe. Sessions you start from now on use it.");
     } catch (e) { $("setupState").textContent = "Couldn't write it: " + errText(e); }
   };
 

@@ -1216,6 +1216,13 @@ try {
   const [q1, q2, q3] = ["ask.mp4", "ask-v2.mp4", "ask-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); return f; });
   const asked = () => readJSON(path.join(s.home, ".spotframe/status.json"));
   const claudeAsks = (file, of) => fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: file, previous: reviewIdFor(of) }));
+  // Esc on the setup sheet is the same as its Not now button: the sheet closes and the skipped setup is remembered.
+  await clickMenu(page, ["Help", "Set Up Claude Code…"]);
+  await until(() => visible(page, "#setup"), 2000);
+  await page.keyboard.press("Escape");
+  check("Esc on the setup sheet is Not now: it closes and the skipped setup is remembered",
+    await until(async () => !(await visible(page, "#setup")), 1000) && !!(await page.evaluate(() => localStorage.getItem("fn:setupSkip"))),
+    `sheet ${await visible(page, "#setup")}, skip ${await page.evaluate(() => localStorage.getItem("fn:setupSkip"))}`);
   await openVideo(page, q1);
   await page.evaluate(() => { document.getElementById("v").currentTime = 0.5; });
   await sleep(300);
