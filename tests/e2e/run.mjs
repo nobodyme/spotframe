@@ -1061,6 +1061,10 @@ try {
   check("A round on another video still notifies when Claude needs you",
     await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on a.mp4: Which intro cut?"), 3000), JSON.stringify(await sfState(page, "notifications")));
   check("The file name's badge counts the videos that need you", await until(async () => (await visible(page, "#needBadge")) && (await text(page, "#needBadge")) === "1", 3000), await text(page, "#needBadge"));
+  const badgeAt = () => page.evaluate(() => { const b = document.getElementById("needBadge"), n = document.getElementById("fileLabel").getBoundingClientRect(), c = document.querySelector("#swBtn svg").getBoundingClientRect(), r = b.getBoundingClientRect();
+    return { onChevron: r.left >= c.left - 1 && r.left < c.right && r.right > n.right, tip: b.title }; });
+  check("The badge sits on the switcher's chevron, not beside the name of the video on screen, and says what it counts",
+    await until(async () => { const g = await badgeAt(); return g.onChevron && g.tip === "1 video needs you"; }, 2000), JSON.stringify(await badgeAt()));
   await page.click("#swBtn");
   check("The switcher lists the blocked video under Needs you, and the one on screen under Yours",
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Needs you", "a.mp4 | Claude needs you: “Which intro cut?”", "# Yours", "b.mp4 | On screen · 1 note not sent"]), 2000), JSON.stringify(await swRows()));
@@ -1085,7 +1089,7 @@ try {
   fs.mkdirSync(path.dirname(vA2)); fs.copyFileSync(CLIP, vA2); fs.appendFileSync(vA2, Buffer.alloc(16));
   fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: vA2, previous: ridA }));
   check("Its new version doesn't replace the video on screen; a bar offers to open it",
-    await until(async () => (await text(page, "#readyText")) === "Claude's new version of a.mp4 is ready." && (await visible(page, "#readyBar")), 3000)
+    await until(async () => (await text(page, "#readyText")) === "New version of a.mp4 is ready" && (await visible(page, "#readyBar")), 3000)
       && !(await visible(page, "#confirm")) && (await text(page, "#fileLabel")).includes("b.mp4"), await text(page, "#readyBar"));
   check("The bar sits above the video and pushes it down rather than covering it",
     await page.evaluate(() => { const bar = document.getElementById("readyBar").getBoundingClientRect(), f = document.getElementById("frame").getBoundingClientRect(); return bar.bottom <= f.top && f.top - bar.bottom <= 16; }),
@@ -1099,7 +1103,7 @@ try {
   await onScreen(vA);
   await sleep(1200);
   check("Opening the old version keeps its new version waiting in the bar",
-    (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "Claude's new version of a.mp4 is ready." && (await text(page, "#needBadge")) === "1" && (await stepsNow()) === null,
+    (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "New version of a.mp4 is ready" && (await text(page, "#needBadge")) === "1" && (await stepsNow()) === null,
     `bar: ${await text(page, "#readyBar")} / badge: ${await text(page, "#needBadge")} / progress: ${await stepsNow()}`);
   await openVideo(page, vB);
   await onScreen(vB);
@@ -1272,12 +1276,12 @@ try {
   const kD2 = path.join(s.home, "v2", "kd.mp4");
   fs.writeFileSync(kD2, Buffer.alloc(5000, 7));
   fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: kD2, previous: reviewIdFor(kD) }));
-  await until(async () => (await text(page, "#readyText")) === "Claude's new version of kd.mp4 is ready.", 3000);
+  await until(async () => (await text(page, "#readyText")) === "New version of kd.mp4 is ready", 3000);
   await page.click("#readyBtn");
   await until(async () => (await text(page, "#toast")).startsWith("Couldn't open kd.mp4"), 4000);
   await sleep(1200);
   check("An Open from the bar that fails keeps offering that new version in the bar",
-    (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "Claude's new version of kd.mp4 is ready.", `${await text(page, "#toast")} / bar: ${await visible(page, "#readyBar")}`);
+    (await visible(page, "#readyBar")) && (await text(page, "#readyText")) === "New version of kd.mp4 is ready", `${await text(page, "#toast")} / bar: ${await visible(page, "#readyBar")}`);
   // Another session opens a first render, which answers no review, while a round you sent is on screen.
   await typedNote(page, "b goes too");
   await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
@@ -1561,7 +1565,7 @@ try {
   check("File → Open Video… with a half-written note asks first", (await confirmDialog(page))?.title === "Open another video?");
   claudeAsks(q2, q1);
   check("Claude's new version doesn't replace a dialog you opened: it waits in the bar",
-    await until(() => asked()?.state === "queued", 3000) && (await text(page, "#cfTitle")) === "Open another video?" && (await text(page, "#readyBar")).includes("ask-v2.mp4"),
+    await until(() => asked()?.state === "queued", 3000) && (await text(page, "#cfTitle")) === "Open another video?" && (await text(page, "#readyText")) === "New version of ask.mp4 is ready",
     `${await text(page, "#cfTitle")} / ${JSON.stringify(asked())} / ${await text(page, "#readyBar")}`);
   await page.click("#cfCancel");
   // Claude asks again with the note still half written; finishing the note under the dialog changes what it says:
@@ -1645,7 +1649,13 @@ try {
   await openVideo(page, o3);
   check("A video you open while Claude's new version is still loading is the one that opens", await onScreen(o3), await page.evaluate(() => document.getElementById("fileLabel").title));
   check("Claude's new version isn't lost: it waits in the bar, and Claude is told",
-    await until(async () => (await text(page, "#readyText")) === "Claude's new version of one-v2.mp4 is ready." && answer()?.state === "queued", 4000), `${await text(page, "#readyBar")} / ${JSON.stringify(answer())}`);
+    await until(async () => (await text(page, "#readyText")) === "New version of one-v2.mp4 is ready" && answer()?.state === "queued", 4000), `${await text(page, "#readyBar")} / ${JSON.stringify(answer())}`);
+  // A second new version waits too: the bar names the latest, and the count of the others opens the switcher.
+  inbox({ path: o4, previous: "elsewhere-review" });
+  check("With two new versions waiting, the bar's count of the others opens the switcher",
+    await until(async () => (await text(page, "#readyText")) === "New version of after.mp4 is ready (1 more)", 3000)
+      && await page.click("#readyText button").then(() => until(() => visible(page, "#swPop"), 2000), () => false), `${await text(page, "#readyText")} / switcher ${await visible(page, "#swPop")}`);
+  await page.keyboard.press("Escape");
   inbox({ path: o4, previous: null });
   check("Spotframe goes on answering Claude after two opens overlapped", await until(() => answer()?.state === "loaded" && answer().path === o4, 5000), JSON.stringify(answer()));
   // A video Claude opens is overtaken, still loading, by one you open. That isn't an error to show you, and the

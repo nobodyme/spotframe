@@ -58,7 +58,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .sw { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px 0 9px; border-radius: 7px; color: var(--t2); font-weight: 500; min-width: 0; -webkit-app-region: no-drag; app-region: no-drag; }
 .sw:hover, .sw[aria-expanded="true"] { background: var(--raised); }
 .sw svg { flex: none; }
-.need { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--warn); color: #1a0b03; font: 600 10.5px/1 var(--sans); }
+/* The count of videos that need you sits on the chevron that opens their list, not beside the name of the one on screen. */
+.sw .chev { position: relative; display: grid; }
+.sw:has(.need:not([hidden])) { padding-right: 17px; }
+.need { position: absolute; left: 8px; top: -10px; display: inline-grid; place-items: center; min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--warn); color: #1a0b03; font: 600 10px/1 var(--sans); box-shadow: 0 0 0 2px var(--base); }
 .pop.swpop { left: -2px; right: auto; top: 40px; width: 430px; padding: 6px; gap: 2px; }
 .swpop .vgroup { font: 600 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--t3); padding: 9px 10px 5px; margin: 0; }
 .swpop .vrow { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; text-align: left; width: 100%; box-sizing: border-box; }
@@ -168,6 +171,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .banner:not([hidden]) ~ .toast, .banner.ready:not([hidden]) ~ .toast { top: 58px; }
 .banner:not([hidden]) ~ .banner.ready:not([hidden]) ~ .toast { top: 116px; }
 .banner.ready { color: var(--t1); }
+.banner.ready .more { font-size: inherit; }
 .banner { order: -1; align-self: stretch; flex: none; z-index: 19; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(42,42,46,.96); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px var(--bd2); border-radius: 9px; padding: 8px 8px 8px 12px; font-size: 12px; color: var(--t2); }
 
 /* Deck */
@@ -353,7 +357,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   <header class="top">
     <div class="l"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M1.6 5.6V3.2a1.6 1.6 0 0 1 1.6-1.6h2.4M12.4 1.6h2.4a1.6 1.6 0 0 1 1.6 1.6v2.4M16.4 12.4v2.4a1.6 1.6 0 0 1-1.6 1.6h-2.4M5.6 16.4H3.2a1.6 1.6 0 0 1-1.6-1.6v-2.4" stroke="#9b6bff" stroke-width="1.7" stroke-linecap="round"/><path d="M7 5.9v6.2a.5.5 0 0 0 .76.43l5.06-3.1a.5.5 0 0 0 0-.86L7.76 5.47A.5.5 0 0 0 7 5.9z" fill="#f2f2f3"/></svg>Spotframe</div>
     <div class="mid" id="fileBox" hidden>
-      <button class="sw" id="swBtn" aria-haspopup="menu" aria-expanded="false" title="Switch video (⌘P)"><span class="name" id="fileLabel"></span><span class="need" id="needBadge" hidden></span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="sw" id="swBtn" aria-haspopup="menu" aria-expanded="false" title="Switch video (⌘P)"><span class="name" id="fileLabel"></span><span class="chev"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="need" id="needBadge" hidden></span></span></button>
       <span class="chip" id="roundChip" hidden></span>
       <div class="pop swpop" id="swPop" hidden role="menu" aria-label="Your videos"></div>
     </div>
@@ -1178,7 +1182,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       case "watch":
         return was || { id: ev.id, name: ev.name, path: ev.path, phase: "opened", via: "code", since: ev.at, report: null, stage: 0, answer: null, before: null };
       // Claude's new version, for a review that isn't on screen: it waits in the bar. A newer one replaces it.
-      case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, at: ev.at } };
+      // "of" is the name of the video the review was on.
+      case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, of: ev.of, at: ev.at } };
       // Claude's new version of the review opened: the round is over, and nothing waits in the bar for it. A late Send (notes sent from the dialog that
       // asked first) went after Claude rendered it, so that round goes on, shown under the new version.
       case "answerOpened":
@@ -1200,7 +1205,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   function roundEffects(was, now, ev) {
     if (ev.type === "report" && now && now.phase === "blocked" && now !== was) notify(`Claude needs you on ${now.name}: ${now.report.detail || "open Spotframe to see what it needs"}`);
-    if (ev.type === "answer") notify(`New version of ${ev.name} is ready.`);
+    if (ev.type === "answer") notify(`New version of ${ev.of} is ready.`);
   }
   async function pollRounds() {
     for (const r of S.rounds.filter((x) => x.phase !== "sending" && x.phase !== "waiting")) {
@@ -1213,15 +1218,27 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     renderRounds();
   }
   async function offerReady(path, prev) {
-    roundEvent(prev, { type: "answer", path, name: basename(path), at: Date.now() });
+    // The bar says which video this is a new version of: the one the review was on.
+    const p = await S.fs.readFile(dirOf(prev) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
+    roundEvent(prev, { type: "answer", path, name: basename(path), of: p && p.video ? p.video.name : basename(path), at: Date.now() });
     await writeStatus({ state: "queued", path, review: prev, message: "the person is on another video; Spotframe offers this one to open when they're ready" });
   }
+  // The latest new version waiting, and how many others wait: that count opens the switcher, which lists them.
+  let readySig = "";
   function renderReady() {
     const all = waitingRounds(), r = all[all.length - 1];
     $("readyBar").hidden = !r;
     if (!r) return;
-    $("readyText").textContent = `Claude's new version of ${r.answer.name} is ready.` + (all.length > 1 ? ` (${all.length - 1} more)` : "");
     $("readyBtn").onclick = () => openReady(r);
+    const sig = r.answer.of + "|" + all.length;
+    if (sig === readySig) return;
+    readySig = sig;
+    const t = $("readyText"); t.textContent = `New version of ${r.answer.of} is ready`;
+    if (all.length > 1) {
+      const more = el("button", "more", `${all.length - 1} more`); more.title = "Show them all";
+      more.onclick = () => toggleSwitch();
+      t.append(" (", more, ")");
+    }
   }
   // A version answers the video on screen when it replies to that video's review, or is a newer answer to the
   // review the version on screen answers (a second render of the same round, after a late note).
@@ -1272,6 +1289,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function refreshSwitch() {
     const n = needsYou().length;
     $("needBadge").hidden = !n; $("needBadge").textContent = n ? String(n) : "";
+    $("needBadge").title = n ? `${plural(n, "video")} need${n === 1 ? "s" : ""} you` : "";
     if (S.overlay && S.overlay.kind === "switch") renderSwitch();
   }
   async function switchRows() {
