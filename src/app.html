@@ -983,7 +983,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     fit(); drawBox(undefined); showTime(); updateTarget();
     stage.focus({ preventScroll: true });
     if (next.linked) save();
-    renderSkill();
+    renderSkill(); renderRoute();
     // A version nothing was sent from watches the review it answers: Claude's reports on it newer than this open
     // show, as Claude works on a note sent after it rendered this version.
     if (S.previous && !S.sentAt) roundEvent(S.previous.review, { type: "watch", name: S.video.name, path: S.video.path, at: Date.now() });

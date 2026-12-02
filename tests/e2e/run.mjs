@@ -1340,6 +1340,8 @@ try {
   check("Picking it brings it back where you left it: same frame, its note, no dialog",
     await until(async () => (await text(page, "#fileLabel")).includes("b.mp4") && (await text(page, "#tcNow")) === "00:02:15" && (await noteCount(page)) === 1, 4000) && !(await visible(page, "#confirm")),
     `${await text(page, "#fileLabel")} ${await text(page, "#tcNow")} ${await noteCount(page)} notes`);
+  check("Send's destination follows the video on screen at once: b.mp4 has no session of its own",
+    await until(async () => (await text(page, "#routeLabel")) === "Sends to Claude Code", 2000), await text(page, "#routeLabel"));
   // a.mp4's new version was left before its earlier note was checked, so it still waits on you.
   await page.click("#swBtn");
   check("A new version left before its earlier notes were checked stays in the switcher, with how many are left",
