@@ -17,7 +17,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 
 | Direction | How |
 |---|---|
-| Claude → app | Claude runs the helper (`spotframe.sh open`), which writes `~/.spotframe/open.json` with a video path; the app opens it and answers in `status.json`: `loaded`, `queued` (waiting in the bar), `asking` (a dialog asks you first) or `error` |
+| Claude → app | Claude runs the helper (`spotframe.sh open`), which writes `~/.spotframe/open.json` with a video path; the app answers in `status.json` (`loading` or `copying` on the way, then `loaded`, `queued` (waiting in the bar), `asking` (a dialog asks you first) or `error`) and removes `open.json`. Only these requests are answered: an open from the bar, the switcher or the person's own pick writes nothing there |
 | App → Claude | Send posts a review comment on the artifact; the platform delivers it to the attached Claude Code session. A second Send says what changed since the one before: notes marked `[new]` or `[edited]`, and the deleted ones under "Withdrawn since the last Send". With no session attached: `done.json` for a session running the helper's wait, and a copied prompt |
 | Notes | `~/.spotframe/reviews/<video>-<size>/review.json` and `frames/*.jpg`. A new version's review names the one it answers (`previous`) and copies that one's notes not yet marked fixed (`carried`, each with `from`: the review that has its frame), so a note is listed under Last render until it's fixed, however many rounds that takes. `lastSent` is what the last Send contained (each note's id, timecode and first words), so the next Send can name the notes deleted since |
 | Progress | Claude writes `reviews/<id>/progress.json`; the app shows it under Send as a five-part bar and a line for the current stage. A new version you haven't sent anything from yet also shows reports on the review it answers, once they're newer than it: that's Claude working on a note sent after it rendered that version |
@@ -58,6 +58,16 @@ At most one dialog, sheet or popover is open, and `S.overlay` says which: `null`
 `ask({ title, body, ok, danger, send, focus })` opens the confirm dialog and returns a promise of the answer: `"ok"`, `"send"`, `"cancel"` (Cancel, Esc, or its video leaving the screen) or `"replaced"`. `confirmDelete`, `askOpen` and `clearOldReviews` just await it; the three buttons are wired once. `askOpen` also sets `claude` (Claude's video raised it, so Claude is owed an answer), `settled` (the promise of that answer, which `tick` awaits before announcing the next question) and `refill` (`render()` calls it, so the dialog says what is true after a note is saved under it).
 
 `overlayKey` is the first thing the document keydown handler asks. A modal swallows every key, closes on Esc and keeps Tab inside; the switcher takes its arrows; Esc closes a popover. One `pointerdown` listener closes a popover when the click is outside it and its button. Under a modal the Mac menu's items do nothing (the two Help sheets still swap), and Claude's new version never replaces a modal the person opened: it waits in the ready bar.
+
+## Opening a video
+
+Every open goes through `openVideo(req)`: `req` is `{ path | file, name, previous, by, sent }`, `by` is `"claude"` (from `open.json`) or `"person"` (Open Video…, a drop, Open Recent, a switcher row, the bar's Open). The order of intent decides: `openVideo` numbers the request when it's made, and one requested later overtakes one still loading. The open has three parts:
+
+- `buildScreen(req)` reads everything the new screen needs (the file, a review copy if it needs one, the frame rate, `review.json`, the review it answers) and writes to nothing global, so a half-open screen can't exist.
+- Then, if a note was written while it loaded (`req.draftSeen` is the text when it was requested), `ask()` asks before it's lost.
+- `commitScreen(next)` is one synchronous block: it leaves the old screen (an open edit saved, its place remembered) and assigns the new one. `S.screenN` counts the screens: code that awaits and then touches the screen keeps the number and checks it afterwards. `S.playerN` is the screen whose video the player has loaded; until then there is no place to remember.
+
+`finishOpen(req, out)` says how it ended, once: `loaded`, `overtaken`, `kept` (the person kept the video on screen) or `error`. It writes the final answer in `status.json` only for `by: "claude"`, puts a new version that didn't open in the bar (`roundEvent(previous, answer)`), toasts a failure and drops rows whose file is gone. `S.opening` is the open in progress. A file waiting in the bar opens as that new version however it's opened. `tick` doesn't wait for an open, so Claude's progress and requests are read while a video loads.
 
 ## Note taking
 

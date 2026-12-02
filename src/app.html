@@ -559,7 +559,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     note: NO_NOTE, edit: null, sel: null, compare: false, urls: {}, fps: DEFAULT_FPS, fpsKnown: false,
     // Read-only, for code outside note taking: "idle", "draw" (aiming or dragging) or "compose" (writing).
     get mode() { return { none: "idle", aiming: "draw", dragging: "draw", writing: "compose" }[this.note.kind]; },
-    busy: false, strip: null, stripToken: 0, screenN: 0, playerN: 0,
+    strip: null, stripToken: 0, screenN: 0, playerN: 0, opening: null,
     overlay: null,
   };
   const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
@@ -690,26 +690,131 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       });
     } finally { probe.removeAttribute("src"); probe.load(); URL.revokeObjectURL(url); }
   }
-  // Only the latest open goes on. One overtaken by another (Claude's new version arriving as you pick a file) stops
-  // before it touches the screen, and the two videos don't end up mixed on screen.
-  let opening = 0;
-  const overtaken = () => Object.assign(new Error("another video opened at the same moment."), { code: "OVERTAKEN" });
-  async function openBlob(blob, meta) {
-    const token = ++opening;
-    toast("Opening " + meta.name + "…", 60000);
-    const next = await buildScreen(blob, meta);
-    if (token !== opening) throw overtaken();
-    commitScreen(next);
+  // Every open goes through openVideo(req), req = { path | file, name, previous, by: "claude" | "person", sent }: a file
+  // on disk or one dropped on the window; the review it answers, if any; who asked for it (only Claude's requests, from
+  // open.json, are answered in status.json); and whether notes were sent first from the dialog that asked.
+  // The order of intent decides: an open requested later overtakes one still loading, whichever file finishes first.
+  // S.opening is the open in progress, { n, req }, or null. Resolves once Claude has been told it's loading.
+  let openN = 0;
+  function openVideo(req) {
+    const n = ++openN, mine = () => n === openN;
+    // The file that waits in the bar is Claude's new version, however it's opened.
+    const waiting = !req.previous && req.path && waitingRounds().find((r) => r.answer.path === req.path);
+    if (waiting) req.previous = waiting.id;
+    // Notes sent from the dialog ("Send notes first") went to the review this version answers after Claude rendered it,
+    // so that round isn't over: the new version goes on following it from that Send.
+    req.late = !!req.sent && req.previous === S.id;
+    // A note being written now was asked about already, if it had to be. One written while the file loads wasn't.
+    req.draftSeen = hasDraft() ? $("cText").value : null;
+    S.opening = { n, req };
+    showOpening("Opening " + req.name + "…");
+    const told = tellClaude(req, { state: "loading", path: req.path });
+    (async () => {
+      let out = "loaded", err = null;
+      try {
+        const next = await buildScreen(req, (text) => { if (mine()) showOpening(text); });
+        if (!mine()) out = "overtaken";
+        else if (hasDraft() && $("cText").value !== req.draftSeen) {
+          tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
+          const a = await ask(leaveQuestion(req));
+          out = !mine() ? "overtaken" : a === "ok" ? "loaded" : "kept";
+          // Kept: back to the note, where you were typing.
+          if (out === "kept" && hasDraft()) $("cText").focus();
+        }
+        if (out === "loaded") commitScreen(next);
+      } catch (e) { out = "error"; err = e; }
+      finishOpen(req, out, err, mine());
+    })();
+    return told;
+  }
+  // Asked when the video arrives, about a note written while it loaded. Keys typed into the note press none of its buttons.
+  const leaveQuestion = (req) => ({
+    title: req.previous ? "Open Claude's new version?" : req.by === "claude" ? `Claude sent ${req.name}. Open it?` : `Open ${req.name}?`,
+    body: "The note you're writing now will be lost.", ok: req.previous ? "Open new version" : "Open video", focus: $("confirm").firstElementChild,
+  });
+  // How an open ended, said once: on screen, to Claude if Claude asked for it, and in the lists. out is "loaded",
+  // "overtaken" (a later open took its place), "kept" (the person kept the video on screen) or "error".
+  function finishOpen(req, out, e, mine) {
+    if (mine) { S.opening = null; showOpening(null); }
+    if (out === "loaded") {
+      tellClaude(req, { state: "loaded", path: req.path, review: S.id });
+      if (req.by === "claude") toast("Claude opened " + req.name);
+      if (req.previous) {
+        // An earlier answer to the same review, left only with checks to make, is replaced by this one.
+        const map = loadMap("fn:pending");
+        for (const [id, u] of Object.entries(map)) if (id !== S.id && u.answers === req.previous && !u.unsent) delete map[id];
+        lsSet("fn:pending", JSON.stringify(map)); refreshSwitch();
+        // A video that answers a review is that review's new version, whatever was on screen before it.
+        roundEvent(req.previous, { type: "answerOpened", late: req.late, name: req.name, path: req.path, at: Date.now() });
+        const u = checkCounts().unmarked;
+        notify(`New version of ${req.name} is ready` + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
+      }
+      return;
+    }
+    // Claude's new version that didn't open now isn't lost: it waits in the bar.
+    if (out !== "error" && req.previous) return offerReady(req, out === "kept" ? KEPT : null);
+    if (out === "overtaken") return tellClaude(req, { state: "error", path: req.path, message: "another video opened at the same moment." });
+    if (out === "kept") return tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" });
+    tellClaude(req, { state: "error", path: req.path, message: errText(e) });
+    // A file that is gone leaves the lists that offer it: the switcher and File → Open Recent. Only the video's own
+    // file counts ("GONE"): "No such file" from ffmpeg or from reading the review copy is a different failure.
+    if (e && e.code === "GONE" && req.path) {
+      const map = loadMap("fn:pending"); for (const [id, u] of Object.entries(map)) if (u.path === req.path) delete map[id]; lsSet("fn:pending", JSON.stringify(map)); refreshSwitch();
+      lsSet("fn:recent", JSON.stringify(recentVideos().filter((r) => r.path !== req.path))); buildMenu();
+    }
+    // Errors read after "Couldn't open <name>: ", in the app and in what Claude reads from status.json.
+    toast(`Couldn't open ${req.name}: ${errText(e)}`, 7000);
+  }
+  // What an open in progress says, while it's the latest one.
+  let openingText = "";
+  function showOpening(text) {
+    if (text) toast(text, 600000);
+    else if (openingText && $("toast").textContent === openingText) $("toast").hidden = true;
+    openingText = text || "";
+  }
+  // The video's bytes in a form the app can play: the file itself, or, for one too big to read here or in a format the app
+  // can't play, an H.264 review copy that ffmpeg makes in ~/.spotframe/copies/. The review keeps the original's name, size
+  // and path, so Claude still edits the source.
+  async function loadVideo(req, say) {
+    const copied = async (src, id, name) => {
+      tellClaude(req, { state: "copying", path: req.path, message: "making a playable review copy" });
+      const blob = new Blob([await S.fs.readFile(await reviewCopy(src, id, name, say))], { type: "video/mp4" });
+      return { blob, dims: await playable(blob) };
+    };
+    if (req.file) {
+      const f = req.file, meta = { name: f.name, size: f.size, path: null };
+      try { return { meta, blob: f, dims: await playable(f) }; }
+      catch (e) { if (e.code !== "UNPLAYABLE" || !(S.desk && S.desk.childProcess)) throw e; }
+      const id = reviewId(f.name, f.size), ext = (f.name.split(".").pop() || "video").toLowerCase();
+      const src = (await S.desk.os.homedir()) + `/.spotframe/copies/${id}-source.${ext}`;
+      await S.fs.mkdir(COPIES, { recursive: true });
+      await S.fs.writeFile(src, new Uint8Array(await f.arrayBuffer()));
+      try { return { meta, ...(await copied(src, id, f.name)) }; }
+      finally { S.fs.rm(src, { force: true }).catch(() => {}); }
+    }
+    let st;
+    try { st = await S.fs.stat(req.path); }
+    catch (e) { if (e.code !== "ENOENT" && !errText(e).startsWith("ENOENT")) throw e; throw Object.assign(new Error("it isn't at that path any more. It may have been moved or deleted."), { code: "GONE" }); }
+    if (st.isDirectory) throw Object.assign(new Error("it's a folder, not a video file."), { code: "FOLDER" });
+    const meta = { name: basename(req.path), size: st.size, path: req.path }, ext = (req.path.split(".").pop() || "").toLowerCase();
+    let bytes = null;
+    try { bytes = await S.fs.readFile(req.path); } catch (e) { if (!errText(e).startsWith("EFBIG")) throw e; }
+    if (bytes) {
+      const blob = new Blob([bytes], { type: MIME[ext] || "video/mp4" });
+      try { return { meta, blob, dims: await playable(blob) }; } catch (e) { if (e.code !== "UNPLAYABLE") throw e; }
+    }
+    return { meta, ...(await copied(req.path, reviewId(meta.name, meta.size), meta.name)) };
   }
   // Everything the screen shows for a video, read before anything on it changes: the file tried in a throwaway player,
   // its frame rate, its review and the review it answers. Writes nothing, so nothing is half open while it reads.
-  async function buildScreen(blob, meta) {
-    const dims = await playable(blob), rate = await frameRate(blob), fps = rate || DEFAULT_FPS;
+  async function buildScreen(req, say) {
+    const { meta, blob, dims } = await loadVideo(req, say);
+    const rate = await frameRate(blob), fps = rate || DEFAULT_FPS;
     const id = reviewId(meta.name, meta.size);
     let data = null;
     try { data = JSON.parse(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
     catch (e) { if (!errText(e).startsWith("ENOENT")) console.warn(e); }
-    const previousId = meta.previous || null;
+    const previousId = req.previous || null;
     let previous = (data && data.previous) || null, prev = null, prevError = null;
     let skill = data && "skill" in data ? data.skill : defaultSkill();
     const linked = !!previousId && previousId !== id && (!previous || previous.review !== previousId);
@@ -755,7 +860,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // What needs the player's own copy of the video waits for it: the marks, the filmstrip, and the place you left it at.
     v.onloadedmetadata = () => { if (n !== S.screenN) return; S.playerN = n; fit(); showTime(); renderMarks(); buildStrip(); restorePlace(); };
     v.src = URL.createObjectURL(next.blob);
-    $("toast").hidden = true;
     $("empty").hidden = true; frame.hidden = false; $("composer").hidden = false;
     const name = S.video.name.replace(/\.[^.]+$/, ""), ext = S.video.name.slice(name.length);
     $("fileBox").hidden = false;
@@ -848,27 +952,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (o && o.btn && !e.target.closest(`#${o.el}, #${o.btn}`)) overlay(null);
   });
 
-  let preConfirmed = false;
-  async function openPicked(file, viaPicker) {
+  // A file dropped on the window, or picked in the browser's own file chooser (Open video… asked first, if it had to).
+  function openPicked(file, viaPicker) {
     if (!file) return;
     if (!file.type.startsWith("video/") && !/\.(mp4|m4v|mov|webm)$/i.test(file.name)) { toast("That isn't a video file."); return; }
-    const skip = viaPicker && preConfirmed; preConfirmed = false;
-    (skip ? (go) => go() : (go) => askOpen(file.name, go))(async () => {
-      const meta = { name: file.name, size: file.size, path: null };
-      try { await openBlob(file, meta); }
-      catch (e) {
-        if (e.code !== "UNPLAYABLE" || !(S.desk && S.desk.childProcess)) { openFailed(file.name)(e); return; }
-        try {
-          const id = reviewId(file.name, file.size), ext = (file.name.split(".").pop() || "video").toLowerCase();
-          const src = (await S.desk.os.homedir()) + `/.spotframe/copies/${id}-source.${ext}`;
-          await S.fs.mkdir(COPIES, { recursive: true });
-          await S.fs.writeFile(src, new Uint8Array(await file.arrayBuffer()));
-          const copy = await reviewCopy(src, id, file.name);
-          S.fs.rm(src, { force: true }).catch(() => {});
-          await openBlob(new Blob([await S.fs.readFile(copy)], { type: "video/mp4" }), meta);
-        } catch (e2) { openFailed(file.name)(e2); }
-      }
-    });
+    const go = () => openVideo({ file, name: file.name, by: "person" });
+    if (viaPicker) go(); else askOpen(file.name, go);
   }
 
   /* ---------- deleting notes ---------- */
@@ -999,46 +1088,18 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   new ResizeObserver(() => drawStrip()).observe(seekEl);
 
   /* ---------- inbox: videos Claude sends ---------- */
-  async function writeStatus(obj) {
-    try { await S.fs.mkdir(ROOT, { recursive: true }); await S.fs.writeFile(STATUS, JSON.stringify({ ...obj, at: new Date().toISOString() }), "utf8"); }
-    catch (e) { console.warn(e); }
+  // Claude hears only about the opens it asked for through open.json, one answer after another.
+  let statusQ = Promise.resolve();
+  function writeStatus(obj) {
+    const text = JSON.stringify({ ...obj, at: new Date().toISOString() });
+    return (statusQ = statusQ.then(async () => {
+      try { await S.fs.mkdir(ROOT, { recursive: true }); await S.fs.writeFile(STATUS, text, "utf8"); }
+      catch (e) { console.warn(e); }
+    }));
   }
+  const tellClaude = (req, obj) => (req.by === "claude" ? writeStatus(obj) : Promise.resolve());
   const MIME = { mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
   const COPIES = ROOT + "/copies";
-  // Opens a video from disk. One too big to read here, or in a format the app can't play, opens as an
-  // H.264 review copy that ffmpeg makes in ~/.spotframe/copies/. The review keeps the original's name,
-  // size and path, so Claude still edits the source.
-  // Errors read after "Couldn't open <name>: ", in the app and in what Claude reads from status.json.
-  // Only the video's own file being gone counts as missing (openLocal marks it). "No such file" from ffmpeg or
-  // from reading the review copy is a different failure: the video is still there.
-  const isMissing = (e) => !!e && e.code === "GONE";
-  const openFailed = (name, path) => (e) => {
-    // Overtaken by another video opening at the same moment: that one is on screen, and nothing went wrong.
-    if (e.code === "OVERTAKEN") return;
-    // A file that is gone leaves the lists that offer it: the switcher and File → Open Recent.
-    if (isMissing(e) && path) {
-      const map = loadMap("fn:pending"); for (const [id, u] of Object.entries(map)) if (u.path === path) delete map[id]; lsSet("fn:pending", JSON.stringify(map)); refreshSwitch();
-      lsSet("fn:recent", JSON.stringify(recentVideos().filter((r) => r.path !== path))); buildMenu();
-    }
-    toast(`Couldn't open ${name}: ${errText(e)}`, 7000);
-  };
-  async function openLocal(path, previous, onCopy) {
-    let st;
-    try { st = await S.fs.stat(path); }
-    catch (e) { if (e.code !== "ENOENT" && !errText(e).startsWith("ENOENT")) throw e; throw Object.assign(new Error("it isn't at that path any more. It may have been moved or deleted."), { code: "GONE" }); }
-    if (st.isDirectory) throw new Error("it's a folder, not a video file.");
-    const meta = { name: basename(path), size: st.size, path, previous };
-    const ext = (path.split(".").pop() || "").toLowerCase();
-    let bytes = null;
-    try { bytes = await S.fs.readFile(path); } catch (e) { if (!errText(e).startsWith("EFBIG")) throw e; }
-    if (bytes) {
-      try { return await openBlob(new Blob([bytes], { type: MIME[ext] || "video/mp4" }), meta); }
-      catch (e) { if (e.code !== "UNPLAYABLE") throw e; }
-    }
-    if (onCopy) await onCopy();
-    const copy = await reviewCopy(path, reviewId(meta.name, meta.size), meta.name);
-    await openBlob(new Blob([await S.fs.readFile(copy)], { type: "video/mp4" }), meta);
-  }
   async function findFfmpeg() {
     if (S.ffmpeg !== undefined) return S.ffmpeg;
     // An app opened from the Dock doesn't get the shell's PATH, so ask a login shell where ffmpeg is.
@@ -1046,14 +1107,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const line = r && r.code === 0 ? r.stdout.trim().split("\n").pop().trim() : "";
     return (S.ffmpeg = line.startsWith("/") ? line : null);
   }
-  async function reviewCopy(src, id, name) {
+  async function reviewCopy(src, id, name, say) {
     const ff = await findFfmpeg();
     if (!ff) throw new Error("Spotframe needs a playable review copy of it, and that needs ffmpeg. Install it with brew install ffmpeg, then open the video again.");
     const out = (await S.desk.os.homedir()) + `/.spotframe/copies/${id}.mp4`;
     await S.fs.mkdir(COPIES, { recursive: true });
     const [made, orig] = await Promise.all([S.fs.stat(out).catch(() => null), S.fs.stat(src).catch(() => null)]);
     if (made && orig && made.size > 0 && made.mtimeMs > orig.mtimeMs) return out;
-    toast(`Making a playable copy of ${name}…`, 600000);
+    say(`Making a playable copy of ${name}…`);
     await new Promise((resolve, reject) => {
       const p = S.desk.childProcess.spawn(ff, ["-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out]);
       const secs = (h, m, sec) => +h * 3600 + +m * 60 + +sec;
@@ -1062,76 +1123,49 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         tail = (tail + c).slice(-1500);
         const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(c); if (d) dur = secs(d[1], d[2], d[3]);
         const t = [...c.matchAll(/time=(\d+):(\d+):([\d.]+)/g)].pop();
-        if (t && dur) toast(`Making a playable copy of ${name}… ${Math.min(99, Math.round(secs(t[1], t[2], t[3]) / dur * 100))}%`, 600000);
+        if (t && dur) say(`Making a playable copy of ${name}… ${Math.min(99, Math.round(secs(t[1], t[2], t[3]) / dur * 100))}%`);
       });
       p.on("error", reject);
       p.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`it isn't a video Spotframe can play, even as a review copy (ffmpeg: ${tail.trim().split("\n").pop() || "exit " + code})`))));
     });
-    $("toast").hidden = true;
     return out;
   }
-  async function openPath(path, previous, sent) {
-    // Notes sent from the dialog ("Send notes first") went to the review this version answers after Claude rendered it,
-    // so that round isn't over: the new version goes on following it from that Send.
-    const late = !!sent && previous === S.id;
-    await writeStatus({ state: "loading", path });
-    try {
-      await openLocal(path, previous, () => writeStatus({ state: "copying", path, message: "making a playable review copy" }));
-      // An earlier answer to the same review, left only with checks to make, is replaced by this one.
-      if (previous) {
-        const map = loadMap("fn:pending");
-        for (const [id, u] of Object.entries(map)) if (id !== S.id && u.answers === previous && !u.unsent) delete map[id];
-        lsSet("fn:pending", JSON.stringify(map)); refreshSwitch();
-      }
-      await writeStatus({ state: "loaded", path, review: S.id });
-      toast("Claude opened " + basename(path));
-      // A video that answers a review is that review's new version, whatever was on screen before it.
-      if (previous) {
-        roundEvent(previous, { type: "answerOpened", late, name: basename(path), path, at: Date.now() });
-        const u = checkCounts().unmarked;
-        notify(`New version of ${basename(path)} is ready` + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
-      }
-    } catch (e) {
-      // Overtaken by a video the person opened at the same moment: a new version isn't lost, it waits in the bar.
-      if (e.code === "OVERTAKEN" && previous) return offerReady(path, previous);
-      await writeStatus({ state: "error", path, message: errText(e) });
-      openFailed(basename(path), path)(e);
-    }
-  }
-  let lastInbox = Number(lsGet("fn:lastInbox") || 0);
+  // ~/.spotframe/open.json holds one request at a time. The app answers it in status.json, then removes it; the helper
+  // waits for it to be gone before writing the next. The open itself goes on without holding up the poll, so Claude's
+  // progress and requests are read while a video loads or a review copy is made.
+  let ticking = false;
   async function tick() {
-    if (!S.fs || S.busy) return;
-    S.busy = true;
+    if (!S.fs || ticking) return;
+    ticking = true;
     try {
       // Read whatever you're doing, a note half written included, so Claude always gets an answer.
-      const st = await S.fs.stat(INBOX).catch(() => null);
-      if (st && st.mtimeMs > lastInbox) {
-        lastInbox = st.mtimeMs; lsSet("fn:lastInbox", String(lastInbox));
-        let req = null;
-        try { req = JSON.parse(await S.fs.readFile(INBOX, "utf8")); } catch (e) { await writeStatus({ state: "error", message: "open.json is not valid JSON: " + errText(e) }); }
-        if (req && typeof req.path !== "string") await writeStatus({ state: "error", message: 'open.json needs "path": the video\'s absolute path' });
-        if (req && typeof req.path === "string") {
-          const prev = typeof req.previous === "string" ? req.previous : null;
-          const go = (sent) => openPath(req.path, prev, sent);
-          const reply = answersScreen(prev);
-          // A new version of a review that isn't on screen waits in a bar instead of replacing what you're looking at.
-          if (S.video && prev && !reply) await offerReady(req.path, prev);
-          // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
-          // A dialog or sheet you opened is never replaced by Claude's question: the new version waits in the bar.
-          else if (needsConfirm({ reply }) && S.overlay && MODAL.includes(S.overlay.kind) && !S.overlay.claude) await offerReady(req.path, prev);
-          else if (needsConfirm({ reply })) {
-            // Claude hears at once that you're being asked, rather than waiting on your answer. A dialog still up
-            // from an earlier request is answered first, so its answer can't land on top of this one.
-            const cur = S.overlay;
-            if (cur && cur.kind === "confirm") { overlay(null); await cur.settled; }
-            await writeStatus({ state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
-            askOpen(basename(req.path), go, { fromClaude: true, reply, onCancel: () => writeStatus({ state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
-          }
-          else await go();
-        }
+      const raw = await S.fs.readFile(INBOX, "utf8").catch(() => null);
+      if (raw !== null) {
+        try { await inbox(raw); }
+        finally { await S.fs.rm(INBOX, { force: true }).catch(() => {}); }
       }
       await pollRounds();
-    } finally { S.busy = false; }
+    } finally { ticking = false; }
+  }
+  async function inbox(raw) {
+    const claude = { by: "claude" };
+    let q = null;
+    try { q = JSON.parse(raw); } catch (e) { return tellClaude(claude, { state: "error", message: "open.json is not valid JSON: " + errText(e) }); }
+    if (!q || typeof q.path !== "string") return tellClaude(claude, { state: "error", message: 'open.json needs "path": the video\'s absolute path' });
+    const req = { path: q.path, name: basename(q.path), previous: typeof q.previous === "string" ? q.previous : null, by: "claude" };
+    const reply = answersScreen(req.previous);
+    // A new version of a review that isn't on screen waits in a bar instead of replacing what you're looking at.
+    if (S.video && req.previous && !reply) return offerReady(req);
+    // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
+    // A dialog or sheet you opened is never replaced by Claude's question: the new version waits in the bar.
+    if (!needsConfirm({ reply })) return openVideo(req);
+    if (S.overlay && MODAL.includes(S.overlay.kind) && !S.overlay.claude) return offerReady(req);
+    // Claude hears at once that you're being asked, rather than waiting on your answer. A dialog still up
+    // from an earlier request is answered first, so its answer can't land on top of this one.
+    const cur = S.overlay;
+    if (cur && cur.kind === "confirm") { overlay(null); await cur.settled; }
+    await tellClaude(req, { state: "asking", path: req.path, message: "the person is being asked whether to open it now" });
+    askOpen(req.name, (sent) => openVideo({ ...req, sent }), { fromClaude: true, reply, onCancel: () => tellClaude(req, { state: "error", path: req.path, message: "declined: the person kept " + S.video.name + " open" }) });
   }
 
   /* ---------- rounds ---------- */
@@ -1219,9 +1253,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     for (const r of S.rounds) if (r !== here && r.phase !== "waiting" && Date.now() - (Date.parse(r.report && r.report.at) || r.since) >= DAY) roundEvent(r.id, { type: "end" });
     renderRounds();
   }
-  async function offerReady(path, prev) {
-    roundEvent(prev, { type: "answer", path, name: basename(path), at: Date.now() });
-    await writeStatus({ state: "queued", path, review: prev, message: "the person is on another video; Spotframe offers this one to open when they're ready" });
+  const KEPT = "the person kept the video on screen open for now; Spotframe offers this one to open when they're ready";
+  async function offerReady(req, message) {
+    roundEvent(req.previous, { type: "answer", path: req.path, name: basename(req.path), at: Date.now() });
+    await tellClaude(req, { state: "queued", path: req.path, review: req.previous, message: message || "the person is on another video; Spotframe offers this one to open when they're ready" });
   }
   function renderReady() {
     const all = waitingRounds(), r = all[all.length - 1];
@@ -1233,8 +1268,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // A version answers the video on screen when it replies to that video's review, or is a newer answer to the
   // review the version on screen answers (a second render of the same round, after a late note).
   const answersScreen = (prev) => !!prev && (prev === S.id || (!!S.previous && S.previous.review === prev));
-  // The bar keeps offering it until it has opened: openBlob ends the round then.
-  const openReady = (r) => askOpen(r.answer.name, (sent) => openPath(r.answer.path, r.id, sent), { fromClaude: true, reply: answersScreen(r.id) });
+  // The bar keeps offering it until it has opened, which ends its round. Pressed again while it loads, it lets that open go on.
+  const openReady = (r) => {
+    if (S.opening && S.opening.req.path === r.answer.path) return;
+    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: r.id, by: "person", sent }), { fromClaude: true, reply: answersScreen(r.id) });
+  };
 
   /* ---------- video switcher ---------- */
   // Every video you're working on, from the file name in the title bar: the ones that need you, the ones
@@ -1268,7 +1306,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (n) selectNote(n, p.sel.startsWith("p:")); else seek(p.t);
   }
   const needsYou = () => [...waitingRounds(), ...awayRounds().filter((r) => r.phase === "blocked")];
-  const openRound = (r) => (r.path ? askOpen(r.name, () => openLocal(r.path, null).catch(openFailed(r.name))) : toast(`${r.name} was dropped on the window; open it again from Finder.`));
+  const openRound = (r) => (r.path ? askOpen(r.name, () => openVideo({ path: r.path, name: r.name, by: "person" })) : toast(`${r.name} was dropped on the window; open it again from Finder.`));
   function nextNeedsYou() {
     const r = waitingRounds()[0];
     if (r) return openReady(r);
@@ -1305,7 +1343,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     for (const [id, u] of Object.entries(loadMap("fn:pending")).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at)) {
       const bits = [u.unsent && `${plural(u.unsent, "note")} not sent`, u.check && `${plural(u.check, "note")} to check`].filter(Boolean);
-      rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: bits.join(" · "), end: ago(u.at), go: () => askOpen(u.name, () => openLocal(u.path, null).catch(openFailed(u.name, u.path))) });
+      rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: bits.join(" · "), end: ago(u.at), go: () => askOpen(u.name, () => openVideo({ path: u.path, name: u.name, by: "person" })) });
     }
     return rows;
   }
@@ -1868,12 +1906,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const r = await S.desk.childProcess.exec(`osascript -e 'POSIX path of (choose file of type {"public.movie"} with prompt "Choose a video to review")'`, { timeout: 600000 });
       const path = (r.stdout || "").trim();
       if (r.code !== 0 || !path) return;
-      await openLocal(path, null).catch(openFailed(basename(path), path));
+      openVideo({ path, name: basename(path), by: "person" });
     } catch (e) { toast(errText(e), 7000); }
   }
   const pick = () => (S.desk && S.desk.childProcess ? chooseVideo() : $("filePick").click());
   // With unsent work, ask before the file picker opens rather than after a file is chosen.
-  $("openBtn").onclick = () => { preConfirmed = false; if (!needsConfirm()) return pick(); askOpen(null, () => { preConfirmed = true; pick(); }); };
+  $("openBtn").onclick = () => { if (!needsConfirm()) return pick(); askOpen(null, pick); };
   $("emptyOpen").onclick = pick;
   $("filePick").onchange = (e) => { openPicked(e.target.files[0], true); e.target.value = ""; };
   stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("dragover"); });
@@ -2323,7 +2361,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!video || !video.path) return;
     lsSet("fn:recent", JSON.stringify([{ name: video.name, path: video.path }, ...recentVideos().filter((r) => r.path !== video.path)].slice(0, 10)));
   }
-  const openRecent = (path) => askOpen(basename(path), () => openLocal(path, null).catch(openFailed(basename(path), path)));
+  const openRecent = (path) => askOpen(basename(path), () => openVideo({ path, name: basename(path), by: "person" }));
   const showFolder = () => { if (!S.id) return; S.fs.mkdir(dirOf(S.id), { recursive: true }).then(() => S.desk.shell.showItemInFolder(dirOf(S.id))).catch((e) => toast(errText(e))); };
   const showFrame = (rid, n) => S.desk.shell.showItemInFolder(dirOf(rid) + "/" + n.frame).catch((e) => toast("Couldn't show the frame: " + errText(e)));
   // A menu pick isn't a click in the page, so the browser clipboard may refuse it; pbcopy doesn't.

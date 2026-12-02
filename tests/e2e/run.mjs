@@ -1283,8 +1283,19 @@ try {
   fs.mkdirSync(path.dirname(kD3), { recursive: true }); fs.copyFileSync(CLIP, kD3); fs.appendFileSync(kD3, Buffer.alloc(48));
   fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: kD3, previous: reviewIdFor(kD) }));
   await until(() => { const st = readJSON(path.join(s.home, ".spotframe/status.json")); return st && st.state === "queued" && st.path === kD3; }, 3000);
+  // Open is pressed again while that version is loading.
+  await page.evaluate((f) => window.__sf.hold(f), kD3);
   await page.click("#readyBtn");
+  await until(() => page.evaluate((f) => window.__sf.waiting(f) > 0, kD3), 3000);
+  await page.click("#readyBtn");
+  await sleep(300);
+  await page.evaluate((f) => window.__sf.release(f), kD3);
   await onScreen(kD3);
+  await sleep(1200);
+  check("Open on the bar, pressed again while its version loads, doesn't start a second open, and the bar goes once it's open",
+    (await page.evaluate((f) => window.__sf.reads[f], kD3)) === 1 && !(await visible(page, "#readyBar")), `${await page.evaluate((f) => window.__sf.reads[f], kD3)} reads, bar ${await visible(page, "#readyBar")}`);
+  const barStatus = readJSON(path.join(s.home, ".spotframe/status.json"));
+  check("An Open from the bar tells Claude nothing: Claude's last answer about that version stays queued", barStatus?.state === "queued" && barStatus.path === kD3, JSON.stringify(barStatus));
   check("A new version opened from the bar shows as New version ready, though no round was on screen",
     await until(async () => (await stepsNow()) === "New version ready | Opened kd.mp4", 3000), String(await stepsNow()));
   // A second Send that takes a while (the comment channel is slow to answer).
@@ -1630,15 +1641,14 @@ try {
   const answer = () => readJSON(path.join(s.home, ".spotframe/status.json"));
   await openVideo(page, o1);
   await onScreen(o1);
-  // Claude's new version is still loading (its notes are being read, held here) when the person opens another video.
+  // Claude's new version is still loading (its file is being read, held here) when the person opens another video.
   const holdRead = (f) => page.evaluate((f) => window.__sf.hold(f), f), releaseRead = (f) => page.evaluate((f) => window.__sf.release(f), f);
   const held = (f) => until(() => page.evaluate((f) => window.__sf.waiting(f) > 0, f), 5000);
-  const notesOf = (f) => `~/.spotframe/reviews/${reviewIdFor(f)}/review.json`;
-  await holdRead(notesOf(o2));
+  await holdRead(o2);
   inbox({ path: o2, previous: reviewIdFor(o1) });
-  await held(notesOf(o2));
+  await held(o2);
   await openVideo(page, o3);
-  await releaseRead(notesOf(o2));
+  await releaseRead(o2);
   check("A video you open while Claude's new version is still loading is the one that opens", await onScreen(o3), await page.evaluate(() => document.getElementById("fileLabel").title));
   check("Claude's new version isn't lost: it waits in the bar, and Claude is told",
     await until(async () => (await text(page, "#readyText")) === "Claude's new version of one-v2.mp4 is ready." && answer()?.state === "queued", 4000), `${await text(page, "#readyBar")} / ${JSON.stringify(answer())}`);
@@ -1655,12 +1665,12 @@ try {
     window.__toasts = [];
     new MutationObserver(() => { if (!t.hidden) window.__toasts.push(t.textContent); }).observe(t, { childList: true, characterData: true, subtree: true, attributes: true });
   });
-  await holdRead(notesOf(o4));
+  await holdRead(o4);
   inbox({ path: o4, previous: null });
-  await held(notesOf(o4));
+  await held(o4);
   await openVideo(page, o1);
   await onScreen(o1);
-  await releaseRead(notesOf(o4));
+  await releaseRead(o4);
   await until(() => answer()?.state === "error", 3000);
   await sleep(300);
   const overToasts = await page.evaluate(() => [...new Set(window.__toasts)]);
@@ -1669,6 +1679,52 @@ try {
   await openVideo(page, o4);
   await onScreen(o4);
   check("A video whose open was overtaken keeps the place you left it at", await until(async () => (await text(page, "#tcNow")) === "00:00:02:00", 3000), await text(page, "#tcNow"));
+  // A note written while the video you picked is still loading: you're asked when it arrives, not left without the note.
+  await holdRead(o3);
+  await page.evaluate((f) => { window.__sf.nextPick = f; }, o3);
+  await page.click("#openBtn");
+  await held(o3);
+  await page.click("#cText");
+  await page.keyboard.type("typed while it loads");
+  await releaseRead(o3);
+  const leave = await confirmDialog(page);
+  check("A note written while the video you picked loads isn't thrown away when it arrives: you're asked first",
+    leave?.title === "Open picked.mp4?" && leave.body === "The note you're writing now will be lost." && JSON.stringify(leave.buttons) === JSON.stringify(["Cancel", "Open video"]), JSON.stringify(leave));
+  if (leave) await page.click("#cfCancel");
+  check("Cancel keeps the video on screen and the note", (await page.evaluate(() => document.getElementById("fileLabel").title)) === o4 && (await page.inputValue("#cText")) === "typed while it loads",
+    `${await page.evaluate(() => document.getElementById("fileLabel").title)} / "${await page.inputValue("#cText")}"`);
+  await page.click("#cText");
+  await page.keyboard.press("Escape");
+  // Claude's new version of the video on screen, nothing unsent: it opens straight away, and its file is slow to read.
+  const o4v2 = path.join(s.home, "v2", "after.mp4");
+  fs.mkdirSync(path.dirname(o4v2), { recursive: true }); fs.copyFileSync(CLIP, o4v2); fs.appendFileSync(o4v2, Buffer.alloc(16));
+  const inboxFree = () => until(() => !fs.existsSync(path.join(s.home, ".spotframe/open.json")), 3000);
+  await holdRead(o4v2);
+  inbox({ path: o4v2, previous: reviewIdFor(o4) });
+  await held(o4v2);
+  // Meanwhile another session asks Spotframe to open something: it's read and answered while the first is still loading.
+  await inboxFree();
+  inbox({ path: o1, previous: "elsewhere-1" });
+  check("While a video Claude sent is loading, Spotframe goes on reading Claude's requests and answers them",
+    await until(() => answer()?.state === "queued" && answer().path === o1, 3000) && (await page.evaluate((f) => window.__sf.waiting(f) > 0, o4v2)), JSON.stringify(answer()));
+  await page.click("#cText");
+  await page.keyboard.type("my own thought");
+  await releaseRead(o4v2);
+  const claudeLeave = await confirmDialog(page);
+  check("A note written while Claude's new version loads isn't thrown away when it arrives: you're asked first",
+    claudeLeave?.title === "Open Claude's new version?" && claudeLeave.body === "The note you're writing now will be lost.", JSON.stringify(claudeLeave));
+  if (claudeLeave) await page.click("#cfCancel");
+  check("Keeping your note leaves Claude's new version waiting in the bar, and Claude is told",
+    await until(async () => (await text(page, "#readyText")).startsWith("Claude's new version of after.mp4 is ready.") && answer()?.state === "queued" && answer().path === o4v2, 3000)
+      && (await page.inputValue("#cText")) === "my own thought", `${await text(page, "#readyText")} / ${JSON.stringify(answer())} / "${await page.inputValue("#cText")}"`);
+  await page.keyboard.press("Enter");
+  await until(async () => (await noteCount(page)) === 1, 3000);
+  // That version, opened by hand (Open Video…) instead of from the bar: it's the same new version, with its Last render.
+  await openVideo(page, o4v2);
+  await onScreen(o4v2);
+  check("Opening by hand the file that waits in the bar opens it as that new version, and the bar stops offering it",
+    await until(async () => (await page.locator("#prevList > li").count()) === 1 && !(await text(page, "#readyText")).includes("after.mp4"), 3000),
+    `${await page.locator("#prevList > li").count()} earlier notes / bar: ${await text(page, "#readyText")}`);
   check("No script errors in the overlap session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
