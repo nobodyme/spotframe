@@ -555,7 +555,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const NO_NOTE = { kind: "none" };
   const S = {
     desk: null, fs: null, dict: null, comments: null, claudeHere: "off",
-    video: null, id: null, notes: [], lastSent: [], previous: null, prev: null, skill: null,
+    video: null, id: null, notes: [], lastSent: null, previous: null, prev: null, skill: null,
     note: NO_NOTE, edit: null, sel: null, compare: false, urls: {}, fps: DEFAULT_FPS, fpsKnown: false,
     // Read-only, for code outside note taking: "idle", "draw" (aiming or dragging) or "compose" (writing).
     get mode() { return { none: "idle", aiming: "draw", dragging: "draw", writing: "compose" }[this.note.kind]; },
@@ -767,8 +767,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     S.previous = (data && data.previous) || null;
     S.message = (data && data.message) || null;
     $("msgText").value = lsGet("fn:msg:" + S.id) || "";
-    S.changedAt = (data && data.changedAt) || 0; S.sentAt = (data && data.sentAt) || 0;
-    S.lastSent = (data && data.lastSent) || [];
+    S.sentAt = (data && data.sentAt) || 0;
+    S.lastSent = (data && data.lastSent) || null;
     S.skill = data && "skill" in data ? data.skill : defaultSkill();
     const linked = previousId && previousId !== S.id && (!S.previous || S.previous.review !== previousId);
     if (linked) S.previous = { review: previousId, checks: {} };
@@ -786,12 +786,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     renderSkill();
   }
 
-  async function save(opts) {
+  async function save() {
     if (!S.id) return;
-    if (!(opts && opts.sent)) S.changedAt = Date.now();
     // The folder is fixed now too: another video can be on screen by the time the writes run.
     const carried = S.prev ? S.prev.notes.filter((n) => (S.previous.checks || {})[n.id] !== "fixed") : [];
-    const dir = dirOf(S.id), data = { version: 1, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, changedAt: S.changedAt, sentAt: S.sentAt, lastSent: S.lastSent, updatedAt: new Date().toISOString() };
+    const dir = dirOf(S.id), data = { version: 1, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, sentAt: S.sentAt, lastSent: S.lastSent, updatedAt: new Date().toISOString() };
     try {
       await S.fs.mkdir(dir + "/frames", { recursive: true });
       await S.fs.writeFile(dir + "/review.json", JSON.stringify(data, null, 2), "utf8");
@@ -891,17 +890,32 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const wrong = ids.filter((id) => checks[id] === "still-wrong").length;
     return { prevN, fixed, wrong, unmarked: prevN - fixed - wrong };
   }
-  // S.lastSent is what the last Send contained (each note's id, timecode and first words). A note in it that is
-  // gone from the list was deleted since: the next Send tells Claude it's withdrawn.
-  const withdrawn = () => S.lastSent.filter((x) => !S.notes.some((n) => n.id === x.id));
-  // Text typed in an open edit box counts as a change before it's saved: Send saves it and sends it.
-  function isDirty() {
-    const checks = S.previous ? Object.keys(S.previous.checks || {}).length : 0;
-    return !!pendingEdit() || ((S.notes.length > 0 || checks > 0 || withdrawn().length > 0) && (S.changedAt || 0) > (S.sentAt || 0));
+  // S.lastSent is what the last Send told Claude, or null before the first: { notes: [{ id, tc, text, sig }], checks }
+  // (each note's id, timecode, first words and signature, and the marks on the last render's notes).
+  const sig = (n, text = n.text) => JSON.stringify([n.t, n.rect, text]);
+  const sentSnapshot = () => ({ notes: S.notes.map((x) => ({ id: x.id, tc: x.tc, text: excerpt(x.text), sig: sig(x) })), checks: { ...((S.previous && S.previous.checks) || {}) } });
+  // What differs from what Claude was last told: notes new since, notes edited since (by an open edit box too, whose
+  // text Send saves and sends), notes deleted since, and changed checks. Pure.
+  function diffSent(notes, checks, last, edit) {
+    const was = new Map(((last && last.notes) || []).map((x) => [x.id, x])), told = (last && last.checks) || {};
+    const now = (n) => sig(n, edit && edit.n === n ? edit.val : n.text);
+    return {
+      fresh: notes.filter((n) => !was.has(n.id)),
+      edited: notes.filter((n) => was.has(n.id) && was.get(n.id).sig !== now(n)),
+      gone: [...was.values()].filter((x) => !notes.some((n) => n.id === x.id)),
+      checks: [...new Set([...Object.keys(checks), ...Object.keys(told)])].filter((id) => checks[id] !== told[id]),
+    };
+  }
+  // What a Send from the video on screen would tell Claude that it hasn't been told, the message typed included.
+  function unsent() {
+    const checks = (S.previous && S.previous.checks) || {}, u = diffSent(S.notes, checks, S.lastSent, pendingEdit());
+    u.message = $("msgText").value.trim();
+    u.changed = !!(u.fresh.length || u.edited.length || u.gone.length || u.checks.length);
+    return u;
   }
   // Every earlier note marked Fixed, with nothing new or changed: there is nothing to send, and Send says so.
-  const allFixed = () => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !withdrawn().length; };
-  const hasUnsent = () => isDirty() && !allFixed();
+  const allFixed = (u = unsent()) => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !u.gone.length; };
+  const hasUnsent = () => { const u = unsent(); return u.changed && !allFixed(u); };
   const hasDraft = () => S.note.kind !== "none" && !!$("cText").value.trim();
   // Switching videos asks only before losing a half-written note: unsent notes stay with their video and
   // wait in the switcher. Claude's new version of the video on screen also asks while something is unsent,
@@ -910,17 +924,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function askOpen(name, proceed, opts = {}) {
     if (!needsConfirm(opts)) return proceed();
     const question = () => {
-      const parts = [], unsent = !!opts.reply && hasUnsent();
-      const fresh = S.notes.filter((x) => Date.parse(x.createdAt) > (S.sentAt || 0)).length, one = fresh === 1;
-      if (unsent && fresh) parts.push(`You have ${fresh} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
+      const parts = [], left = !!opts.reply && hasUnsent();
+      const fresh = unsent().fresh.length, one = fresh === 1;
+      if (left && fresh) parts.push(`You have ${fresh} note${one ? "" : "s"} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
       // No new note: what's unsent is an edit, a deletion or a changed check.
-      else if (unsent) parts.push("Your changes to the notes haven't been sent. They stay saved with this version.");
+      else if (left) parts.push("Your changes to the notes haven't been sent. They stay saved with this version.");
       if (hasDraft()) parts.push("The note you're writing now will be lost.");
       return {
         title: opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?",
         body: parts.join(" "),
         // Sending first is offered only while Send itself is on.
-        send: unsent && !$("sendBtn").disabled ? (fresh ? `Send note${one ? "" : "s"} first` : "Send changes first") : null,
+        send: left && sendState().enabled ? (fresh ? `Send note${one ? "" : "s"} first` : "Send changes first") : null,
         ok: opts.reply ? "Open new version" : name ? "Open video" : "Choose video…",
         // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
         // then no button takes the focus, so a key meant for the note presses nothing.
@@ -1233,7 +1247,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Every video you're working on, from the file name in the title bar: the ones that need you, the ones
   // Claude is working on, and yours (the one on screen, and others with notes you haven't sent).
   const loadMap = (k) => { try { return JSON.parse(lsGet(k) || "{}"); } catch { return {}; } };
-  const unsentOf = () => S.notes.filter((x) => Date.parse(x.editedAt || x.createdAt) > (S.sentAt || 0)).length;
+  // Notes new or edited since the last Send.
+  const unsentOf = () => { const u = unsent(); return u.fresh.length + u.edited.length; };
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   // Videos you've left something on: notes not sent yet, or a new version's earlier notes not checked yet.
   // The switcher lists them under Yours until both are done.
@@ -1583,24 +1598,26 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   // Send's label and state. Typing a message calls only this, so the note lists stay put.
   function renderSend() {
-    const total = S.notes.length, checked = S.previous ? Object.keys(S.previous.checks || {}).length : 0;
-    const btn = $("sendBtn"), dirty = isDirty(), cc = checkCounts();
-    const fresh = S.notes.filter((x) => Date.parse(x.createdAt) > (S.sentAt || 0)).length;
-    const plural = (k) => (k === 1 ? "" : "s");
-    const parts = [];
-    if (fresh) parts.push(`${fresh} ${S.sentAt ? "new " : ""}note${plural(fresh)}`);
-    if (cc.wrong) parts.push(`${cc.wrong} still wrong`);
-    const msg = $("msgText").value.trim();
-    if (msg) parts.push("message");
-    const set = (on, text) => { btn.disabled = !on; btn.textContent = text; };
-    if (sendingHere()) set(false, "Sending…");
-    else if (!S.video) set(false, "Send to Claude");
-    else if (S.sentAt && !dirty && !msg) set(false, "Sent ✓ · add a note to send again");
-    else if (parts.length) set(true, "Send " + parts.join(" + "));
-    else if (allFixed()) set(false, "All fixed ✓");
-    else if (S.sentAt && dirty) set(true, "Send changes");
-    else set(false, cc.prevN && !total ? "Check the last render's notes" : "Send to Claude");
+    const st = sendState(), btn = $("sendBtn");
+    btn.disabled = !st.enabled; btn.textContent = st.label;
     $("compareBtn").disabled = !(S.sel && S.sel.startsWith("p:"));
+  }
+  // What Send would do now, from what is unsent: { enabled, label }.
+  function sendState() {
+    const u = unsent(), cc = checkCounts(), checks = (S.previous && S.previous.checks) || {};
+    const fresh = u.fresh.length, wrong = u.checks.filter((id) => checks[id] === "still-wrong").length;
+    const parts = [];
+    if (fresh) parts.push(`${fresh} ${S.lastSent ? "new " : ""}note${fresh === 1 ? "" : "s"}`);
+    if (wrong) parts.push(`${wrong} still wrong`);
+    if (u.message) parts.push("message");
+    const st = (enabled, label) => ({ enabled, label });
+    if (sendingHere()) return st(false, "Sending…");
+    if (!S.video) return st(false, "Send to Claude");
+    if (S.lastSent && !u.changed && !u.message) return st(false, "Sent ✓ · add a note to send again");
+    if (parts.length) return st(true, "Send " + parts.join(" + "));
+    if (allFixed(u)) return st(false, "All fixed ✓");
+    if (S.lastSent && u.changed) return st(true, "Send changes");
+    return st(false, cc.prevN && !S.notes.length ? "Check the last render's notes" : "Send to Claude");
   }
 
   // S.edit is the note whose edit box is open and the text typed in it so far, so redrawing the list keeps it.
@@ -1630,8 +1647,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const meta = el("div", "meta");
     meta.append(el("span", "n", isPrev ? "·" : String(num)), el("span", null, short(n.t)));
     if (!n.rect) meta.append(el("span", "kind", "· frame"));
-    // A note is sent when it was written, or last edited, before the latest Send.
-    if (!isPrev && S.sentAt && Date.parse(n.editedAt || n.createdAt) <= S.sentAt) {
+    // A note is sent when Claude was last told it as it is now.
+    const u = !isPrev && S.lastSent ? unsent() : null;
+    if (u && !u.fresh.includes(n) && !u.edited.includes(n)) {
       const mark = el("span", "sentmark", "✓");
       mark.title = "Sent to Claude at " + new Date(S.sentAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       mark.setAttribute("aria-label", "Sent to Claude");
@@ -2020,16 +2038,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // pasted text is cleaned and long text is cut by bytes (review.json always has it in full).
   const cleanText = (s) => s.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "");
   const clipBytes = (s, max) => { if (bytes(s) <= max) return s; const cp = [...s]; while (cp.length && bytes(cp.join("")) > max - 3) cp.length = Math.floor(cp.length * 0.9); return cp.join("") + "…"; };
-  // On a second Send, gone lists the notes deleted since the one before, and acked says Claude reported on that one.
-  function commentText(prevSent, message, gone, acked) {
+  // u is what differs from the Send before (unsent()), if there was one, and acked says Claude reported on that one.
+  function commentText(u, again, message, acked) {
     const n = S.notes.length, c = checkCounts();
     const pl = (k) => (k === 1 ? "" : "s");
     const head = [`${n} note${pl(n)}`];
     if (c.prevN) head.push(`last render: ${c.wrong} still wrong, ${c.fixed} fixed, ${c.unmarked} not checked`);
     // The progress line lets a session without the Spotframe guide still show the reviewer it has the review.
-    const isNew = (x) => !!prevSent && Date.parse(x.createdAt) > prevSent;
-    const isEdited = (x) => !!prevSent && !isNew(x) && !!x.editedAt && Date.parse(x.editedAt) > prevSent;
-    const fresh = S.notes.filter(isNew).length, edited = S.notes.filter(isEdited).length;
+    const isNew = (x) => again && u.fresh.includes(x), isEdited = (x) => again && u.edited.includes(x);
+    const fresh = S.notes.filter(isNew).length, edited = S.notes.filter(isEdited).length, gone = u.gone;
     // A note's own line breaks are indented, so its later lines read as part of it and not as the next thing in the list.
     const said = (x) => clipBytes(cleanText(x.text), 500).replace(/\n/g, "\n  ");
     const since = [];
@@ -2080,17 +2097,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     askAlerts();
     // What goes out is read now, and the result is recorded for this review: another video can be on screen
     // by the time the answer comes ("Send notes first", then Claude's new version).
-    const rid = S.id, name = S.video.name, prevSent = S.sentAt || 0, prevMessage = S.message, prevList = S.lastSent, gone = withdrawn();
-    const was = shownRound(), acked = !!(prevSent && was && was.report);
+    const rid = S.id, name = S.video.name, prevSent = S.sentAt || 0, prevMessage = S.message, prevList = S.lastSent, u = unsent();
+    const was = shownRound(), acked = !!(prevList && was && was.report);
     const message = $("msgText").value.trim();
     S.sentAt = Date.now();
     // The screen follows this review's round from now on: the one it followed for the review this version answers ends.
     if (was && was.id !== rid) roundEvent(was.id, { type: "end" });
     roundEvent(rid, { type: "send", name, path: S.video.path, at: S.sentAt });
     S.message = message ? { text: message, at: new Date(S.sentAt).toISOString() } : null;
-    S.lastSent = S.notes.map((x) => ({ id: x.id, tc: x.tc, text: excerpt(x.text) }));
-    const saved = save({ sent: true }); render();
-    const text = commentText(prevSent, message, gone, acked);
+    S.lastSent = sentSnapshot();
+    const saved = save(); render();
+    const text = commentText(u, !!prevList, message, acked);
     const done = JSON.stringify({ review: rid, dir: dirOf(rid), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() });
     const sent = (via) => {
       // Claude's reports on the Send before this one go only now that this one is out.
@@ -2101,7 +2118,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const fail = async (msg) => {
       const here = S.id === rid;
       // A Send that didn't go leaves the round before it as it was: Claude may still be working on that one.
-      if (here) { S.sentAt = prevSent; S.message = prevMessage; S.lastSent = prevList; save({ sent: true }); }
+      if (here) { S.sentAt = prevSent; S.message = prevMessage; S.lastSent = prevList; save(); }
       else {
         // That video is off screen: its file goes back to not sent, and it waits under Yours in the switcher.
         msg = `Your review of ${name} wasn't sent. Open it again to send it.`;
@@ -2109,7 +2126,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           await saved;
           const f = dirOf(rid) + "/review.json", d = JSON.parse(await S.fs.readFile(f, "utf8"));
           await S.fs.writeFile(f, JSON.stringify({ ...d, sentAt: prevSent, message: prevMessage, lastSent: prevList }, null, 2), "utf8");
-          const unsent = d.notes.filter((x) => Date.parse(x.editedAt || x.createdAt) > prevSent).length, map = loadMap("fn:pending");
+          const left = diffSent(d.notes, {}, prevList, null), unsent = left.fresh.length + left.edited.length, map = loadMap("fn:pending");
           if (unsent && d.video.path) { map[rid] = { check: 0, answers: d.previous && d.previous.review, ...map[rid], name, path: d.video.path, unsent, at: Date.now() }; lsSet("fn:pending", JSON.stringify(map)); }
         } catch (e) { console.warn(e); }
       }

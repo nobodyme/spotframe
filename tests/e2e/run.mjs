@@ -740,6 +740,13 @@ try {
   await until(async () => (await comments(page)).length >= 4, 3000);
   sent = await comments(page);
   check("The send lists the still-wrong and unchecked notes by name", sent[3] && /last render: 1 still wrong, 1 fixed, 1 not checked/.test(sent[3]) && /Still wrong, redo these[^]*Box note one, edited/.test(sent[3]) && /Not checked yet[^]*Late new note/.test(sent[3]), sent[3]);
+  // A check turned on and off again after that Send has nothing new to send.
+  await until(async () => (await text(page, "#sendBtn")).startsWith("Sent ✓"), 3000);
+  await page.locator("#prevList > li").nth(2).locator("button.fix").click();
+  await until(async () => !(await page.isDisabled("#sendBtn")), 2000);
+  await page.locator("#prevList > li").nth(2).locator("button.fix").click();
+  check("A check turned on and off again after a Send leaves Send as Sent",
+    await until(async () => (await text(page, "#sendBtn")).startsWith("Sent ✓") && (await page.isDisabled("#sendBtn")), 2000), await text(page, "#sendBtn"));
   await page.locator("#prevList > li").nth(0).locator("button.fix").click();
   await page.locator("#prevList > li").nth(2).locator("button.fix").click();
   check("When everything is fixed and nothing is new, Send says All fixed", await until(async () => (await text(page, "#sendBtn")) === "All fixed ✓" && (await page.isDisabled("#sendBtn"))), await text(page, "#sendBtn"));
@@ -1231,7 +1238,7 @@ try {
   fs.copyFileSync(CLIP, kD); fs.appendFileSync(kD, Buffer.alloc(40));
   const dirD = path.join(s.home, ".spotframe/reviews", reviewIdFor(kD)), weeksAgo = Date.now() - 21 * 864e5;
   fs.mkdirSync(dirD, { recursive: true });
-  fs.writeFileSync(path.join(dirD, "review.json"), JSON.stringify({ version: 1, notes: [], sentAt: weeksAgo, changedAt: weeksAgo, lastSent: [] }));
+  fs.writeFileSync(path.join(dirD, "review.json"), JSON.stringify({ version: 1, notes: [], sentAt: weeksAgo, lastSent: { notes: [], checks: {} } }));
   fs.writeFileSync(path.join(dirD, "progress.json"), JSON.stringify({ step: "working", detail: "Note 1 of 1" }));
   fs.utimesSync(path.join(dirD, "progress.json"), new Date(weeksAgo + 60000), new Date(weeksAgo + 60000));
   await openVideo(page, kD);
@@ -1864,6 +1871,12 @@ try {
   await onScreen(fx);
   await noteAt(0.5, "b one"); await noteAt(1.5, "b two");
   await sendNow();
+  // A note edited and put back as it was has nothing new to send.
+  await editNote(1, "b two, for a moment");
+  await until(async () => (await sendLabel()) === "Send changes", 2000);
+  await editNote(1, "b two");
+  check("A note edited after a Send and put back as it was leaves Send as Sent",
+    await until(async () => (await sendLabel()).startsWith("Sent ✓") && (await sendLabel()).endsWith("(off)"), 2000), await sendLabel());
   // Everything is sent, so Send is off. Typing in a note's edit box is a change: Send comes back on, and sends what was typed.
   await (await noteLi(0)).locator('button[aria-label="Edit note"]').click();
   await page.keyboard.type(", louder");
@@ -1871,8 +1884,16 @@ try {
   again = await sendNow();
   check("That Send sends the text typed in the edit box, marked [edited]", noteLine(again, "b one, louder").startsWith("- [edited] "), String(again));
   if (await page.locator("#noteList textarea").count()) await page.locator("#noteList textarea").press("Escape");
+  // A note added and deleted again leaves nothing to send, and Claude's new version opens without asking about it.
+  await noteAt(2.5, "there and gone");
+  await until(async () => (await sendLabel()) === "Send 1 new note", 2000);
+  await deleteNote(2);
+  check("A note added after a Send and deleted again leaves Send as Sent",
+    await until(async () => (await noteCount(page)) === 2 && (await sendLabel()).startsWith("Sent ✓") && (await sendLabel()).endsWith("(off)"), 2000), await sendLabel());
   claudeSends(fx2, reviewIdFor(fx));
-  await onScreen(fx2);
+  check("Then Claude's new version opens without asking about unsent changes",
+    await onScreen(fx2) && !(await visible(page, "#confirm")), `dialog: ${await text(page, "#cfBody")}`);
+  if (await visible(page, "#confirm")) { await page.click("#cfOk"); await onScreen(fx2); }
   await until(async () => (await page.locator("#prevList > li").count()) === 2, 3000);
   await page.locator("#prevList > li").nth(0).locator("button.fix").click();
   await until(async () => (await sendLabel()) === "Check the last render's notes (off)", 2000);
