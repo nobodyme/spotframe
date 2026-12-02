@@ -71,6 +71,7 @@ The person can send again before your new version is out. The comment says what 
 - `[new]`: a note they just spotted. Add it.
 - `[edited]`: a note they reworded. The new text replaces the old.
 - "Withdrawn since the last Send": notes they deleted. Leave them out, and take the change back if you already made it.
+- "Nothing else changed since the last Send": only their message is new. Act on it in the round you're on.
 
 Then:
 
@@ -78,6 +79,10 @@ Then:
 - **It reaches you after you've opened the new version** (a message that arrives mid-turn can wait until the turn ends): apply only what changed on top of that version, render once more, and open it with the same review id as before. Spotframe puts it in place of the earlier render.
 
 Either way, say so in the new comment thread, and resolve both threads when the last version is out.
+
+## A reply to your question
+
+After you report `error`, the person can answer in Spotframe. The answer comes like a review (a comment, or pasted), starting `Spotframe reply on the review of`: it quotes your question, gives their answer under "Their answer", and names the same review folder. It isn't a new review: report `working` and carry on with the round from where you stopped. If notes changed too, they follow the answer, worded as a second Send. The inbox passes a reply to the video's thread like a review.
 
 ## One session per video
 
@@ -104,6 +109,6 @@ Spotframe shows `reviews/<id>/progress.json` as a progress bar under Send. Write
 - `working` with the note you're on, e.g. "Note 2 of 3: shortening the 7:18 caption", updated at least every few minutes: the app warns the person after 5 minutes of silence.
 - `rendering` when the render starts, with an estimate if you have one, e.g. "Rendering 4:00 of video, about 6 min".
 - `ready` just before you open the new render.
-- `error` when you are blocked, with what you need from the person, e.g. "Need your call on note 2: what should change?".
+- `error` when you are blocked, with what you need from the person, e.g. "Need your call on note 2: what should change?" They can answer in Spotframe or in this chat.
 
 Keep `detail` under 80 characters, with no double quotes or backslashes.
