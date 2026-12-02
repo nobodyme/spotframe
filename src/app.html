@@ -447,14 +447,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       </div>
     </div>
     <div class="scroll" id="scroll">
-      <div>
-        <p class="empty-notes" id="noNotes">Pause, drag a box over the part of the frame you mean, and write what should change. Or just type in the field under the video.</p>
-        <ol class="notes" id="noteList"></ol>
-      </div>
       <div id="prevSec" hidden>
         <div class="cap">Last render <span id="prevCount"></span></div>
         <p class="cap-hint">Check each earlier note on this version. Still wrong goes back to Claude when you send; Fixed is done.</p>
         <ol class="notes" id="prevList"></ol>
+      </div>
+      <div>
+        <p class="empty-notes" id="noNotes">Pause, drag a box over the part of the frame you mean, and write what should change. Or just type in the field under the video.</p>
+        <ol class="notes" id="noteList"></ol>
       </div>
     </div>
     <div class="sendbar">
@@ -1561,7 +1561,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     list.textContent = "";
     $("noteCount").textContent = String(S.notes.length);
     $("clearBtn").hidden = !S.notes.length;
-    $("noNotes").hidden = S.notes.length > 0;
+    // On a new version, Last render comes first and is what to do: the hint on how to write a note doesn't go above it.
+    $("noNotes").hidden = S.notes.length > 0 || !!(S.prev && S.prev.notes.length);
     S.notes.forEach((n, i) => list.appendChild(noteItem(n, false, i + 1)));
     const ta = caret && list.querySelector("textarea");
     if (ta) { ta.focus(); ta.setSelectionRange(caret[0], caret[1]); }
@@ -1971,7 +1972,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     let r = shownRound();
     // While a Send is on its way, what Claude is doing is still the round before it, if there was one.
     if (r && r.phase === "sending") r = r.before && r.before.phase !== "waiting" ? r.before : null;
-    const on = tracked(r);
+    // Once Claude's new version has opened, the toast and Last render say so: the progress gives its room back.
+    const on = tracked(r) && !(r.phase === "opened" && r.report.step === "ready");
     const state = !on ? "idle" : r.via !== "copy" ? "sent" : !r.report && Date.now() - r.since > 45000 ? "unclaimed" : "waiting";
     $("foot").dataset.state = state;
     const text = state === "unclaimed" ? "No Claude session picked this up. Paste the prompt we copied into a chat with Claude." : "";

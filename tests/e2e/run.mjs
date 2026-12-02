@@ -693,7 +693,21 @@ try {
   check("The helper Claude runs opens the video and prints that it loaded", /"state":"loaded"/.test(helperOut), helperOut);
   check("The new version starts with no notes", await until(async () => (await noteCount(page)) === 0));
   check("Last render lists the earlier notes", await until(async () => (await page.locator("#prevList > li").count()) === 3), await page.locator("#prevList > li").count());
-  check("The earlier round's progress ends full, at New version ready", await until(async () => { const g = await prog(); return g.name === "New version ready" && g.state === "done" && g.bars.every((b) => b === "done"); }), JSON.stringify(await prog()));
+  check("Once the new version is open, nothing shows under Send: the toast and Last render already say it", await until(async () => !(await visible(page, "#steps")) && !(await visible(page, "#foot")), 3000), JSON.stringify(await prog()));
+  const lastRenderFirst = () => page.evaluate(() => {
+    const top = (id) => document.getElementById(id).getBoundingClientRect().top;
+    return { prevFirst: top("prevSec") < top("noteList"), hint: !!document.getElementById("noNotes").getClientRects().length };
+  });
+  check("On a new version, Last render comes first, with no empty-notes hint above it",
+    await until(async () => { const g = await lastRenderFirst(); return g.prevFirst && !g.hint; }, 2000), JSON.stringify(await lastRenderFirst()));
+  await page.setViewportSize({ width: 960, height: 600 });
+  const checksInView = () => page.evaluate(() => {
+    const sc = document.getElementById("scroll"), b = document.querySelector("#prevList > li .checks").getBoundingClientRect();
+    return { scrolled: sc.scrollTop, bottom: Math.round(b.bottom), panel: Math.round(sc.getBoundingClientRect().bottom) };
+  });
+  check("In the smallest window, the first earlier note's Fixed and Still wrong show without scrolling",
+    await until(async () => { const g = await checksInView(); return g.scrolled === 0 && g.bottom <= g.panel; }, 2000), JSON.stringify(await checksInView()));
+  await page.setViewportSize({ width: 1360, height: 860 });
   check("Send waits for checks", (await text(page, "#sendBtn")) === "Check the last render's notes", await text(page, "#sendBtn"));
   check("When the new version opens while you're in another app, a notification says how many notes to check",
     await until(async () => (await sfState(page, "notifications")).includes("New version of clip-v2.mp4 is ready: 3 notes to check"), 3000), JSON.stringify(await sfState(page, "notifications")));
@@ -1285,8 +1299,8 @@ try {
   await until(() => { const st = readJSON(path.join(s.home, ".spotframe/status.json")); return st && st.state === "queued" && st.path === kD3; }, 3000);
   await page.click("#readyBtn");
   await onScreen(kD3);
-  check("A new version opened from the bar shows as New version ready, though no round was on screen",
-    await until(async () => (await stepsNow()) === "New version ready | Opened kd.mp4", 3000), String(await stepsNow()));
+  await sleep(1200);
+  check("A new version opened from the bar shows nothing under Send, though no round was on screen", (await stepsNow()) === null, String(await stepsNow()));
   // A second Send that takes a while (the comment channel is slow to answer).
   await openVideo(page, kF);
   await onScreen(kF);
@@ -1319,7 +1333,7 @@ try {
   fs.writeFileSync(path.join(s.home, ".spotframe/reviews", reviewIdFor(kF), "progress.json"), JSON.stringify({ step: "ready", detail: "New version sent" }));
   fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify({ path: kF2, previous: reviewIdFor(kF) }));
   await onScreen(kF2);
-  await until(async () => (await stepsNow())?.startsWith("New version ready | "), 3000);
+  await until(() => { const st = readJSON(path.join(s.home, ".spotframe/status.json")); return st && st.state === "loaded" && st.path === kF2; }, 3000);
   await openVideo(page, kB);
   await onScreen(kB);
   await sleep(300);
@@ -1377,7 +1391,8 @@ try {
   claudeReports("ready", "New version sent");
   claudeOpens(L3, idL1);
   await onScreen(L3);
-  const endedShown = await until(async () => (await stepsNow())?.startsWith("New version ready | "), 3000);
+  await until(() => { const st = readJSON(path.join(lateDir, "status.json")); return st && st.state === "loaded" && st.path === L3; }, 3000);
+  const endedShown = await until(async () => (await stepsNow()) === null, 3000);
   await page.click("#swBtn");
   const endedRows = await until(async () => { const r = await swRows(); return r.length ? r : null; }, 2000);
   await page.keyboard.press("Escape");
@@ -1402,7 +1417,7 @@ try {
   check("A send refused after the next version opened says which video's review wasn't sent, and leaves its note unsent",
     await until(async () => (await text(page, "#toast")) === "Your review of late-v3.mp4 wasn't sent. Open it again to send it.", 4000) && reviewOf(L3)?.sentAt === 0,
     `${await text(page, "#toast")} / sentAt ${reviewOf(L3)?.sentAt}`);
-  check("The version on screen keeps its own progress", (await stepsNow())?.startsWith("New version ready | "), String(await stepsNow()));
+  check("The version on screen, just opened, shows nothing under Send: the refused Send was another video's", (await stepsNow()) === null, String(await stepsNow()));
   await page.click("#swBtn");
   check("The video whose review wasn't sent waits under Yours, and isn't listed as with Claude",
     await until(async () => { const r = await swRows(); return r.includes("late-v3.mp4 | 1 note not sent") && !r.includes("# Claude is working"); }, 2000), JSON.stringify(await swRows()));
