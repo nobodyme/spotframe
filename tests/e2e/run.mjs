@@ -1043,6 +1043,11 @@ try {
   await openVideo(page, vB);
   await onScreen(vB);
   await sleep(1200);
+  const swRows = () => page.$$eval("#swPop .vgroup, #swPop .vrow", (els) => els.map((e) => (e.classList.contains("vgroup") ? "# " + e.textContent.trim() : e.querySelector(".vname").textContent + " | " + e.querySelector(".vsub").textContent)));
+  await page.click("#swBtn");
+  check("A review sent but not picked up yet is listed as that, not under Claude is working",
+    await until(async () => { const r = await swRows(); return r.includes("# Sent") && r.includes("a.mp4 | Sent, not picked up yet") && !r.includes("# Claude is working"); }, 2000), JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
   await openVideo(page, vA);
   await onScreen(vA);
   check("Coming back to a video you just sent, before Claude's first report, shows it as sent", await until(async () => (await stepsNow())?.startsWith("Sent | "), 2000), String(await stepsNow()));
@@ -1054,8 +1059,12 @@ try {
   await sleep(300);
   await typedNote(page, "b note not sent yet");
   await until(async () => (await noteCount(page)) === 1, 3000);
-  const swRows = () => page.$$eval("#swPop .vgroup, #swPop .vrow", (els) => els.map((e) => (e.classList.contains("vgroup") ? "# " + e.textContent.trim() : e.querySelector(".vname").textContent + " | " + e.querySelector(".vsub").textContent)));
   check("The menu bar item keeps following the first video's round", await until(async () => (await sfState(page, "tray"))?.title === "a.mp4 · Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));
+  fs.writeFileSync(path.join(s.home, ".spotframe/threads.json"), JSON.stringify({ [vA]: { name: "a.mp4 review", session: "local_test" } }));
+  await page.click("#swBtn");
+  check("A row Claude is working on says what Claude is doing, without the name of its session",
+    await until(async () => { const r = await swRows(); return r.includes("# Claude is working") && r.includes("a.mp4 | Note 1 of 1"); }, 2000), JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
   await setFocus(page, false);
   progressA("error", "Which intro cut?");
   check("A round on another video still notifies when Claude needs you",
@@ -1068,6 +1077,7 @@ try {
   await page.click("#swBtn");
   check("The switcher lists the blocked video under Needs you, and the one on screen under Yours",
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Needs you", "a.mp4 | Claude needs you: “Which intro cut?”", "# Yours", "b.mp4 | On screen · 1 note not sent"]), 2000), JSON.stringify(await swRows()));
+  check("Claude's question has an Answer on its row, as a new version has Open", (await text(page, '#swPop .vrow:has-text("a.mp4") .vend')) === "Answer", await text(page, '#swPop .vrow:has-text("a.mp4") .vend'));
   // From the keyboard: the list isn't rebuilt between updates, so focus stays where the arrow keys put it.
   await page.keyboard.press("ArrowDown");
   await page.evaluate(() => { document.activeElement.__kept = true; });
