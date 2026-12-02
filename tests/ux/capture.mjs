@@ -479,6 +479,21 @@ await run("E", "no update for N min", async () => {
   await done(s, "stale");
 });
 
+await run("E", "reply held", async () => {
+  const s = await start(); const { page, home, sf } = s;
+  const V = filmAs(home, "harbor-launch.mp4", film("harbor-v1")), V2 = filmAs(home, "harbor-launch-v2.mp4", film("harbor-v2")), id = reviewIdFor(V);
+  await openVideo(page, V);
+  await threeNotes(page);
+  await sendAndWait(page);
+  writeProgress(sf, id, "error", "Two logo files in assets/: logo-white.svg and logo-gold.svg. Which one should the title card use?");
+  await progressShown(page, "Claude needs you");
+  await page.click("#msgText"); await page.keyboard.insertText("Use the gold one");
+  writeOpen(sf, V2, id); await waitStatus(sf, ["queued"]);
+  await need(until(() => visible(page, "#readyBar"), 4000), "the ready bar"); await settle(page);
+  await E(4)(page, "reply-held-new-version-arrived", "Claude's new version arrives while you type an answer: it waits in the bar, and the question and the reply box stay as they were under your fingers.", "typing a reply, then Claude opening its new version.");
+  await done(s, "reply held");
+});
+
 await run("E", "refused, consent, thread", async () => {
   const s = await start(); const { page, home, sf } = s;
   const V = filmAs(home, "harbor-launch.mp4", film("harbor-v1"));

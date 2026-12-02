@@ -637,6 +637,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     overlay: null,
     access: { state: "starting" },   // where the app stands before a video can be opened: see the start screen
     sendFail: null,   // { id, text }: the last Send of that review failed, said over the message box
+    held: null,       // the round whose question you're typing an answer to (see replying)
   };
   const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
 
@@ -1074,7 +1075,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (next.prevError) console.warn(next.prevError);
     if (said) alertMsg(said); else banner(null);
     setCompare(false);
-    S.boxKey = null; $("msgText").value = "";
+    S.boxKey = null; $("msgText").value = ""; S.held = null;
     // What was being written on this video when the app last quit comes back: an open edit now, the note once its frame can show.
     const w = writingKept();
     S.edit = w.edit;
@@ -1264,7 +1265,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const allFixed = (u = unsent()) => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !u.gone.length && !(S.lastSent && u.checks.length); };
   const hasUnsent = () => { const u = unsent(); return u.changed && !allFixed(u); };
   // Claude's question on the review on screen, while the round waits on you: the message box answers it.
-  const replying = () => { const r = shownRound(); return r && r.phase === "blocked" && r.id === S.id ? r : null; };
+  const asking = () => { const r = shownRound(); return r && r.phase === "blocked" && r.id === S.id ? r : null; };
+  // The question the reply box answers. A reply draft belongs to one question: while you type an answer (S.held, from
+  // your first key until you send it, empty the box or leave it), that question stays, on screen and in the box,
+  // whatever Claude does meanwhile. Otherwise it's the question Claude is asking now.
+  const replying = () => (S.held && S.held.id === S.id ? S.held : asking());
+  function hold(r) { if (S.held === r) return; S.held = r; renderFoot(); }
   // The last Send from the video on screen has reached Claude: it isn't still on its way, and it isn't a copied
   // prompt Claude hasn't reported on yet.
   const delivered = () => { const r = roundOf(S.id); return !r || (r.phase !== "sending" && !copiedOnly(r)); };
@@ -1543,8 +1549,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (ev.type === "answer") notify(ev.of ? `New version of ${ev.of} is ready` + (ev.version ? ` (v${ev.version}).` : ".") : `Claude sent ${ev.name}.`);
     // A copied prompt Claude has now reported on reached it: the notes it carried show as sent.
     if (ev.type === "report" && now && now.id === S.id && copiedOnly(was) && now.report) render();
-    // Claude needing you, or not any more, turns the message box into the reply box and back.
-    else if (now && now.id === S.id && (!was || was.phase !== now.phase)) renderSend();
+    // Claude needing you, or not any more, or asking something else, turns the message box into the reply box and back.
+    else if (now && now.id === S.id && (!was || was.phase !== now.phase || was.report !== now.report)) renderSend();
   }
   async function pollRounds() {
     for (const r of S.rounds.filter((x) => x.phase !== "sending" && x.phase !== "waiting")) {
@@ -2014,8 +2020,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function renderSend() {
     // The box holds the message being written, or, while Claude needs you, the reply: two drafts, each kept per video,
     // so a message written before Claude asked isn't sent as the answer, and comes back once the question is answered.
-    const key = (replying() ? "fn:reply:" : "fn:msg:") + S.id;
-    if (S.boxKey !== key) { S.boxKey = key; $("msgText").value = lsGet(key) || ""; }
+    // A reply draft belongs to the question it answers (fn:replyTo, the time of Claude's report that asked it): once
+    // that question is gone or changed, the draft goes, and the next question starts empty.
+    const q = replying(), rk = "fn:reply:" + S.id;
+    const stale = !!S.id && !!lsGet(rk) && (!q || lsGet("fn:replyTo:" + S.id) !== q.report.at);
+    if (stale) { lsSet(rk, ""); lsSet("fn:replyTo:" + S.id, ""); }
+    const key = (q ? "fn:reply:" : "fn:msg:") + S.id;
+    if (S.boxKey !== key || (stale && key === rk)) { S.boxKey = key; $("msgText").value = lsGet(key) || ""; }
     const st = sendState(), btn = $("sendBtn");
     btn.disabled = !st.enabled; btn.textContent = st.label;
     $("msgText").placeholder = replying() ? "Reply to Claude…" : "Message to Claude (optional): what these changes are about as a whole";
@@ -2494,7 +2505,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // How the round on screen went out decides what shows: a comment reached Claude Code ("sent"), so its progress
   // shows; a copied prompt reached nobody yet ("copied") until Claude's first report on it, so one line says where to paste it.
   function renderFoot() {
-    let r = shownRound();
+    // While you type an answer, the question you're answering stays on screen.
+    let r = S.held && S.held.id === S.id ? S.held : shownRound();
     // While a Send is on its way, what Claude is doing is still the round before it, if there was one.
     if (r && r.phase === "sending") r = r.before && r.before.phase !== "waiting" ? r.before : null;
     // Once Claude's new version has opened, the toast and Last render say so: the progress gives its room back.
@@ -2697,6 +2709,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const key = (reply !== null ? "fn:reply:" : "fn:msg:") + rid;
       if ((lsGet(key) || "").trim() === message) lsSet(key, "");
       if (S.boxKey === key && $("msgText").value.trim() === message) $("msgText").value = "";
+      // The answer is sent: the box follows the round again.
+      if (reply !== null && S.held && S.held.id === rid) hold(null);
       roundEvent(rid, { type: "sent", via, prompt }); render();
     };
     // On screen, the line over the message box says it, once: no toast. Off screen, a toast says which video's review didn't go.
@@ -2748,9 +2762,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The message box: kept as a draft per video, ⌘↩ sends, and the Send label follows it.
   $("msgText").addEventListener("input", () => {
     const ta = $("msgText"); ta.style.height = "auto"; ta.style.height = Math.min(140, Math.max(54, ta.scrollHeight)) + "px";
+    // Typing an answer holds its question; emptying the box lets it go.
+    if (S.id && S.boxKey === "fn:reply:" + S.id) { hold(ta.value.trim() ? replying() : null); if (S.held) lsSet("fn:replyTo:" + S.id, S.held.report.at); }
     if (S.id && S.boxKey) lsSet(S.boxKey, ta.value);
     renderSend();
   });
+  // Leaving the box (for anything but Send) lets the question go: the box follows the round again. The window going to
+  // the background doesn't leave it.
+  for (const id of ["msgText", "sendBtn"]) $(id).addEventListener("blur", () => setTimeout(() => {
+    const a = document.activeElement;
+    if (S.held && a !== $("msgText") && a !== $("sendBtn")) { hold(null); renderSend(); }
+  }, 0));
   $("msgText").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!$("sendBtn").disabled) $("sendBtn").click(); }
     if (e.key === "Escape") { e.preventDefault(); $("msgText").blur(); }

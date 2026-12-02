@@ -2810,6 +2810,37 @@ try {
   check("Once the question is answered, the message being written comes back",
     await until(async () => (await page.inputValue("#msgText")) === "a general draft" && (await page.getAttribute("#msgText", "placeholder")) !== "Reply to Claude…", 3000), await page.inputValue("#msgText"));
   await page.fill("#msgText", "");
+  // A reply draft belongs to one question. Typed, then left, it goes once Claude carries on without it: the next question starts empty.
+  const replyBox = async () => ({ val: await page.inputValue("#msgText"), ph: await page.getAttribute("#msgText", "placeholder"), send: await text(page, "#sendBtn"), off: await page.isDisabled("#sendBtn") });
+  fs.writeFileSync(path.join(edgeDir, "progress.json"), JSON.stringify({ step: "error", detail: "Round logo or wordmark?" }));
+  await until(async () => (await page.getAttribute("#msgText", "placeholder")) === "Reply to Claude…", 3000);
+  await page.click("#msgText");
+  await page.keyboard.type("the word");
+  await page.focus("#stage");
+  fs.writeFileSync(path.join(edgeDir, "progress.json"), JSON.stringify({ step: "working", detail: "Using the wordmark" }));
+  await until(async () => (await page.getAttribute("#msgText", "placeholder")) !== "Reply to Claude…", 3000);
+  fs.writeFileSync(path.join(edgeDir, "progress.json"), JSON.stringify({ step: "error", detail: "Should the end card match?" }));
+  await until(async () => (await page.getAttribute("#msgText", "placeholder")) === "Reply to Claude…", 3000);
+  check("A half-typed answer left in the box goes once Claude carries on without it: a new question starts with an empty reply box",
+    await until(async () => { const b = await replyBox(); return b.val === "" && b.send === "Send reply" && b.off; }, 2000), JSON.stringify(await replyBox()));
+  // While you type an answer, nothing changes under you: Claude's new version arriving leaves the question and the reply box as they are.
+  await page.click("#msgText");
+  await page.keyboard.type("yes, match");
+  const edgeV2 = path.join(s.home, "edge-v2.mp4");
+  fs.copyFileSync(CLIP, edgeV2); fs.appendFileSync(edgeV2, Buffer.alloc(41));
+  await claudeRequest(s.home, { path: edgeV2, previous: reviewIdFor(edge) });
+  await until(async () => (await text(page, "#readyText")).startsWith("New version of edge.mp4"), 4000);
+  await sleep(300);
+  await page.keyboard.type(" and soon");
+  check("Claude's new version arriving while you type an answer leaves the question on screen and the reply box under your fingers",
+    await until(async () => { const b = await replyBox(); return b.val === "yes, match and soon" && b.ph === "Reply to Claude…" && b.send === "Send reply"; }, 2000)
+      && (await stepsNow()) === "Claude needs you | Should the end card match?" && (await page.evaluate(() => document.activeElement.id)) === "msgText"
+      && !(await page.evaluate((k) => localStorage.getItem(k) || "", "fn:msg:" + path.basename(edgeDir))).includes("soon"),
+    `${JSON.stringify(await replyBox())} / ${await stepsNow()} / focus ${await page.evaluate(() => document.activeElement.id)}`);
+  { const n = await nSent(); await page.click("#sendBtn"); await until(async () => (await nSent()) === n + 1, 3000); }
+  check("Sent, it goes as the answer to the question you were answering",
+    (await lastSent()).includes("You asked: “Should the end card match?”") && (await lastSent()).includes("Their answer:\nyes, match and soon"), await lastSent());
+  await page.click("#readyX");
   // A note written in the note field but not added yet counts: Send names it, and adds it first.
   await page.click("#cText");
   await page.keyboard.type("   ");
