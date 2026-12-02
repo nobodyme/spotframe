@@ -697,6 +697,13 @@ try {
   await shot(page, "05-compare");
   await page.keyboard.press("c");
   check("C again flips back", await until(async () => !(await visible(page, "#abImg"))));
+  // Compare turned off before its picture has loaded: the picture must not land over the video afterwards.
+  await page.evaluate(() => { const b = document.getElementById("compareBtn"); b.click(); b.click(); });
+  await sleep(300);
+  check("Compare turned off before its picture loads leaves the video uncovered",
+    !(await visible(page, "#abImg")) && (await page.locator(".ab-tag").count()) === 0 && (await page.getAttribute("#compareBtn", "aria-pressed")) === "false",
+    `picture ${await visible(page, "#abImg")}, tags ${await page.locator(".ab-tag").count()}, pressed ${await page.getAttribute("#compareBtn", "aria-pressed")}`);
+  if (await visible(page, "#abImg")) await page.keyboard.press("c");
   // Playing on leaves the note's frame behind, so the note is no longer selected and C has nothing stale to compare with.
   await page.keyboard.press("Space");
   await sleep(500);

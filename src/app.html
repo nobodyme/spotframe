@@ -1473,14 +1473,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function setCompare(on) {
     const prevNote = S.sel && S.sel.startsWith("p:") && S.prev && S.prev.notes.find((n) => "p:" + n.id === S.sel);
     S.compare = !!(on && prevNote);
-    const img = $("abImg");
+    const img = $("abImg"), sel = S.sel;
     ov.querySelectorAll(".ab-tag").forEach((t) => t.remove());
-    if (S.compare) {
-      img.src = await thumbUrl(prevNote.from, prevNote); img.hidden = !img.src;
-      ov.appendChild(el("div", "ab-tag", "LAST RENDER"));
-    } else { img.hidden = true; }
+    img.hidden = true;
     $("compareBtn").setAttribute("aria-pressed", String(S.compare));
     $("compareBtn").disabled = !prevNote;
+    if (!S.compare) return;
+    // The picture can take a moment: by then Compare may be off again, or on for another note.
+    const src = await thumbUrl(prevNote.from, prevNote);
+    if (!S.compare || S.sel !== sel || ov.querySelector(".ab-tag")) return;
+    img.src = src; img.hidden = !src;
+    ov.appendChild(el("div", "ab-tag", "LAST RENDER"));
   }
 
   /* ---------- rendering ---------- */
