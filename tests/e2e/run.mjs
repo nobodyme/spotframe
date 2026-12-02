@@ -1259,7 +1259,9 @@ try {
   await page.click("#sendBtn");
   await until(async () => (await comments(page)).length > sentBefore, 3000);
   fs.writeFileSync(path.join(dirD, "progress.json"), JSON.stringify({ step: "ready", detail: "New version sent" }));
-  await until(async () => (await stepsNow()) === "New version ready | New version sent", 3000);
+  check("When Claude says it's done but its new version hasn't opened, the last stage is still going and says it waits for that version, with no file path",
+    await until(async () => { const g = await prog(); return g.name === "Claude says it's done" && g.detail === "Waiting for the new version to open." && JSON.stringify(g.bars) === JSON.stringify(["done", "done", "done", "done", "cur"]); }, 3000),
+    JSON.stringify(await prog()));
   await openVideo(page, kB);
   await onScreen(kB);
   await page.click("#swBtn");

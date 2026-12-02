@@ -34,7 +34,7 @@ A round is one review's trip to Claude and back. `S.rounds` holds one record per
 |---|---|
 | `sending` | Send pressed, the comment or `done.json` not written yet; `before` is the record as it was, and what the screen shows meanwhile |
 | `out` | Sent, no report from Claude yet. `via` says how: `code` (a comment to Claude Code) or `copy` (a prompt to paste, `done.json`) |
-| `working`, `blocked`, `rendered` | Claude's last report (`report`): working on it, needs you (`error`), says its new version is ready |
+| `working`, `blocked`, `rendered` | Claude's last report (`report`): working on it, needs you (`error`), says its new version is ready (shown as the last stage still going, until that version opens) |
 | `opened` | Its new version opened, and follows this record. Nothing shows under Send then (the toast and Last render say it); reports newer than that open (a late note) move it back to `working` and show |
 | `waiting` | Its new version arrived while another video was on screen: it waits in the bar (`answer`) |
 
