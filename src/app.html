@@ -1493,7 +1493,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (n) selectNote(n, p.sel.startsWith("p:")); else seek(p.t);
   }
   const needsYou = () => [...waitingRounds(), ...awayRounds().filter((r) => r.phase === "blocked")];
-  const openRound = (r) => (r.path ? askOpen(r.name, () => openVideo({ path: r.path, name: r.name, by: "person" })) : toast(`${r.name} was dropped on the window; open it again from Finder.`));
+  // A video dropped on the window has no path to open it again from: Open video… lets you choose it.
+  const openRound = (r) => (r.path ? askOpen(r.name, () => openVideo({ path: r.path, name: r.name, by: "person" })) : $("openBtn").click());
   function nextNeedsYou() {
     const r = waitingRounds()[0];
     if (r) return openReady(r);
@@ -1510,19 +1511,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // Each dot colour means one thing, and the row's words say it too: green a new version, orange Claude's question,
   // blue Claude working, a blue ring sent and not picked up yet, a violet ring notes not sent, grey the video on screen.
-  // A video dropped on the window has no path to open it again from: its row says so and can't be picked.
-  const DROPPED = "Open it from Finder to continue";
+  // A video dropped on the window has no path to open it again from: its row says so, and opens the file chooser.
+  const DROPPED = "Choose it with Open video… to continue";
   const COPIED = "Copied for Claude, not pasted yet";
   async function switchRows() {
     const rows = [];
     for (const r of waitingRounds())
       rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.of || r.answer.name, sub: "New version ready" + (r.answer.version ? ` (v${r.answer.version})` : "") + (r.answer.check ? ` · ${plural(r.answer.check, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
     for (const r of awayRounds().filter((x) => x.phase === "blocked"))
-      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED, act: r.path ? "Answer" : "", go: r.path && (() => openRound(r)) });
+      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED, act: r.path ? "Answer" : "", go: () => openRound(r) });
     for (const r of awayRounds().filter((x) => x.phase !== "blocked" && x.report))
-      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: r.path ? r.report.detail || stageText(r.report) : DROPPED, end: ago(Date.parse(r.report.at)), go: r.path && (() => openRound(r)) });
+      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: r.path ? r.report.detail || stageText(r.report) : DROPPED, end: ago(Date.parse(r.report.at)), go: () => openRound(r) });
     for (const r of awayRounds().filter((x) => !x.report && !copiedOnly(x)))
-      rows.push({ group: "Sent", dot: "d-sent", name: r.name, sub: r.path ? "Sent, not picked up yet" : DROPPED, end: ago(r.since), go: r.path && (() => openRound(r)) });
+      rows.push({ group: "Sent", dot: "d-sent", name: r.name, sub: r.path ? "Sent, not picked up yet" : DROPPED, end: ago(r.since), go: () => openRound(r) });
     if (S.video) {
       const c = checkCounts(), u = unsentOf(), bits = ["On screen"];
       if (u) bits.push(`${plural(u, "note")} not sent`);
@@ -1534,7 +1535,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     // A prompt copied for Claude that no session has reported on is still yours: nothing was sent.
     for (const r of awayRounds().filter(copiedOnly))
-      rows.push({ group: "Yours", dot: "d-unsent", name: r.name, sub: r.path ? COPIED : DROPPED, end: ago(r.since), go: r.path && (() => openRound(r)) });
+      rows.push({ group: "Yours", dot: "d-unsent", name: r.name, sub: r.path ? COPIED : DROPPED, end: ago(r.since), go: () => openRound(r) });
     for (const [id, u] of Object.entries(loadMap("fn:pending")).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at)) {
       const bits = [u.unsent && `${plural(u.unsent, "note")} not sent`, u.check && `${plural(u.check, "note")} to check`].filter(Boolean);
       rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: bits.join(" · "), end: ago(u.at), go: () => askOpen(u.name, () => openVideo({ path: u.path, name: u.name, by: "person" })) });

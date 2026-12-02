@@ -634,7 +634,7 @@ await run("I", "errors", async () => {
   await openVideo(page, V); await settle(page);
   await page.click("#swBtn"); await until(() => visible(page, "#swPop"));
   await until(async () => (await text(page, "#swPop")).includes("dropped-clip.mp4"), 3000);
-  await I(page, "dropped-video-cant-reopen", "A sent review of a video that was dropped on the window: its switcher row can't reopen it, and says so.", "dropping a video, sending a note on it, opening another video, then opening the switcher.");
+  await I(page, "dropped-video-cant-reopen", "A sent review of a video that was dropped on the window: its switcher row says to choose it with Open video…, and picking the row opens the file chooser.", "dropping a video, sending a note on it, opening another video, then opening the switcher.");
   await done(s, "errors");
   // The review copy, held for a few seconds so its toast can be seen.
   const s2 = await start({ access: "granted", ffmpeg: "/opt/homebrew/bin/ffmpeg", copySource: film("harbor-v1") }, { extraInit: `(() => { const u = window.claude.use; window.claude.use = async (n) => { const c = await u(n); if (n === "desktop" && c.childProcess && !c.childProcess.__slow) { const sp = c.childProcess.spawn; c.childProcess.spawn = (...a) => { const p = sp(...a), on = p.on; p.on = (e, f) => on(e, (...x) => setTimeout(() => f(...x), 6000)); return p; }; c.childProcess.__slow = true; } return c; }; })();` });

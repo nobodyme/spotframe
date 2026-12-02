@@ -1437,10 +1437,12 @@ try {
   await onScreen(vB);
   await page.click("#swBtn");
   const dropRow = page.locator('#swPop .vrow:has-text("dropped-clip.mp4")');
-  check("A video dropped on the window isn't offered as one to open from the switcher: its row says to open it from Finder",
-    await until(async () => (await dropRow.count()) === 1 && (await dropRow.isDisabled()) && (await dropRow.locator(".vsub").textContent()) === "Open it from Finder to continue", 3000),
-    (await dropRow.count()) ? `${await dropRow.isDisabled()} / ${await dropRow.locator(".vsub").textContent()}` : JSON.stringify(await swRows()));
-  await page.keyboard.press("Escape");
+  check("A video dropped on the window has no path to reopen: its row says to choose it with Open video…",
+    await until(async () => (await dropRow.count()) === 1 && (await dropRow.locator(".vsub").textContent()) === "Choose it with Open video… to continue", 3000),
+    (await dropRow.count()) ? await dropRow.locator(".vsub").textContent() : JSON.stringify(await swRows()));
+  const choseDrop = await choosers();
+  await dropRow.click();
+  check("Picking that row opens the file chooser", await until(async () => (await choosers()) === choseDrop + 1, 2000), `${(await choosers()) - choseDrop} file choosers`);
   // A new version is named the same way everywhere: for the video you reviewed, with its new number.
   const wave = path.join(s.home, "wave.mp4"), wave2 = path.join(s.home, "wave-v2.mp4");
   fs.copyFileSync(CLIP, wave); fs.appendFileSync(wave, Buffer.alloc(40));
