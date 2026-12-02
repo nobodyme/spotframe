@@ -1072,6 +1072,18 @@ try {
   await onScreen(kA);
   check("Back on a video whose round got stuck while you were away, the red bar sits at the stage Claude had reached",
     await until(async () => { const g = await prog(); return g.state === "err" && JSON.stringify(g.bars) === JSON.stringify(["done", "done", "done", "err", ""]); }, 3000), JSON.stringify(await prog()));
+  await openVideo(page, kB);
+  await onScreen(kB);
+  await setFocus(page, false);
+  reportK("error", "Which logo?");
+  await until(async () => (await sfState(page, "notifications")).includes("Claude needs you on ka.mp4: Which logo?"), 3000);
+  // The app reloads (or quits and comes back) while you're in another app.
+  await s.context.addInitScript(() => { document.hasFocus = () => false; });
+  await page.reload();
+  await until(async () => /Claude needs you/.test((await sfState(page, "tray"))?.title || ""), 4000);
+  await sleep(1500);
+  check("After a reload, Claude needing you on a video off screen isn't notified a second time",
+    !(await sfState(page, "notifications")).some((n) => n.includes("Which logo?")), JSON.stringify(await sfState(page, "notifications")));
   check("No script errors in the kept-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

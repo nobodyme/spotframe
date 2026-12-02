@@ -1128,9 +1128,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function dropReady(prev) { S.ready = S.ready.filter((x) => x.prev !== prev); saveRounds(); renderReady(); }
   async function pollRounds() {
     const day = 24 * 3600 * 1000;
+    let changed = false;
     for (const r of S.rounds) {
       const pr = await readProgress(r.id);
-      if (!pr || Date.parse(pr.at) < r.since) continue;
+      if (!pr || Date.parse(pr.at) < r.since || pr.at === (r.progress && r.progress.at)) continue;
+      changed = true;
       if (pr.step === "error" && pr.at !== (r.progress && r.progress.at)) notify(`Claude needs you on ${r.name}: ${pr.detail || "open Spotframe to see what it needs"}`);
       r.progress = pr;
       // The last stage Claude reached, for a report that names none (Claude needs you).
@@ -1138,7 +1140,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     // A round with no word from Claude for a day is let go.
     const live = S.rounds.filter((r) => Date.now() - (Date.parse(r.progress && r.progress.at) || r.since) < day);
-    if (live.length !== S.rounds.length) { S.rounds = live; saveRounds(); }
+    // Saved as it changes, so a report already notified isn't notified again after a reload.
+    if (changed || live.length !== S.rounds.length) { S.rounds = live; saveRounds(); }
     updateTray(); refreshSwitch();
   }
   async function offerReady(path, prev) {
