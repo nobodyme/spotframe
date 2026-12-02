@@ -1049,6 +1049,32 @@ try {
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
+  /* ================= 13d5. A round followed away from its video and across reloads ================= */
+  section = "Round kept";
+  s = await session("kept", { access: "granted" });
+  page = s.page;
+  const kA = path.join(s.home, "ka.mp4"), kB = path.join(s.home, "kb.mp4");
+  fs.copyFileSync(CLIP, kA); fs.copyFileSync(CLIP, kB); fs.appendFileSync(kB, Buffer.alloc(8));
+  const ridK = reviewIdFor(kA);
+  const reportK = (step, detail) => fs.writeFileSync(path.join(s.home, ".spotframe/reviews", ridK, "progress.json"), JSON.stringify({ step, detail }));
+  await openVideo(page, kA);
+  await typedNote(page, "kept note");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length === 1, 3000);
+  reportK("rendering", "Rendering 0:04");
+  await until(async () => (await stepsNow()) === "Rendering a new version | Rendering 0:04", 3000);
+  await openVideo(page, kB);
+  await onScreen(kB);
+  reportK("error", "Which cut?");
+  await until(async () => (await sfState(page, "tray"))?.title === "ka.mp4 · Claude needs you", 3000);
+  await openVideo(page, kA);
+  await onScreen(kA);
+  check("Back on a video whose round got stuck while you were away, the red bar sits at the stage Claude had reached",
+    await until(async () => { const g = await prog(); return g.state === "err" && JSON.stringify(g.bars) === JSON.stringify(["done", "done", "done", "err", ""]); }, 3000), JSON.stringify(await prog()));
+  check("No script errors in the kept-round session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
   /* ================= 13d1. Notes sent late in a round ================= */
   section = "Late notes";
   s = await session("late", { access: "granted" });
