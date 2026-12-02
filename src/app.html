@@ -270,8 +270,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .foot { padding: 10px 14px 12px; display: grid; gap: 6px; box-shadow: inset 0 1px 0 var(--bd); font-size: 12px; color: var(--t3); }
 .foot .claude { display: flex; gap: 8px; align-items: flex-start; color: var(--t2); }
 .foot .dot { flex: none; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--t3); }
-.foot[data-state="waiting"] .dot { background: var(--ice); box-shadow: 0 0 0 3px rgba(110,168,255,.2); }
-.foot[data-state="unclaimed"] .dot { background: var(--warn); }
+.foot[data-state="copied"] .dot { background: var(--ice); box-shadow: 0 0 0 3px rgba(110,168,255,.2); }
+.foot .claude span:not(.dot) { flex: 1; min-width: 0; }
+.foot .claude .btn { flex: none; height: 24px; margin: -3px 0; padding: 0 8px; font-size: 12px; }
 /* The message that went with the Send, kept in sight above Claude's progress. */
 .foot .said { margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--t2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* Claude's progress: five parts (finished, current, still to come) and one line for the current stage. */
@@ -477,7 +478,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         <div class="pdetail"></div>
         <div class="pask" hidden>Reply in Claude Code to let it go on.</div>
       </div>
-      <div class="claude" id="claudeLine" hidden><span class="dot"></span><span id="claudeText"></span></div>
+      <div class="claude" id="claudeLine" hidden><span class="dot"></span><span id="claudeText"></span><button class="btn" id="copyAgain">Copy again</button></div>
     </div>
   </aside>
 
@@ -921,8 +922,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Every earlier note marked Fixed, with nothing new or changed: there is nothing to send, and Send says so.
   const allFixed = (u = unsent()) => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !u.gone.length; };
   const hasUnsent = () => { const u = unsent(); return u.changed && !allFixed(u); };
-  // The last Send from the video on screen has gone out (it isn't still on its way).
-  const delivered = () => { const r = roundOf(S.id); return !r || r.phase !== "sending"; };
+  // The last Send from the video on screen has reached Claude: it isn't still on its way, and it isn't a copied
+  // prompt Claude hasn't reported on yet.
+  const delivered = () => { const r = roundOf(S.id); return !r || (r.phase !== "sending" && !(r.via === "copy" && !r.report)); };
   const hasDraft = () => S.note.kind !== "none" && !!$("cText").value.trim();
   // Switching videos asks only before losing a half-written note: unsent notes stay with their video and
   // wait in the switcher. Claude's new version of the video on screen also asks while something is unsent,
@@ -943,7 +945,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         // A half-written note can be kept: it's saved, and the question asked again.
         add: hasDraft() ? "Add note first" : null,
         // Sending first is offered only while Send itself is on, in Send's own words.
-        send: left && st.enabled ? st.label + " first" : null,
+        send: left && st.enabled ? st.first : null,
         ok: opts.reply ? "Open new version" : name ? "Open video" : "Choose video…",
         // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
         // then no button takes the focus, so a key meant for the note presses nothing.
@@ -1168,6 +1170,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   //     stage,            0..4: the last stage Claude named, for a report that names none
   //     answer,           { path, name, at } | null: Claude's new version, while it waits in the bar
   //     said,             the message sent with it, or null
+  //     prompt,           what was copied for Claude, when it went out as a prompt to paste ("copy"), for Copy again
   //     before }          while "sending": the record as it was, put back if the Send fails
   const loadList = (k) => { try { return JSON.parse(lsGet(k) || "[]"); } catch { return []; } };
   S.rounds = loadList("fn:rounds");
@@ -1193,7 +1196,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // Send pressed. A new version waiting in the bar for this review stays there.
       case "send": return { id: ev.id, name: ev.name, path: ev.path, phase: "sending", via: live ? live.via : null, since: ev.at, report: null, stage: 0, answer: was ? was.answer : null, said: ev.said || null, before: was };
       // The comment was accepted (code), or done.json written for a session waiting on it (copy).
-      case "sent": return was && was.phase === "sending" ? { ...was, phase: phaseOf(was.report), via: ev.via, before: null } : was;
+      case "sent": return was && was.phase === "sending" ? { ...was, phase: phaseOf(was.report), via: ev.via, prompt: ev.prompt || null, before: null } : was;
       // Refused or unreachable: on screen, the round goes back to what it was; off screen, it ends.
       case "sendFailed": return was && was.phase === "sending" ? (ev.here ? was.before : was.answer ? { ...was, phase: "waiting", before: null } : null) : was;
       // Claude's report, timed by when it was saved: one older than the Send (or the open), or already seen, changes nothing.
@@ -1230,6 +1233,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   function roundEffects(was, now, ev) {
     if (ev.type === "report" && now && now.phase === "blocked" && now !== was) notify(`Claude needs you on ${now.name}: ${now.report.detail || "open Spotframe to see what it needs"}`);
     if (ev.type === "answer") notify(`New version of ${ev.name} is ready.`);
+    // A copied prompt Claude has now reported on reached it: the notes it carried show as sent.
+    if (ev.type === "report" && now && now.id === S.id && was && was.via === "copy" && !was.report && now.report) render();
   }
   async function pollRounds() {
     for (const r of S.rounds.filter((x) => x.phase !== "sending" && x.phase !== "waiting")) {
@@ -1626,14 +1631,16 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (fresh) parts.push(`${fresh} ${S.lastSent ? "new " : ""}note${fresh === 1 ? "" : "s"}`);
     if (wrong) parts.push(fresh ? `${wrong} back` : `${wrong} note${wrong === 1 ? "" : "s"} back`);
     if (u.message) parts.push("message");
-    const st = (enabled, label) => ({ enabled, label });
+    // With no Claude Code session attached nothing is sent: the button copies a prompt to paste.
+    const cp = routeKind() === "copy", idle = cp ? "Copy for Claude" : "Send to Claude";
+    const st = (enabled, label) => ({ enabled, label, first: cp ? "Copy for Claude first" : label + " first" });
     if (sendingHere()) return st(false, "Sending…");
-    if (!S.video) return st(false, "Send to Claude");
-    if (S.lastSent && !u.changed && !u.message) return st(false, "Sent ✓ · add a note to send again");
-    if (parts.length) return st(true, "Send " + parts.join(" + "));
+    if (!S.video) return st(false, idle);
+    if (S.lastSent && !u.changed && !u.message) return st(false, delivered() ? "Sent ✓ · add a note to send again" : idle);
+    if (parts.length) return st(true, cp ? `Copy for Claude (${parts.join(" + ")})` : "Send " + parts.join(" + "));
     if (allFixed(u)) return st(false, "All fixed ✓");
-    if (S.lastSent && u.changed) return st(true, "Send changes");
-    return st(false, cc.prevN && !S.notes.length ? "Check the last render's notes" : "Send to Claude");
+    if (S.lastSent && u.changed) return st(true, cp ? "Copy for Claude (changes)" : "Send changes");
+    return st(false, cc.prevN && !S.notes.length ? "Check the last render's notes" : idle);
   }
 
   // S.edit is the note whose edit box is open and the text typed in it so far, so redrawing the list keeps it.
@@ -1966,7 +1973,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const routeKind = () => S.comments && S.claudeHere === "available" ? "code" : "copy";
   async function checkRoutes() {
     S.claudeHere = S.comments ? await S.comments.canSendToClaude().catch(() => "off") : "off";
-    renderRoute();
+    renderRoute(); renderSend();
   }
   // ~/.spotframe/threads.json: {"<video path>": {"name", "session"}}, written by the attached session when it
   // hands a video's reviews to a session of their own. A new render at a new path finds it through its earlier review.
@@ -1987,8 +1994,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       ? (thread ? `Send goes to the Claude Code session Spotframe is attached to, which passes this video's reviews to its own session, “${thread.name}”.` : "Send goes to the Claude Code session Spotframe is attached to, as a review comment.")
         + " Claude replies in the app's comments. To use a different session, attach Spotframe to it with /artifacts, or paste the app's link into that chat."
       : S.claudeHere === "no_session"
-          ? "No Claude Code session has Spotframe attached right now. In the session you want, run /artifacts and pick Spotframe, or paste the app's link into the chat. Until then, Send copies a prompt for you to paste."
-          : "Send copies a prompt for you to paste into a chat with Claude. To send straight to Claude Code, attach Spotframe to a session with /artifacts, or paste the app's link into that chat.";
+          ? "No Claude Code session has Spotframe attached right now, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat. To send straight to a session, run /artifacts there and pick Spotframe, or paste the app's link into the chat."
+          : "Nothing is sent from here: Copy for Claude copies a prompt for you to paste into a Claude Code chat. To send straight to Claude Code, attach Spotframe to a session with /artifacts, or paste the app's link into that chat.";
   }
   $("routeBtn").onclick = () => {
     if (S.overlay && S.overlay.kind === "route") { overlay(null); return; }
@@ -1999,21 +2006,21 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   /* ---------- sending to Claude ---------- */
   // Everything the rounds show: the progress under Send, the bar, the menu bar item and the switcher.
   function renderRounds() { renderFoot(); renderReady(); updateTray(); refreshSwitch(); }
-  // How the round on screen went out decides what its silence means: a comment reached Claude Code ("sent"); a
-  // prompt to paste or done.json may reach nobody ("waiting", then "unclaimed" after 45 s with no report).
+  // How the round on screen went out decides what shows: a comment reached Claude Code ("sent"), so its progress
+  // shows; a copied prompt reached nobody yet ("copied") until Claude's first report on it, so one line says where to paste it.
   function renderFoot() {
     let r = shownRound();
     // While a Send is on its way, what Claude is doing is still the round before it, if there was one.
     if (r && r.phase === "sending") r = r.before && r.before.phase !== "waiting" ? r.before : null;
     const on = tracked(r);
-    const state = !on ? "idle" : r.via !== "copy" ? "sent" : !r.report && Date.now() - r.since > 45000 ? "unclaimed" : "waiting";
-    $("foot").dataset.state = state;
-    const text = state === "unclaimed" ? "No Claude session picked this up. Paste the prompt we copied into a chat with Claude." : "";
+    const copied = on && r.via === "copy" && !r.report;
+    $("foot").dataset.state = !on ? "idle" : copied ? "copied" : "sent";
+    const text = copied ? "Copied. Paste it into a Claude Code chat." : "";
     $("claudeLine").hidden = !text; $("claudeText").textContent = text;
     const said = on && r.said ? "You said: " + r.said : "";
     $("said").hidden = !said; $("said").textContent = said;
-    renderSteps(on ? r : null);
-    $("foot").hidden = !text && !on;
+    renderSteps(on && !copied ? r : null);
+    $("foot").hidden = !on;
   }
 
   // Claude reports each stage in the review folder's progress.json; the app shows it as steps.
@@ -2038,10 +2045,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       b.className = i < cur || (i === cur && ready) ? "done" : i === cur ? (err ? "err" : "cur") : "";
       b.title = STEPS[i][1];
     });
-    let d = pr && pr.detail ? pr.detail : !pr ? (r.via !== "copy" ? "Waiting for Claude Code to pick it up" : "Waiting for a Claude session to pick it up") : "";
+    let d = pr && pr.detail ? pr.detail : !pr ? "Waiting for Claude Code to pick it up" : "";
     let warn = false;
     // A comment that went out was handed to a session, so silence there means it hasn't reported yet (no guide, busy, or waiting on a prompt), not that it is closed.
-    if (!pr && age > 60000) { d = r.via !== "copy" ? "Delivered to Claude Code, no update yet. Check that session: it may be busy or waiting for your OK" : "Not picked up yet. Is that Claude session still open?"; warn = true; }
+    if (!pr && age > 60000) { d = "Delivered to Claude Code, no update yet. Check that session: it may be busy or waiting for your OK"; warn = true; }
     // The warning goes first: a long report is cut after three lines, and would take it out of sight.
     else if (pr && !err && !ready && age > 300000) { d = `No update for ${Math.round(age / 60000)} min` + (d ? " · " + d : ""); warn = true; }
     box.querySelector(".pname").textContent = err ? "Claude needs you" : STEPS[cur][1];
@@ -2131,11 +2138,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const saved = save(); render();
     const text = commentText(u, !!prevList, message, acked);
     const done = JSON.stringify({ review: rid, dir: dirOf(rid), notes: S.notes.length, skill: S.skill, message: message || null, at: new Date().toISOString() });
-    const sent = (via) => {
+    const sent = (via, prompt) => {
       // Claude's reports on the Send before this one go only now that this one is out.
       S.fs.rm(dirOf(rid) + "/progress.json", { force: true }).catch(() => {});
       lsSet("fn:msg:" + rid, ""); if (S.id === rid) $("msgText").value = "";
-      roundEvent(rid, { type: "sent", via }); render();
+      roundEvent(rid, { type: "sent", via, prompt }); render();
     };
     const fail = async (msg) => {
       const here = S.id === rid;
@@ -2174,10 +2181,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       try {
         await saved;
         await S.fs.writeFile(DONE, done, "utf8");
-        sent("copy");
+        sent("copy", prompt);
       } catch (e) { fail("Couldn't signal Claude: " + errText(e)); }
     })();
   };
+
+  // Copy again: the prompt for the round on screen that went out as one.
+  $("copyAgain").onclick = () => { const r = shownRound(); if (r && r.prompt) copy(r.prompt).then((ok) => toast(ok ? "Copied again." : "Couldn't copy. Try again.")); };
 
   // The message box: kept as a draft per video, ⌘↩ sends, and the Send label follows it.
   $("msgText").addEventListener("input", () => {

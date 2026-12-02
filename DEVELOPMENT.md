@@ -28,7 +28,7 @@ Spotframe is one HTML page published as a Claude artifact and installed as a des
 
 ## Rounds
 
-A round is one review's trip to Claude and back. `S.rounds` holds one record per review that is out with Claude, on screen or not: `{ id, name, path, phase, via, since, report, stage, answer, said, before }` (`said`: the message sent with it, shown above the progress as "You said"). Every change goes through `roundEvent(id, event)`, which runs the pure `nextRound(was, event)`, saves, makes the side effects (`roundEffects`: notifications) and redraws (`renderRounds`: the progress under Send, the ready bar, the menu bar item, the switcher). Opening another video changes no record: a round goes on until its new version opens. The screen shows `shownRound()`: the record of the video on screen, or, until something is sent from a new version, the record of the review it answers.
+A round is one review's trip to Claude and back. `S.rounds` holds one record per review that is out with Claude, on screen or not: `{ id, name, path, phase, via, since, report, stage, answer, said, prompt, before }` (`said`: the message sent with it, shown above the progress as "You said"). Every change goes through `roundEvent(id, event)`, which runs the pure `nextRound(was, event)`, saves, makes the side effects (`roundEffects`: notifications) and redraws (`renderRounds`: the progress under Send, the ready bar, the menu bar item, the switcher). Opening another video changes no record: a round goes on until its new version opens. The screen shows `shownRound()`: the record of the video on screen, or, until something is sent from a new version, the record of the review it answers.
 
 | Phase | Means |
 |---|---|
@@ -49,7 +49,7 @@ A round is one review's trip to Claude and back. `S.rounds` holds one record per
 | `answerOpened(late)` | any | its new version opened: `opened`, bar entry gone; after a late Send (Send notes first), the round goes on as it was |
 | `end` | any | over: a Send from a new version ends the round it watched, and a round off screen ends after a day without a word. A version waiting in the bar stays |
 
-"Sent", "waiting" and "unclaimed" (`#foot[data-state]`) are not stored: `renderFoot` works them out from `via` and the age of the Send.
+"Sent" and "copied" (`#foot[data-state]`) are not stored: `renderFoot` works them out from `via` and `report`. With no session attached nothing is sent: the button reads "Copy for Claude (…)", and a round that went out `via: "copy"` shows one line, "Copied. Paste it into a Claude Code chat.", with Copy again (`prompt`, what was copied), and no sent marks on its notes, until Claude's first report on it.
 
 ## Overlays
 
