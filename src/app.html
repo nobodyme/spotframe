@@ -677,10 +677,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       });
     } finally { probe.removeAttribute("src"); probe.load(); URL.revokeObjectURL(url); }
   }
+  // Only the latest open goes on. One overtaken by another (Claude's new version arriving as you pick a file) stops
+  // at its next step: whatever waits for it is let go, and the two videos don't end up mixed on screen.
+  let opening = 0, openWait = null;
+  const overtaken = () => Object.assign(new Error("another video opened at the same moment."), { code: "OVERTAKEN" });
   async function openBlob(blob, meta) {
     await playable(blob);
+    const token = ++opening, latest = () => { if (token !== opening) throw overtaken(); };
+    // The open before this one may be waiting for its video, which will never load now.
+    if (openWait) openWait(overtaken());
     if (S.mode !== "idle") cancelNote();
-    if (commitEdit()) await save();
+    if (commitEdit()) { await save(); latest(); }
     if (v.src) URL.revokeObjectURL(v.src);
     rememberPlace();
     // Leaving a video whose round is still going keeps following it in the background.
@@ -688,6 +695,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (S.id && S.trackSince && meta.previous !== roundId() && !(S.progress && S.progress.step === "ready")) keepRound({ id: roundId(), name: S.video.name, path: S.video.path, since: S.trackSince, progress: S.progress });
     if (meta.previous) { dropRound(meta.previous); dropReady(meta.previous); }
     const rate = await frameRate(blob);
+    latest();
     S.fps = rate || DEFAULT_FPS; S.fpsKnown = !!rate;
     S.video = { name: meta.name, size: meta.size, path: meta.path || null, duration: 0, width: 0, height: 0, fps: +S.fps.toFixed(3) };
     S.id = reviewId(meta.name, meta.size);
@@ -697,6 +705,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     toast("Opening " + meta.name + "…", 60000);
     v.src = URL.createObjectURL(blob);
     await new Promise((res, rej) => {
+      openWait = rej;
       v.onloadedmetadata = () => res();
       v.onerror = () => { const e = new Error("This file can't be played here. Try an H.264 MP4."); e.code = "UNPLAYABLE"; rej(e); };
     });
@@ -716,6 +725,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     stage.focus({ preventScroll: true });
     S.resumeRound = false;
     await loadReview(meta.previous || null);
+    latest();
     // The round kept for this video while it was off screen (you sent it, then looked at another video) comes back
     // with it. loadReview picks a round up from Claude's latest report; one Claude hasn't reported on yet has only this.
     const round = S.rounds.find((r) => r.id === roundId());
@@ -1007,6 +1017,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         notify(`New version of ${basename(path)} is ready` + (u ? `: ${u} note${u === 1 ? "" : "s"} to check` : "."));
       }
     } catch (e) {
+      // Overtaken by a video the person opened at the same moment: a new version isn't lost, it waits in the bar.
+      if (e.code === "OVERTAKEN" && previous) return offerReady(path, previous);
       await writeStatus({ state: "error", path, message: errText(e) });
       toast("Couldn't open " + basename(path) + ": " + errText(e), 7000);
     }

@@ -1015,6 +1015,34 @@ try {
   check("No script errors in the late-notes session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
+  /* ================= 13d3. Two opens at once ================= */
+  section = "Two opens at once";
+  s = await session("overlap", { access: "granted" });
+  page = s.page;
+  const [o1, o2, o3, o4] = ["one.mp4", "one-v2.mp4", "picked.mp4", "after.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); return f; });
+  fs.mkdirSync(path.join(s.home, ".spotframe"), { recursive: true });
+  const inbox = (req) => { fs.rmSync(path.join(s.home, ".spotframe/status.json"), { force: true }); fs.writeFileSync(path.join(s.home, ".spotframe/open.json"), JSON.stringify(req)); };
+  const answer = () => readJSON(path.join(s.home, ".spotframe/status.json"));
+  await openVideo(page, o1);
+  await onScreen(o1);
+  // Claude's new version is still loading (the player is held back here) when the person opens another video.
+  await page.evaluate(() => {
+    const v = document.getElementById("v"), d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
+    window.__hold = true;
+    Object.defineProperty(v, "src", { configurable: true, get: () => d.get.call(v), set: (u) => { if (window.__hold) window.__held = u; else d.set.call(v, u); } });
+  });
+  inbox({ path: o2, previous: reviewIdFor(o1) });
+  await until(() => page.evaluate(() => !!window.__held), 5000);
+  await page.evaluate(() => { window.__hold = false; });
+  await openVideo(page, o3);
+  check("A video you open while Claude's new version is still loading is the one that opens", await onScreen(o3), await page.evaluate(() => document.getElementById("fileLabel").title));
+  check("Claude's new version isn't lost: it waits in the bar, and Claude is told",
+    await until(async () => (await text(page, "#readyText")) === "Claude's new version of one-v2.mp4 is ready." && answer()?.state === "queued", 4000), `${await text(page, "#readyBar")} / ${JSON.stringify(answer())}`);
+  inbox({ path: o4, previous: null });
+  check("Spotframe goes on answering Claude after two opens overlapped", await until(() => answer()?.state === "loaded" && answer().path === o4, 5000), JSON.stringify(answer()));
+  check("No script errors in the overlap session", s.errors.length === 0, s.errors.join(" | "));
+  await s.context.close();
+
   /* ================= 13d2. What the comment channel accepts ================= */
   section = "Comment limits";
   s = await session("limits", { access: "granted" });
