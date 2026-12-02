@@ -38,6 +38,9 @@ svg { display: block; }
 .hint kbd:last-of-type { margin-right: 4px; }
 .app.focus { grid-template-columns: minmax(0, 1fr) 0; }
 .app.focus .side { display: none; }
+/* With no video open, the start screen is the title bar and the card: what only works on a video comes with it. */
+.app.nofile { grid-template-columns: minmax(0, 1fr) 0; grid-template-rows: 60px minmax(0, 1fr) 0 0; }
+.app.nofile :is(.side, .deck, .hint, #openBtn, #skillBtn) { display: none; }
 
 /* Title bar */
 .top { grid-area: top; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); -webkit-app-region: drag; app-region: drag; min-width: 0; }
@@ -349,7 +352,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .prog .bars i.cur { animation: none; } }
 </style>
 
-<div class="app" id="app">
+<div class="app nofile" id="app">
   <header class="top">
     <div class="l"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M1.6 5.6V3.2a1.6 1.6 0 0 1 1.6-1.6h2.4M12.4 1.6h2.4a1.6 1.6 0 0 1 1.6 1.6v2.4M16.4 12.4v2.4a1.6 1.6 0 0 1-1.6 1.6h-2.4M5.6 16.4H3.2a1.6 1.6 0 0 1-1.6-1.6v-2.4" stroke="#9b6bff" stroke-width="1.7" stroke-linecap="round"/><path d="M7 5.9v6.2a.5.5 0 0 0 .76.43l5.06-3.1a.5.5 0 0 0 0-.86L7.76 5.47A.5.5 0 0 0 7 5.9z" fill="#f2f2f3"/></svg>Spotframe</div>
     <div class="mid" id="fileBox" hidden>
@@ -721,7 +724,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       v.onerror = () => { const e = new Error("This file can't be played here. Try an H.264 MP4."); e.code = "UNPLAYABLE"; rej(e); };
     });
     Object.assign(S.video, { duration: v.duration, width: v.videoWidth, height: v.videoHeight });
-    $("empty").hidden = true; frame.hidden = false; $("composer").hidden = false;
+    $("empty").hidden = true; frame.hidden = false; $("composer").hidden = false; $("app").classList.remove("nofile");
     const name = meta.name.replace(/\.[^.]+$/, ""), ext = meta.name.slice(name.length);
     $("fileBox").hidden = false;
     const label = $("fileLabel"); label.textContent = "";

@@ -45,7 +45,8 @@ const text = (page, sel) => page.textContent(sel).then((t) => (t || "").trim()).
 const noteCount = (page) => page.locator("#noteList > li").count();
 async function openVideo(page, file) {
   await page.evaluate((f) => { window.__sf.nextPick = f; }, file);
-  await page.click("#openBtn");
+  // On the start screen Open video… is in the card; with a video open, in the title bar.
+  await page.click((await visible(page, "#openBtn")) ? "#openBtn" : '#empty button:visible:has-text("Open video…")');
   return until(() => page.evaluate(() => { const v = document.getElementById("v"); return v && v.readyState >= 2 && !document.getElementById("frame").hidden; }), 8000);
 }
 async function focusStage(page) { await page.focus("#stage"); }
@@ -134,7 +135,11 @@ try {
   check("There's no setup banner over the start screen any more", !(await visible(page, "#banner")), await text(page, "#banner"));
   const hint = await text(page, ".hint");
   check("Hint bar lists the shortcuts", ["Play / pause", "Add a note", "Step one frame", "Jump 1s", "Jump 5s", "Compare last render", "Hide notes"].every((k) => hint.includes(k)), hint);
-  check("Send's destination reads Sends to Claude Code, with an info icon that says it opens more", (await until(async () => (await text(page, "#routeLabel")) === "Sends to Claude Code", 3000)) && (await visible(page, "#routeBtn .info")), await text(page, "#routeLabel"));
+  // With no video, the start screen is the title bar and the card: nothing that only works on a video.
+  const startBits = () => page.evaluate(() => ["#empty", ".deck", ".hint", "#side", "#skillBtn", "#openBtn"].map((q) => {
+    const e = document.querySelector(q), r = e.getBoundingClientRect(); return q + ":" + (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"); }).join(" "));
+  check("The start screen shows only the logo and the card: no transport, shortcut bar, notes panel, Attach skill or second Open video…",
+    await until(async () => (await startBits()) === "#empty:true .deck:false .hint:false #side:false #skillBtn:false #openBtn:false", 2000), await startBits());
   check("Send is disabled with no video", await page.isDisabled("#sendBtn"));
   check("A Dock badge left from an earlier run clears when nothing is left to check", await until(async () => (await sfState(page, "badge")) === "", 2000), await sfState(page, "badge"));
   await shot(page, "01-launch");
@@ -163,9 +168,10 @@ try {
   const RULES = ["Read(~/.spotframe/**)", "Edit(~/.spotframe/**)", "Bash(sh ~/.claude/skills/spotframe/spotframe.sh *)"];
   fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
   fs.writeFileSync(settingsFile, JSON.stringify({ model: "opus", permissions: { allow: ["Bash(ls)"], deny: ["Read(./.env)"] } }, null, 2));
+  // The start screen has no skill menu: the setup sheet opens from Help, as it does at any time.
   const runSetup = async () => {
-    await page.click("#skillBtn");
-    await page.click("#setupBtn");
+    await clickMenu(page, ["Help", "Set Up Claude Code…"]);
+    await until(() => visible(page, "#setup"), 2000);
     await page.click("#setupWrite");
   };
   await runSetup();
@@ -208,9 +214,8 @@ try {
     JSON.stringify(await startSteps()));
   await page.click('#startList li:first-child button:has-text("Later")');
   check("Later skips it, and the start screen goes back to the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
-  await page.click("#skillBtn");
-  check("A skipped setup is still offered in the skill menu", (await text(page, "#setupBtn")) === "Review", await text(page, "#setupBtn"));
-  await page.click("#setupBtn");
+  check("A skipped setup can still be opened from Help → Set Up Claude Code…", !!(await menuItem(page, ["Help", "Set Up Claude Code…"]))?.enabled);
+  await clickMenu(page, ["Help", "Set Up Claude Code…"]);
   check("The sheet marks the new permission as New, and only that one",
     await until(async () => (await visible(page, "#setup")) && (await page.evaluate(() => document.getElementById("permOpen").classList.contains("new") && !document.getElementById("permNotes").classList.contains("new"))), 2000));
   await page.click("#scriptMore");
@@ -228,6 +233,9 @@ try {
   check("The file name shows in the title bar", (await text(page, "#fileLabel")).includes("clip"), await text(page, "#fileLabel"));
   check("Duration reads 00:04:00: a video under an hour shows minutes, seconds and frames", (await text(page, "#tcDur")) === "00:04:00", await text(page, "#tcDur"));
   check("The note field shows under the picture", await visible(page, "#composer"));
+  check("With a video open, the transport, shortcut bar, notes panel, Attach skill and Open video… are back",
+    (await startBits()) === "#empty:false .deck:true .hint:true #side:true #skillBtn:true #openBtn:true", await startBits());
+  check("Send's destination reads Sends to Claude Code, with an info icon that says it opens more", (await until(async () => (await text(page, "#routeLabel")) === "Sends to Claude Code", 3000)) && (await visible(page, "#routeBtn .info")), await text(page, "#routeLabel"));
   const tops = await until(async () => {
     const t = await page.evaluate(() => ["#frame", "#side", ".top", "#openBtn"].map((q) => document.querySelector(q).getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), h: Math.round(r.height) })));
     return Math.abs(t[0].top - t[1].top) <= 1 ? t : null;
@@ -748,7 +756,7 @@ try {
   await page.click('#startList li:first-child button:has-text("Turn on")');
   check("Turn on file access asks once, then that step is gone and the Claude Code setup is next, with Open video ready",
     await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["now | Let Claude Code pick up your reviews", "now | Open a video"]), 4000)
-      && (await visible(page, "#openBtn")) && (await page.evaluate(() => window.__sf.permissionRequests)) === 1, JSON.stringify(await steps2()));
+      && (await visible(page, '#startList li:last-child button:has-text("Open video…")')) && (await page.evaluate(() => window.__sf.permissionRequests)) === 1, JSON.stringify(await steps2()));
   // A new version of the app asks for file access again. Claude Code was set up before, so only file access is asked for.
   const setHome = makeHome();
   fs.mkdirSync(path.join(setHome, ".claude/skills/spotframe"), { recursive: true });
