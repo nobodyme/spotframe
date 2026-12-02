@@ -511,7 +511,7 @@ await run("F", "ready bar", async () => {
   writeOpen(sf, A2, reviewIdFor(A1)); await waitStatus(sf, ["queued"]); await sleep(500); await settle(page);
   await F4(page, "new-version-ready-bar", "Claude's new version of another video arrives while this one is on screen: a bar over the picture with Open, and an orange 1 on the switcher chevron.", "Claude opening harbor-launch-v2.mp4 while tide-promo.mp4 is on screen.");
   writeOpen(sf, L2, reviewIdFor(L1)); await waitStatus(sf, ["queued"]); await sleep(500); await settle(page);
-  await F4(page, "two-new-versions-ready", "Two new versions waiting: the bar names the latest and adds “(1 more)”.", "Claude opening lantern-teaser-v2.mp4 as well.");
+  await F4(page, "two-new-versions-ready", "Two new versions waiting: the bar names the latest and adds “· 1 more”, which opens the switcher.", "Claude opening lantern-teaser-v2.mp4 as well.");
   await done(s, "ready bar");
 });
 

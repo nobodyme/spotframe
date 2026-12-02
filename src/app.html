@@ -1047,10 +1047,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (cur && cur.close) cur.close(next ? "replaced" : result);
     if (next && next.focus) next.focus();
   }
-  // A question for the confirm dialog: { title, body, ok, danger, add, send, focus }. The answer is "ok", "add", "send",
+  // A question for the confirm dialog: { title, body, ok, danger, add, send, cancel, focus }. The answer is "ok", "add", "send",
   // "cancel" (Cancel or Esc, or the video it was about leaving the screen) or "replaced" (another dialog took its place).
   function fillAsk(q) {
     $("cfTitle").textContent = q.title; $("cfBody").textContent = q.body;
+    $("cfCancel").textContent = q.cancel || "Cancel";
     $("cfAdd").hidden = !q.add;
     $("cfSend").hidden = !q.send; if (q.send) $("cfSend").textContent = q.send;
     $("cfOk").textContent = q.ok; $("cfOk").className = "btn " + (q.danger ? "danger" : "pri");
@@ -1151,11 +1152,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // No new note: what's unsent is an edit, a deletion or a changed check.
       else if (left) parts.push("Your changes to the notes haven't been sent. They stay saved with this version.");
       if (hasDraft()) parts.push("The note you're writing now will be lost.");
+      // A version waiting in the bar stays there if you don't open it now.
+      if (opts.waits) parts.push("Not now leaves the new version in the bar.");
       return {
         title: opts.reply ? "Open Claude's new version?" : opts.fromClaude ? `Claude sent ${name}. Open it?` : name ? `Open ${name}?` : "Open another video?",
         body: parts.join(" "),
         // A half-written note can be kept: it's saved, and the question asked again.
         add: hasDraft() ? "Add note first" : null,
+        cancel: opts.waits ? "Not now" : null,
         // Sending first is offered only while Send itself is on, in Send's own words.
         send: left && st.enabled ? st.first : null,
         ok: opts.reply ? "Open new version" : name ? "Open video" : "Choose video…",
@@ -1427,11 +1431,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const sig = r.answer.of + "|" + r.answer.version + "|" + all.length;
     if (sig === readySig) return;
     readySig = sig;
-    const t = $("readyText"); t.textContent = `New version of ${r.answer.of} is ready` + (r.answer.version ? ` (v${r.answer.version}` + (all.length > 1 ? "" : ")") : "");
+    const t = $("readyText"); t.textContent = `New version of ${r.answer.of} is ready` + (r.answer.version ? ` (v${r.answer.version})` : "");
     if (all.length > 1) {
       const more = el("button", "more", `${all.length - 1} more`); more.title = "Show them all";
       more.onclick = () => toggleSwitch();
-      t.append(r.answer.version ? ", " : " (", more, ")");
+      t.append(" · ", more);
     }
   }
   // A version answers the video on screen when it replies to that video's review, or is a newer answer to the
@@ -1440,7 +1444,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The bar keeps offering it until it has opened, which ends its round. Pressed again while it loads, it lets that open go on.
   const openReady = (r) => {
     if (S.opening && S.opening.req.path === r.answer.path) return;
-    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: r.id, by: "person", sent }), { fromClaude: true, reply: answersScreen(r.id) });
+    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: r.id, by: "person", sent }), { fromClaude: true, reply: answersScreen(r.id), waits: true });
   };
 
   /* ---------- video switcher ---------- */
@@ -1502,7 +1506,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function switchRows() {
     const rows = [];
     for (const r of waitingRounds())
-      rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.name, sub: "New version ready" + (r.answer.check ? ` · ${plural(r.answer.check, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
+      rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.of || r.answer.name, sub: "New version ready" + (r.answer.version ? ` (v${r.answer.version})` : "") + (r.answer.check ? ` · ${plural(r.answer.check, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
     for (const r of awayRounds().filter((x) => x.phase === "blocked"))
       rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED, act: r.path ? "Answer" : "", go: r.path && (() => openRound(r)) });
     for (const r of awayRounds().filter((x) => x.phase !== "blocked" && x.report))
@@ -2733,7 +2737,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       ? (going.length ? [going.length > blocked && `${going.length - blocked} working`, blocked && `${blocked} need${blocked === 1 ? "s" : ""} you`].filter(Boolean).join(" · ") : `${done} new versions ready`)
       : waiting ? "New version ready"
         : all[0].here ? stageText(all[0].report) : `${clip(all[0].name, 14)} · ${stageText(all[0].report)}`;
-    const lines = [...all.map((r) => r.phase === "blocked" ? `Needs you: ${r.name} · ${r.report.detail || "open Spotframe to see"}` : `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => `${x.answer.name}: new version ready`)];
+    const lines = [...all.map((r) => r.phase === "blocked" ? `Needs you: ${r.name} · ${r.report.detail || "open Spotframe to see"}` : `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => `${x.answer.of || x.answer.name}: new version ready` + (x.answer.version ? ` (v${x.answer.version})` : ""))];
     const key = title + "|" + lines.join("|");
     if (key === trayKey) return;
     trayKey = key;

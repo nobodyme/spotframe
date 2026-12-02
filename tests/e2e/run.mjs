@@ -1410,6 +1410,26 @@ try {
     await until(async () => (await dropRow.count()) === 1 && (await dropRow.isDisabled()) && (await dropRow.locator(".vsub").textContent()) === "Open it from Finder to continue", 3000),
     (await dropRow.count()) ? `${await dropRow.isDisabled()} / ${await dropRow.locator(".vsub").textContent()}` : JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
+  // A new version is named the same way everywhere: for the video you reviewed, with its new number.
+  const wave = path.join(s.home, "wave.mp4"), wave2 = path.join(s.home, "wave-v2.mp4");
+  fs.copyFileSync(CLIP, wave); fs.appendFileSync(wave, Buffer.alloc(40));
+  fs.copyFileSync(CLIP, wave2); fs.appendFileSync(wave2, Buffer.alloc(48));
+  await openVideo(page, wave);
+  await onScreen(wave);
+  await typedNote(page, "wave note");
+  await until(async () => !(await page.isDisabled("#sendBtn")), 3000);
+  const sentWave = (await comments(page)).length;
+  await page.click("#sendBtn");
+  await until(async () => (await comments(page)).length > sentWave, 3000);
+  await openVideo(page, vB);
+  await onScreen(vB);
+  await claudeRequest(s.home, { path: wave2, previous: reviewIdFor(wave) });
+  check("The ready bar names the video you reviewed and the new number", await until(async () => (await text(page, "#readyText")) === "New version of wave.mp4 is ready (v2)", 3000), await text(page, "#readyText"));
+  await page.click("#swBtn");
+  check("Its switcher row says the same: the video you reviewed, New version ready (v2)",
+    await until(async () => (await swRows()).includes("wave.mp4 | New version ready (v2) · 1 note to check"), 3000), JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
+  check("So does the menu bar item", await until(async () => ((await sfState(page, "tray"))?.menu || []).some((m) => m.label === "wave.mp4: new version ready (v2)"), 3000), JSON.stringify(await sfState(page, "tray")));
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -1860,6 +1880,8 @@ try {
   const barDlg = await confirmDialog(page);
   check("Open on the bar asks about an unsent note when that version answers the video on screen, and offers to send it first",
     barDlg?.title === "Open Claude's new version?" && /^You have 1 note you haven't sent/.test(barDlg.body) && barDlg.buttons.includes("Send 1 new note first"), JSON.stringify(barDlg));
+  check("Its other answer is Not now, and the dialog says the new version stays in the bar",
+    barDlg?.buttons[0] === "Not now" && / Not now leaves the new version in the bar\.$/.test(barDlg.body), JSON.stringify(barDlg));
   if (barDlg) await page.click("#cfSend");
   check("Send note first sends it, then opens the new version", await until(async () => (await comments(page)).length === 2 && (await page.evaluate(() => document.getElementById("fileLabel").title)) === q2, 4000)
     && !(await visible(page, "#readyBar")), `${(await comments(page)).length} comments, on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}`);
@@ -1930,7 +1952,7 @@ try {
   // A second new version waits too: the bar names the latest, and the count of the others opens the switcher.
   await inbox({ path: o4, previous: "elsewhere-review" });
   check("With two new versions waiting, the bar's count of the others opens the switcher",
-    await until(async () => (await text(page, "#readyText")) === "New version of after.mp4 is ready (1 more)", 3000)
+    await until(async () => (await text(page, "#readyText")) === "New version of after.mp4 is ready · 1 more", 3000)
       && await page.click("#readyText button").then(() => until(() => visible(page, "#swPop"), 2000), () => false), `${await text(page, "#readyText")} / switcher ${await visible(page, "#swPop")}`);
   await page.keyboard.press("Escape");
   await inbox({ path: o4, previous: null });
