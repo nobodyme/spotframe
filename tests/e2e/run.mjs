@@ -1234,6 +1234,15 @@ try {
   check("With a note half written, one Esc closes Claude's question and keeps the note",
     await until(async () => !(await visible(page, "#confirm")), 2000) && (await page.inputValue("#cText")) === "half a thought" && await until(() => /^declined/.test(asked()?.message || ""), 2000),
     `dialog ${await visible(page, "#confirm")}, note "${await page.inputValue("#cText")}", ${JSON.stringify(asked())}`);
+  // The person opens a dialog of their own (File → Open Video…, with the note still half written), and Claude's new
+  // version arrives under it: the dialog stays what it was, and the version waits in the bar.
+  await clickMenu(page, ["File", "Open Video…"]);
+  check("File → Open Video… with a half-written note asks first", (await confirmDialog(page))?.title === "Open another video?");
+  claudeAsks(q2, q1);
+  check("Claude's new version doesn't replace a dialog you opened: it waits in the bar",
+    await until(() => asked()?.state === "queued", 3000) && (await text(page, "#cfTitle")) === "Open another video?" && (await text(page, "#readyBar")).includes("ask-v2.mp4"),
+    `${await text(page, "#cfTitle")} / ${JSON.stringify(asked())} / ${await text(page, "#readyBar")}`);
+  await page.click("#cfCancel");
   check("No script errors in the dialogs session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

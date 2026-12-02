@@ -931,6 +931,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       focus: opts.onCancel && hasDraft() ? $("confirm").firstElementChild : $("cfOk"),
     });
     // Claude was told the person is being asked, so it is owed a final answer: cancelled or replaced, it gets one.
+    S.overlay.claude = !!opts.onCancel;
     S.overlay.settled = answered.then(async (a) => {
       if (a === "ok") proceed();
       else if (a === "send") { const was = S.sentAt; $("sendBtn").click(); proceed(S.sentAt !== was); }
@@ -1112,6 +1113,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           // A new version of a review that isn't on screen waits in a bar instead of replacing what you're looking at.
           if (S.video && prev && !reply) await offerReady(req.path, prev);
           // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
+          // A dialog or sheet you opened is never replaced by Claude's question: the new version waits in the bar.
+          else if (needsConfirm({ reply }) && S.overlay && MODAL.includes(S.overlay.kind) && !S.overlay.claude) await offerReady(req.path, prev);
           else if (needsConfirm({ reply })) {
             // Claude hears at once that you're being asked, rather than waiting on your answer. A dialog still up
             // from an earlier request is answered first, so its answer can't land on top of this one.
