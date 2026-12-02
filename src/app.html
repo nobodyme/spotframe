@@ -1171,8 +1171,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         body: parts.join(" "),
         // A half-written note can be kept: it's saved, and the question asked again.
         add: hasDraft() ? "Add note first" : null,
-        // Sending first is offered only while Send itself is on, in Send's own words.
-        send: left && st.enabled ? st.first : null,
+        // Sending first is offered only while Send itself is on, in Send's own words; with a note half written, only once
+        // it is added (Send would add it too, and the body says it would be lost).
+        send: left && st.enabled && !hasDraft() ? st.first : null,
         ok: opts.reply ? "Open new version" : name ? "Open video" : "Choose video…",
         // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
         // then no button takes the focus, so a key meant for the note presses nothing.
@@ -1622,6 +1623,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (now === was) return;
     S.note = now;
     renderNote(was, ev);
+    renderSend();
   }
   // The note field says what to do next: how to aim after N, what to write once a box or spot is drawn.
   const NOTE_HINT = $("cText").placeholder;
@@ -1692,7 +1694,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   $("composer").addEventListener("click", (e) => { if (!e.target.closest("button, textarea")) $("cText").focus(); });
   // Typing while dictating moves the base, so the next phrase is added after what you typed.
-  $("cText").addEventListener("input", () => { autosize(); if (S.note.dict) note({ type: "dictate", base: spaced($("cText").value) }); });
+  $("cText").addEventListener("input", () => { autosize(); renderSend(); if (S.note.dict) note({ type: "dictate", base: spaced($("cText").value) }); });
   $("cText").addEventListener("focus", () => { if (S.video && S.note.kind === "none") note({ type: "write", focus: "field" }); });
   // Leaving an empty, unboxed note drops it, and leaves the focus wherever you went.
   $("cText").addEventListener("blur", () => {
@@ -1875,17 +1877,18 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // What Send would do now, from what is unsent: { enabled, label }.
   function sendState() {
-    const u = unsent(), cc = checkCounts(), reply = !!u.message && !!replying();
-    // While Claude needs you, the message is the reply, and goes first.
-    const parts = unsentWords({ ...unsentCounts(u), message: !!u.message && !reply }, false, reply);
+    const u = unsent(), cc = checkCounts(), reply = !!u.message && !!replying(), draft = hasDraft();
+    // While Claude needs you, the message is the reply, and goes first. A note written but not added yet counts: Send adds it.
+    const c = unsentCounts(u); c.fresh += draft ? 1 : 0;
+    const parts = unsentWords({ ...c, message: !!u.message && !reply }, false, reply);
     // With no Claude Code session attached nothing is sent: the button copies a prompt to paste.
     const cp = routeKind() === "copy", idle = cp ? "Copy for Claude" : "Send to Claude";
     const st = (enabled, label) => ({ enabled, label, first: label + " first" });
     if (sendingHere()) return st(false, "Sending…");
     if (!S.video) return st(false, idle);
     // Claude needs you: until something is typed, the button says what it will send.
-    if (replying() && !u.changed && !u.message) return st(false, cp ? "Copy for Claude (reply)" : "Send reply");
-    if (S.lastSent && !u.changed && !u.message) return st(false, !delivered() ? idle : allFixed(u) ? "All fixed ✓" : "Sent ✓ · add a note or message to send again");
+    if (replying() && !u.changed && !u.message && !draft) return st(false, cp ? "Copy for Claude (reply)" : "Send reply");
+    if (S.lastSent && !u.changed && !u.message && !draft) return st(false, !delivered() ? idle : allFixed(u) ? "All fixed ✓" : "Sent ✓ · add a note or message to send again");
     if (parts.length) return st(true, cp ? `Copy for Claude (${parts.join(" + ")})` : "Send " + parts.join(" + "));
     if (allFixed(u)) return st(false, "All fixed ✓");
     return st(false, cc.prevN && !S.notes.length ? "Check the last render's notes" : idle);
@@ -2410,6 +2413,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   let sendHeld = false;
   async function send(kind) {
     if (!S.video || sendingHere() || sendHeld) return;
+    // A note written in the note field counts: it is added first.
+    if (hasDraft()) { note({ type: "write" }); saveNote(); }
     const screen = S.screenN;
     sendHeld = true;
     try { await saveQueue; } finally { sendHeld = false; }

@@ -2350,6 +2350,15 @@ try {
   check("Once the question is answered, the message being written comes back",
     await until(async () => (await page.inputValue("#msgText")) === "a general draft" && (await page.getAttribute("#msgText", "placeholder")) !== "Reply to Claude…", 3000), await page.inputValue("#msgText"));
   await page.fill("#msgText", "");
+  // A note written in the note field but not added yet counts: Send names it, and adds it first.
+  await page.click("#cText");
+  await page.keyboard.type("   ");
+  check("A note field with only spaces doesn't turn Send on", await page.isDisabled("#sendBtn"), await text(page, "#sendBtn"));
+  await page.keyboard.type("written, not added");
+  check("A note written but not added counts in Send's label", await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note" && !(await page.isDisabled("#sendBtn")), 2000), await text(page, "#sendBtn"));
+  { const n = await nSent(); const notes = await noteCount(page); await page.click("#sendBtn");
+    check("Send adds the written note first, then sends it",
+      await until(async () => (await nSent()) === n + 1 && (await noteCount(page)) === notes + 1, 4000) && /\[new\] .*written, not added/.test(await lastSent()), await lastSent()); }
   // Return on a note pinned to another frame, then Send at once: the note being saved goes with the Send.
   await page.evaluate(() => { document.getElementById("v").currentTime = 0.5; });
   await sleep(200);
@@ -2496,8 +2505,9 @@ try {
   await page.keyboard.type("half kept");
   await claudeSends(lv3, reviewIdFor(lv2));
   const keepDlg = await confirmDialog(page);
-  check("With a note half written, Claude's new version offers to add it first, and its Send says what Send says",
-    !!keepDlg && JSON.stringify(keepDlg.buttons) === JSON.stringify(["Cancel", "Add note first", lvLabel + " first", "Open new version"]), `${lvLabel} / ${JSON.stringify(keepDlg)}`);
+  // Send would add the half-written note too, so the dialog first offers only to add it: then it asks again, offering Send.
+  check("With a note half written, Claude's new version offers to add it first, and offers Send once it is added",
+    !!keepDlg && JSON.stringify(keepDlg.buttons) === JSON.stringify(["Cancel", "Add note first", "Open new version"]), `${lvLabel} / ${JSON.stringify(keepDlg)}`);
   await page.click("#cfAdd").catch(() => {});
   await until(async () => (await noteCount(page)) === 2, 3000);
   await sleep(300);
