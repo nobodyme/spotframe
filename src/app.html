@@ -933,7 +933,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         // Asked by Claude's video rather than by something you clicked, the dialog can appear while you're typing a note:
         // then no button takes the focus, so a key meant for the note presses nothing.
         focus: opts.onCancel && hasDraft() ? $("confirm").firstElementChild : $("cfOk"),
-    };
+      };
     };
     const answered = ask(question());
     // The state under the dialog keeps changing (a note saved, Send pressed): the dialog says what is true now.
@@ -1115,9 +1115,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         if (req && typeof req.path === "string") {
           const prev = typeof req.previous === "string" ? req.previous : null;
           const go = (sent) => openPath(req.path, prev, sent);
-          // It answers the video on screen when it replies to that video's review, or is a newer answer to the
-          // review the version on screen answers (a second render of the same round, after a late note).
-          const reply = !!prev && (prev === S.id || (!!S.previous && S.previous.review === prev));
+          const reply = answersScreen(prev);
           // A new version of a review that isn't on screen waits in a bar instead of replacing what you're looking at.
           if (S.video && prev && !reply) await offerReady(req.path, prev);
           // A new version of the review on screen is what you sent for; it asks only if something unsent would leave the screen.
@@ -1194,10 +1192,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("readyBtn").onclick = () => openReady(r);
     refreshSwitch();
   }
-  const openReady = (r) => askOpen(r.name, () => {
+  // A version answers the video on screen when it replies to that video's review, or is a newer answer to the
+  // review the version on screen answers (a second render of the same round, after a late note).
+  const answersScreen = (prev) => !!prev && (prev === S.id || (!!S.previous && S.previous.review === prev));
+  const openReady = (r) => askOpen(r.name, (sent) => {
     S.ready = S.ready.filter((x) => x !== r); saveRounds(); renderReady();
-    openPath(r.path, r.prev);
-  }, { fromClaude: true });
+    openPath(r.path, r.prev, sent);
+  }, { fromClaude: true, reply: answersScreen(r.prev) });
 
   /* ---------- video switcher ---------- */
   // Every video you're working on, from the file name in the title bar: the ones that need you, the ones

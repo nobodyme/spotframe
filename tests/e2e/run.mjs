@@ -1255,6 +1255,14 @@ try {
       && (await page.locator("#confirm .sf button:visible").allTextContents()).includes("Send note first"),
     `${await text(page, "#cfBody")} / ${await page.locator("#confirm .sf button:visible").allTextContents()}`);
   await page.click("#cfCancel");
+  // The version that waited in the bar answers the video on screen, so Open there asks about the unsent note, as Claude's own question would.
+  await page.click("#readyBtn");
+  const barDlg = await confirmDialog(page);
+  check("Open on the bar asks about an unsent note when that version answers the video on screen, and offers to send it first",
+    barDlg?.title === "Open Claude's new version?" && /^You have 1 note you haven't sent/.test(barDlg.body) && barDlg.buttons.includes("Send note first"), JSON.stringify(barDlg));
+  if (barDlg) await page.click("#cfSend");
+  check("Send note first sends it, then opens the new version", await until(async () => (await comments(page)).length === 2 && (await page.evaluate(() => document.getElementById("fileLabel").title)) === q2, 4000)
+    && !(await visible(page, "#readyBar")), `${(await comments(page)).length} comments, on screen ${await page.evaluate(() => document.getElementById("fileLabel").title)}`);
   check("No script errors in the dialogs session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
