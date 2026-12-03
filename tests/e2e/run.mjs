@@ -737,7 +737,7 @@ try {
   // A Claude session rarely knows the exact time: a wrong time in the file, or none, must not hide its report.
   fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step: "working", detail: "Stamped with a wrong time", at: "2020-01-01T00:00:00Z" }));
   check("A report stamped with a wrong time still shows, timed by when it was saved",
-    await until(async () => { const g = await prog(); return g.detail === "Stamped with a wrong time" && /^\d+s ago$/.test(g.time); }, 3000), JSON.stringify(await prog()));
+    await until(async () => { const g = await prog(); return g.detail === "Stamped with a wrong time" && /^(\d+s ago|just now)$/.test(g.time); }, 3000), JSON.stringify(await prog()));
   fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step: "working", detail: "No time at all" }));
   check("A report with no time in it shows too", await until(async () => (await prog()).detail === "No time at all", 3000), JSON.stringify(await prog()));
   progress("working", "A report far longer than the guide allows. ".repeat(8));

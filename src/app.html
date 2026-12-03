@@ -179,7 +179,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .composer .ic.on { background: var(--warn); color: #1a0b03; }
 .composer .ret { flex: none; height: 30px; padding: 0 10px; border-radius: 7px; font: 600 12px/30px var(--sans); color: var(--t2); background: rgba(255,255,255,.07); }
 .composer .ret:hover { color: var(--t1); background: rgba(255,255,255,.11); }
-.composer.active .ret { color: var(--ice-ink); background: var(--ice); }
+.composer:has(#cText:not(:placeholder-shown)) .ret { color: var(--ice-ink); background: var(--ice); }
 
 .empty { margin: auto; max-width: 420px; text-align: center; display: grid; gap: 12px; justify-items: center; color: var(--t2); padding: 36px 32px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd); }
 .empty .glyph { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--vio-soft); color: var(--vio-text); }
@@ -193,6 +193,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .banner:not([hidden]) ~ .toast, .banner.ready:not([hidden]) ~ .toast { top: 58px; }
 .banner:not([hidden]) ~ .banner.ready:not([hidden]) ~ .toast { top: 116px; }
 .banner.ready { color: var(--t1); }
+/* A failure, not information: the start screen's orange "!" leads it. */
+.banner.warn::before { content: "!"; flex: none; width: 18px; height: 18px; margin-right: -4px; border-radius: 50%; display: grid; place-items: center; font: 600 10px var(--mono); box-shadow: inset 0 0 0 1.5px var(--warn); color: var(--warn); }
+.banner.warn #bannerText { flex: 1; min-width: 0; }
 .banner.ready .more { font-size: inherit; }
 .banner.ready .acts { display: flex; gap: 4px; align-items: center; }
 .banner.ready .x { width: 26px; height: 26px; font-size: 18px; line-height: 1; }
@@ -300,7 +303,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; max-height: 18em; overflow-y: auto; overscroll-behavior: contain; }
 .note textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; background: var(--well); border: 0; box-shadow: inset 0 0 0 1px var(--ice); border-radius: 6px; padding: 6px 8px; outline: none; font-size: 13px; line-height: 1.4; }
 .note .editrow { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
-.note textarea.why { min-height: 0; resize: none; field-sizing: content; margin-top: 2px; padding: 3px 8px; background: transparent; box-shadow: none; font-size: 12px; color: var(--t2); }
+.note textarea.why { min-height: 0; resize: none; field-sizing: content; margin-top: 2px; padding: 3px 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--bd2); font-size: 12px; color: var(--t2); }
 .note textarea.why::placeholder { color: var(--t3); }
 .note textarea.why:hover { background: rgba(255,255,255,.04); }
 .note textarea.why:focus { background: var(--well); box-shadow: inset 0 0 0 1px var(--ice); color: var(--t1); }
@@ -433,7 +436,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         <div class="row" id="skillPickRow" hidden><button class="btn pick" id="skillPick">Choose skill file…</button></div>
         <div class="file" id="skillFile" hidden></div>
         <div class="lbl">Or a skill Claude already has, by name</div>
-        <input id="skillName" type="text" placeholder="e.g. video-review" autocomplete="off" spellcheck="false">
+        <input id="skillName" type="text" placeholder="e.g. video-review, then Return to attach" autocomplete="off" spellcheck="false">
         <div class="sugg" id="skillSugg"></div>
         <div class="row" hidden><button class="btn" id="skillNone">Remove skill</button></div>
         <div class="guide" id="guideRow" hidden><span id="guideText"></span><button class="btn" id="setupBtn">Install</button></div>
@@ -673,12 +676,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const t = $("toast"); t.textContent = msg; t.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms);
   }
-  function banner(text, label, onClick) {
-    $("banner").hidden = !text; $("bannerText").textContent = text || "";
+  function banner(text, label, onClick, warn = false) {
+    $("banner").hidden = !text; $("bannerText").textContent = text || ""; $("banner").classList.toggle("warn", !!text && warn);
     const b = $("bannerBtn"); b.hidden = !label; b.textContent = label || ""; b.onclick = onClick || null;
   }
   // A failure the person has to act on stays on screen until they press OK, or until the next video opens.
-  const alertMsg = (text) => banner(text, "OK", () => banner(null));
+  const alertMsg = (text) => banner(text, "OK", () => banner(null), true);
   // An error whose message is written for the person, shown as it is. Its technical side (ffmpeg's output, say) goes in
   // detail: the console has it, and so does what Claude reads in status.json.
   const plainErr = (msg, more) => Object.assign(new Error(msg), { plain: true }, more);
@@ -1731,7 +1734,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   let swSig = "";
   async function renderSwitch() {
     const rows = await switchRows(), pop = $("swPop");
-    const endOf = (r) => r.act || r.end || (r.here ? "now" : "");
+    const endOf = (r) => r.act || r.end || "";
     const sig = JSON.stringify(rows.map(({ end, ...r }) => r));
     if (sig === swSig) { pop.querySelectorAll(".vend").forEach((e, i) => { e.textContent = endOf(rows[i]); }); return; }
     swSig = sig;
@@ -2609,7 +2612,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   // Claude reports each stage in the review folder's progress.json; the app shows it as steps.
   const STEPS = [["sent", "Sent"], ["received", "Claude has it"], ["working", "Working on your notes"], ["rendering", "Rendering a new version"], ["ready", "New version ready"]];
-  const ago = (ms) => { const sec = Math.max(0, Math.round((Date.now() - ms) / 1000)); return sec < 60 ? `${sec}s ago` : `${Math.round(sec / 60)} min ago`; };
+  const ago = (ms) => { const sec = Math.max(0, Math.round((Date.now() - ms) / 1000)); return sec < 1 ? "just now" : sec < 60 ? `${sec}s ago` : `${Math.round(sec / 60)} min ago`; };
   function renderSteps(r) {
     const box = $("steps");
     if (!r) { box.hidden = true; return; }
@@ -3342,7 +3345,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   async function saveFailed(text, retry) {
     if (!S.desk || (await accessState(S.desk)) === "granted") return alertMsg(text);
     accessRetry.push(retry);
-    banner("Spotframe's file access is off, so your notes can't be saved.", "Turn on", async () => { await requestAccess(); accessBack(); });
+    banner("Spotframe's file access is off, so your notes can't be saved.", "Turn on", async () => { await requestAccess(); accessBack(); }, true);
     renderSend();
   }
   async function accessBack() {
