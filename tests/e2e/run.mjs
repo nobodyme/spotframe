@@ -1511,6 +1511,15 @@ try {
       return { end: b.textContent, shown: br.left >= lr.left - 0.5 && br.right <= lr.right + 0.5, cut: sp.scrollWidth > sp.clientWidth + 1 };
     });
     check("At 960 wide a long file name keeps its end in sight and shortens its start", await until(async () => { const t = await title(); return t.shown && t.cut && t.end === "-export-v2.mp4"; }, 2000), JSON.stringify(await title()));
+    // The note field's hint belongs to the note's state, in a short form when the field is narrow, whenever the window changes.
+    const hint = () => page.getAttribute("#cText", "placeholder");
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await focusStage(page);
+    await page.keyboard.press("n");
+    await page.setViewportSize({ width: 960, height: 600 });
+    check("After N, the narrow note field still says how to aim, in its short form", await until(async () => (await hint()) === "Drag a box or click a spot", 2000), await hint());
+    await page.keyboard.press("Escape");
+    check("Back at rest, the narrow note field says what it's for in its short form", await until(async () => (await hint()) === "Write a note, or drag to box an area", 2000), await hint());
     await page.setViewportSize({ width: 1360, height: 860 });
     // A note written at the end of the video is on the last frame, as the transport and the note field say.
     await focusStage(page);

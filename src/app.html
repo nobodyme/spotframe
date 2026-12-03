@@ -703,15 +703,22 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     comp.style.width = Math.round(Math.max(Math.min(w, 720), Math.min(420, availW))) + "px";
     fitHint();
   }
-  // The note field's hint is shortened, a whole word at a time, when the field is too narrow for all of it: never cut mid-word.
+  // The note field's hint says what to do next in the note's state (S.note): resting, aiming after N, a box being drawn
+  // or written about. Each has a short form for a narrow field; past that it's shortened a whole word at a time.
   const HINT = $("cText").placeholder, hintPen = document.createElement("canvas").getContext("2d");
+  function noteHint() {
+    const n = S.note;
+    if (n.kind === "aiming") return ["Drag a box or click a spot. Return: whole frame", "Drag a box or click a spot"];
+    if (n.kind === "dragging" || (n.kind === "writing" && n.draft.rect)) return ["What should change here?"];
+    return [HINT, "Write a note, or drag to box an area"];
+  }
   function fitHint() {
-    const ta = $("cText"), room = ta.clientWidth - 4;
+    const ta = $("cText"), room = ta.clientWidth - 4, forms = noteHint();
+    ta.placeholder = forms[0];
     if (room <= 0) return;
     const cs = getComputedStyle(ta); hintPen.font = `${cs.fontSize} ${cs.fontFamily}`;
     const fits = (t) => hintPen.measureText(t).width <= room;
-    let t = HINT;
-    if (!fits(t) && t.includes(",")) t = t.split(",")[0] + "…";
+    let t = forms.find(fits) || forms[forms.length - 1];
     while (!fits(t) && t.includes(" ")) t = t.slice(0, t.lastIndexOf(" ")).replace(/[…\s]+$/, "") + "…";
     ta.placeholder = t;
   }
@@ -1819,8 +1826,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const e = isObj(w) && isObj(w.edit) && typeof w.edit.text === "string" && S.notes.some((x) => x.id === w.edit.id) ? w.edit : null;
     return { note: n && { text: n.text, t: n.t, rect: isObj(n.rect) ? n.rect : null }, edit: e && { id: e.id, text: e.text } };
   }
-  // The note field says what to do next: how to aim after N, what to write once a box or spot is drawn.
-  const NOTE_HINT = $("cText").placeholder;
   function renderNote(was, ev) {
     const now = S.note, ta = $("cText");
     if (ev.type === "dictate") return;
@@ -1836,7 +1841,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // A written note's box shows only while its own frame is on screen.
     else drawBox(onFrame(now.draft.t) ? now.draft.rect : undefined);
     updateTarget();
-    ta.placeholder = now.kind === "aiming" ? "Drag a box or click a spot. Return: whole frame" : now.kind === "dragging" || (now.kind === "writing" && now.draft.rect) ? "What should change here?" : NOTE_HINT;
+    // The note field says what to do next: how to aim after N, what to write once a box or spot is drawn.
+    fitHint();
     if (now.kind === "aiming") ta.blur();
     // Not under a dialog: the field is behind it, and focus there would take the keys meant for its buttons.
     if (ev.focus === "field" && document.activeElement !== ta && !(S.overlay && MODAL.includes(S.overlay.kind))) ta.focus();
