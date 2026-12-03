@@ -31,7 +31,7 @@ const drop = (page, name, type, fromPath = null) => page.evaluate(async ([name, 
   document.getElementById("stage").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
 }, [name, type, fromPath]);
 const deselect = async (page) => { await page.focus("#stage"); await page.keyboard.press("Escape"); await sleep(120); };
-const sendAndWait = async (page) => { await page.click("#sendBtn"); await until(async () => /^Sent|^Check|^All fixed|^Copy for Claude$/.test(await text(page, "#sendBtn")), 6000); await sleep(200); };
+const sendAndWait = async (page) => { await page.click("#sendBtn"); await until(async () => /^Sent|^Check|^All fixed|^Copy for Claude$|^Copy again$/.test(await text(page, "#sendBtn")), 6000); await sleep(200); };
 const waitAlert = (page, re, ms = 8000) => until(async () => re.test(await text(page, "#bannerText")), ms, 50).then((ok) => { if (!ok) throw new Error("never saw the alert " + re); });
 const hideToast = (page) => page.evaluate(() => { document.getElementById("toast").hidden = true; });
 const setCfg = (page, o) => page.evaluate((o) => Object.assign(window.__SF_CONFIG, o), o);
@@ -395,10 +395,10 @@ if (wanted("E")) slow.push((async () => {
     await E8(page, "no-session-popover", "The info popover for that state.", "pressing the “No Claude Code session attached” line.");
     await page.keyboard.press("Escape");
     await page.click("#sendBtn"); await sleep(700); await settle(page);
-    await E8(page, "copy-route-sent", "Copy for Claude pressed: one line, “Copied. Paste it into a Claude Code chat.”, with Copy again; no ✓ on the notes.", "pressing Copy for Claude in that state.");
+    await E8(page, "copy-route-sent", "Copy for Claude pressed: one line, “Copied. Paste it into a Claude Code chat.”, and the main button reads “Copy again”; no ✓ on the notes.", "pressing Copy for Claude in that state.");
     await small(page, async () => { await settle(page); await E8(page, "small-copy-route-sent", "The same in the smallest window.", "resizing to 960×600."); });
     writeProgress(s.sf, reviewIdFor(CV), "received", "Read 3 notes"); await progressShown(page, "Claude has it"); await sleep(300); await settle(page);
-    await E8(page, "copy-route-picked-up", "A session waiting on Spotframe reports: the copied line turns into Claude's progress, the notes get their ✓, and the line over the message box reads “Picked up by Claude Code” with a blue dot.", "Claude writing step “received”.");
+    await E8(page, "copy-route-picked-up", "A session waiting on Spotframe reports: the copied line turns into Claude's progress, the notes get their ✓, the line over the message box reads “Picked up by Claude Code” with a blue dot, and Send reads “Sent ✓ · add a note or message to copy again”.", "Claude writing step “received”.");
     await done(s, "copy route");
   } catch (e) { failures.push("E copy route: " + e.message.split("\n")[0]); }
 })());
@@ -515,7 +515,7 @@ await run("E", "refused, consent, thread", async () => {
   await E(5)(page, "send-refused", "Send couldn't reach Claude Code: the line over the message box says so with an orange dot, beside a Copy for Claude button; no toast, nothing copied, the notes stay unsent and Send keeps its label to try again.", "pressing Send while the runtime refuses the comment.");
   await small(page, async () => { await settle(page); await E(5)(page, "small-send-refused", "The same in the smallest window.", "resizing to 960×600."); });
   await page.click("#routeCopy"); await need(until(() => visible(page, "#claudeLine"), 4000), "the Copied line"); await sleep(300); await settle(page);
-  await E(5)(page, "send-refused-copied", "Copy for Claude pressed beside the failed Send: the review is copied, “Copied. Paste it into a Claude Code chat.” with Copy again, as with no session attached.", "pressing Copy for Claude beside “Couldn't reach Claude Code. Not sent.”.");
+  await E(5)(page, "send-refused-copied", "Copy for Claude pressed beside the failed Send: the review is copied (“Copied. Paste it into a Claude Code chat.” with Copy again), the line over the message box still says it wasn't sent, and Send stays on with its label to try again.", "pressing Copy for Claude beside “Couldn't reach Claude Code. Not sent.”.");
   await done(s, "refused");
   const s2 = await start({ access: "granted", comments: false });
   await openVideo(s2.page, filmAs(s2.home, "harbor-launch.mp4", film("harbor-v1"))); await settle(s2.page);

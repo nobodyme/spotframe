@@ -2724,8 +2724,17 @@ try {
   await page.click("#routeCopy");
   check("Its Copy for Claude copies the review to paste, with what the comment would have said, writes done.json and says Copied. Paste it into a Claude Code chat.",
     await until(async () => (await copied(page)).length === 1 && (await copied(page))[0].startsWith(`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/\n\nSpotframe review of clip.mp4`) && /\n- \[new\] .*copied instead\n/.test((await copied(page))[0]) && (await text(page, "#claudeText")) === "Copied. Paste it into a Claude Code chat." && (await visible(page, "#claudeLine")), 3000)
-      && readJSON(path.join(s.home, ".spotframe/done.json"))?.review === reviewIdFor(CLIP) && !(await visible(page, "#routeCopy")) && !(await visible(page, "#routeFail")),
+      && readJSON(path.join(s.home, ".spotframe/done.json"))?.review === reviewIdFor(CLIP) && !(await visible(page, "#routeCopy")),
     `${JSON.stringify(await copied(page))} / ${await text(page, "#claudeText")} / ${await text(page, "#routeFail")}`);
+  // Copied is not sent: Send stays on with its label to try again once the session is back, and the line still says so.
+  check("After copying beside a failed Send, Send stays on with its label, and the line over the message box still says it wasn't sent",
+    await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note" && !(await page.isDisabled("#sendBtn")) && /Not sent/.test(await text(page, "#routeFail")) && (await visible(page, "#routeFail")), 2000),
+    `${await text(page, "#sendBtn")} / ${await text(page, "#routeFail")}`);
+  await page.evaluate(() => { window.__SF_CONFIG.sendError = null; });
+  { const n = (await comments(page)).length; await page.click("#sendBtn");
+    check("Send then tries again, with the same notes the failed Send had, and the line says where Send goes again",
+      await until(async () => (await comments(page)).length === n + 1 && /- \[new\] .*copied instead/.test((await comments(page))[n]) && !(await visible(page, "#routeFail")), 3000),
+      `${(await comments(page))[n]} / ${await text(page, "#routeFail")}`); }
   check("No script errors in the consent session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -2753,7 +2762,9 @@ try {
   check("Then one line says it's copied and where to paste it, and nothing says Sent",
     await until(async () => { const f = await copiedFoot(); return f.line === "Copied. Paste it into a Claude Code chat." && !f.steps && !/Sent/.test(f.foot + await text(page, "#sendBtn")); }, 2000)
       && (await page.locator("#noteList .sentmark").count()) === 0, JSON.stringify(await copiedFoot()) + " / " + await text(page, "#sendBtn"));
-  await page.click("#copyAgain");
+  check("After copying, the one copy control is the main button, on, reading Copy again",
+    (await text(page, "#sendBtn")) === "Copy again" && !(await page.isDisabled("#sendBtn")) && !(await visible(page, "#copyAgain")), `${await text(page, "#sendBtn")} / small Copy again shown: ${await visible(page, "#copyAgain")}`);
+  await page.click("#sendBtn");
   check("Copy again copies the same prompt again", await until(async () => { const c = await copied(page); return c.length === 2 && c[1] === c[0]; }, 2000), JSON.stringify(await copied(page)));
   // Away and back, and minutes later: still the one line, with no timers and no guesses about a session.
   const other = path.join(s.home, "other.mp4");
@@ -2793,8 +2804,8 @@ try {
   const hexRgb = (h) => `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`;
   check("Once Claude reports on a copied review, the line over the message box reads Picked up by Claude Code, with a dot neither grey nor orange",
     await until(async () => { const l = await pickedLine(); return l.text === "Picked up by Claude Code" && l.dot !== hexRgb(l.grey) && l.dot !== hexRgb(l.orange); }, 2000), JSON.stringify(await pickedLine()));
-  check("Then Send, with nothing new, reads Sent ✓ · add a note or message to send again",
-    (await text(page, "#sendBtn")) === "Sent ✓ · add a note or message to send again" && (await page.isDisabled("#sendBtn")), await text(page, "#sendBtn"));
+  check("Then Send, with nothing new, reads Sent ✓ · add a note or message to copy again",
+    (await text(page, "#sendBtn")) === "Sent ✓ · add a note or message to copy again" && (await page.isDisabled("#sendBtn")), await text(page, "#sendBtn"));
   await typedNote(page, "after pick up");
   check("A note added then reads Copy for Claude (1 new note): the next Send copies again",
     await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (1 new note)", 2000) && (await pickedLine()).text === "Picked up by Claude Code", await text(page, "#sendBtn"));

@@ -638,7 +638,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     strip: null, stripToken: 0, screenN: 0, playerN: 0, opening: null,
     overlay: null,
     access: { state: "starting" },   // where the app stands before a video can be opened: see the start screen
-    sendFail: null,   // { id, text }: the last Send of that review failed, said over the message box
+    sendFail: null,   // { id, text, copy, access, copied }: the last Send of that review failed, said over the message box
     held: null,       // the round whose question you're typing an answer to (see replying)
   };
   const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
@@ -2062,11 +2062,19 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // The last Send from the video on screen failed: the line over the message box says so until the next one, and when
   // Claude Code couldn't be reached, offers to copy it for Claude instead (the main button then still sends, to retry).
+  // A failed Send copied for Claude instead (copied: what Send's label and Claude Code's last Send were then) is still
+  // not sent, until Claude reports on the copy.
+  function failNow() {
+    const f = S.sendFail && S.sendFail.id === S.id ? S.sendFail : null;
+    return f && f.copied && !copiedOnly(roundOf(S.id)) ? null : f;
+  }
   function renderRouteFail() {
-    const fail = S.sendFail && S.sendFail.id === S.id ? S.sendFail : null, f = fail ? fail.text : "";
+    const fail = failNow(), f = fail ? fail.text : "";
     $("routeBtn").classList.toggle("fail", !!f);
     $("routeLabel").hidden = !!f; $("routeFail").hidden = !f; $("routeFail").textContent = f;
-    $("routeCopy").hidden = !(fail && fail.copy && routeKind() === "code" && !sendingHere());
+    $("routeCopy").hidden = !(fail && fail.copy && !fail.copied && routeKind() === "code" && !sendingHere());
+    // With no session attached the main button copies again; the small Copy again is for a Send that failed.
+    $("copyAgain").hidden = routeKind() === "copy";
     $("routeTurnOn").hidden = !(fail && fail.access);
     // With nothing sent straight from here (claudeHere null: not asked yet), a copied review Claude has reported on was
     // picked up: the line says so until its round ends.
@@ -2100,19 +2108,24 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (c.draft) parts.push(parts.length ? "the one you're writing" : "the note you're writing");
     return parts;
   }
-  // What Send would do now, from what is unsent: { enabled, label }.
+  // What Send would do now, from what is unsent: { enabled, label }, and what pressing it does: retry, the Send that
+  // failed and was copied instead; again, copy the copied prompt again.
   function sendState() {
     const u = unsent(), cc = checkCounts(), reply = !!u.message && !!replying(), draft = hasDraft();
     // While Claude needs you, the message is the reply, and goes first. A note written but not added yet goes too: Send adds it.
     const parts = unsentWords({ ...unsentCounts(u), message: !!u.message && !reply, draft }, false, reply);
     // With no Claude Code session attached nothing is sent: the button copies a prompt to paste.
     const cp = routeKind() === "copy", idle = cp ? "Copy for Claude" : "Send to Claude";
-    const st = (enabled, label) => ({ enabled, label, first: label + " first" });
+    const st = (enabled, label, how = {}) => ({ enabled, label, first: label + " first", ...how });
     if (sendingHere()) return st(false, "Sending…");
     if (!S.video) return st(false, idle);
+    const fail = failNow(), same = !u.changed && !u.message && !draft;
+    if (fail && fail.copied && !cp && same) return st(true, fail.copied.label, { retry: true });
+    const r = roundOf(S.id);
+    if (cp && same && copiedOnly(r) && r.prompt) return st(true, "Copy again", { again: true });
     // Claude needs you: until something is typed, the button says what it will send.
     if (replying() && !u.changed && !u.message && !draft) return st(false, cp ? "Copy for Claude (reply)" : "Send reply");
-    if (S.lastSent && !u.changed && !u.message && !draft) return st(false, !delivered() ? idle : allFixed(u) ? "All fixed ✓" : "Sent ✓ · add a note or message to send again");
+    if (S.lastSent && same) return st(false, !delivered() ? idle : allFixed(u) ? "All fixed ✓" : `Sent ✓ · add a note or message to ${cp ? "copy" : "send"} again`);
     if (parts.length) return st(true, cp ? `Copy for Claude (${parts.join(" + ")})` : "Send " + parts.join(" + "));
     if (allFixed(u)) return st(false, "All fixed ✓");
     return st(false, cc.prevN && !S.notes.length ? "Check the last render's notes" : idle);
@@ -2704,7 +2717,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     return clipBytes(cleanText(t), 4000);
   }
 
-  $("sendBtn").onclick = () => send(routeKind());
+  $("sendBtn").onclick = () => (sendState().again ? copyAgain() : send(routeKind()));
   // Copy for Claude beside a Send that couldn't reach Claude Code: what Send does with no session attached.
   $("routeCopy").onclick = () => send("copy");
   // kind: "code", a comment to the attached Claude Code session, or "copy", the review copied to paste.
@@ -2717,12 +2730,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const screen = S.screenN;
     sendHeld = true;
     try { await saveQueue; } finally { sendHeld = false; }
-    // Resolves once the review is saved and on its way, or the Send has failed.
-    if (S.screenN === screen && !sendingHere()) await sendNow(kind);
+    // Resolves once the review is saved and on its way, or the Send has failed. Trying again a Send that was copied
+    // instead sends what Claude Code was to get then.
+    if (S.screenN !== screen || sendingHere()) return;
+    if (sendState().retry) S.lastSent = failNow().copied.lastSent;
+    await sendNow(kind);
   }
   function sendNow(kind) {
     commitEdit();
     askAlerts();
+    // Copy for Claude beside a Send that couldn't reach Claude Code: once copied, that Send still hasn't gone.
+    const retry = kind === "copy" && S.sendFail && S.sendFail.id === S.id && S.sendFail.copy ? { label: sendState().label, lastSent: S.lastSent } : null;
     S.sendFail = null;
     // What goes out is read now, and the result is recorded for this review: another video can be on screen
     // by the time the answer comes ("Send notes first", then Claude's new version).
@@ -2762,6 +2780,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       if (S.boxKey === key && $("msgText").value.trim() === message) $("msgText").value = "";
       // The answer is sent: the box follows the round again.
       if (reply !== null && S.held && S.held.id === rid) hold(null);
+      if (retry) S.sendFail = { id: rid, text: "Couldn't reach Claude Code. Not sent.", copied: retry };
       roundEvent(rid, { type: "sent", via, prompt }); render();
     };
     // On screen, the line over the message box says it, once: no toast. Off screen, a toast says which video's review didn't go.
@@ -2818,7 +2837,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   // Copy again: the prompt for the round on screen that went out as one.
-  $("copyAgain").onclick = () => { const r = shownRound(); if (r && r.prompt) copy(r.prompt).then((ok) => toast(ok ? "Copied again." : "Couldn't copy. Try again.")); };
+  function copyAgain() { const r = shownRound(); if (r && r.prompt) copy(r.prompt).then((ok) => toast(ok ? "Copied again." : "Couldn't copy. Try again.")); }
+  $("copyAgain").onclick = copyAgain;
 
   // The message box: kept as a draft per video, ⌘↩ sends, and the Send label follows it.
   $("msgText").addEventListener("input", () => {
