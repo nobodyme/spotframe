@@ -878,8 +878,8 @@ try {
   check("With earlier notes and no new ones, the Notes heading shows no count and there's no New notes heading",
     await until(async () => JSON.stringify(await heads()) === JSON.stringify({ top: null, newCap: null }), 2000), JSON.stringify(await heads()));
   await typedNote(page, "a new one on v2");
-  check("A new note on this version goes under a New notes heading with its count, below Last render, and the top heading counts it",
-    await until(async () => JSON.stringify(await heads()) === JSON.stringify({ top: "1", newCap: "New notes 1" }) && (await page.evaluate(() => document.getElementById("prevSec").getBoundingClientRect().bottom <= document.getElementById("newCap").getBoundingClientRect().top)), 3000),
+  check("A new note on this version goes under a New notes heading with its count, below Last render, and the top heading stays just Notes",
+    await until(async () => JSON.stringify(await heads()) === JSON.stringify({ top: null, newCap: "New notes 1" }) && (await page.evaluate(() => document.getElementById("prevSec").getBoundingClientRect().bottom <= document.getElementById("newCap").getBoundingClientRect().top)), 3000),
     JSON.stringify(await heads()));
   await page.locator("#noteList > li").first().hover();
   await page.locator("#noteList > li").first().locator('button[title="Delete"]').click();

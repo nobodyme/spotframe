@@ -2012,9 +2012,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // and the whole list would blink black.
     const pics = new Map([...document.querySelectorAll("#noteList .th img, #prevList .th img")].map((i) => [i.dataset.key, i]));
     list.textContent = "";
-    // Under a Last render list, the new notes have a heading of their own; the top one counts only them, and only when there are some.
+    // Under a Last render list, the new notes have a heading of their own with their count; the top one is just Notes.
     const earlier = !!(S.prev && S.prev.notes.length);
-    $("noteCount").textContent = String(S.notes.length); $("noteCount").hidden = earlier && !S.notes.length;
+    $("noteCount").textContent = String(S.notes.length); $("noteCount").hidden = earlier;
     $("newCap").hidden = !(earlier && S.notes.length); $("newCount").textContent = String(S.notes.length);
     $("clearBtn").hidden = !S.notes.length;
     // On a new version, Last render comes first and is what to do: the hint on how to write a note doesn't go above it.
