@@ -612,8 +612,8 @@ await run("F", "ready bar", async () => {
   writeOpen(sf, L2, reviewIdFor(L1)); await waitStatus(sf, ["queued"]); await sleep(500); await settle(page);
   await F4(page, "two-new-versions-ready", "Two new versions waiting: the bar names the latest and adds “· 1 more”, which opens the switcher, with Open and × (Dismiss).", "Claude opening lantern-teaser-v2.mp4 as well.");
   await small(page, async () => { await settle(page); await F4(page, "small-two-new-versions-ready", "The same bar in the smallest window.", "resizing to 960×600."); });
-  await page.click("#readyX"); await sleep(300); await settle(page);
-  await F4(page, "ready-bar-after-dismiss", "After × on the bar: that version is no longer offered (its file stays), and the one waiting before it shows.", "pressing × on the bar.");
+  await page.click("#readyX"); await waitToast(page, /dismissed/); await settle(page, { toast: false });
+  await F4(page, "ready-bar-after-dismiss", "After × on the bar: that version is no longer offered (its file stays), the one waiting before it shows, and a toast says “lantern-teaser-v2.mp4 dismissed. Open it any time with Open video…”.", "pressing × on the bar.");
   await done(s, "ready bar");
 });
 

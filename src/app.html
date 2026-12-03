@@ -1608,8 +1608,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("readyBar").hidden = !r;
     if (!r) return;
     $("readyBtn").onclick = () => openReady(r);
-    // Dismissed, the entry goes (the file stays where it is), and the next one waiting shows.
-    $("readyX").onclick = () => roundEvent(r.id, { type: "drop" });
+    // Dismissed, the entry goes (the file stays where it is), and the next one waiting shows. A toast says how to get it back.
+    $("readyX").onclick = () => { roundEvent(r.id, { type: "drop" }); toast(`${r.answer.name} dismissed. Open it any time with Open video…`, 5000); };
     const sig = r.answer.of + "|" + r.answer.name + "|" + r.answer.version + "|" + all.length;
     if (sig === readySig) return;
     readySig = sig;

@@ -1169,7 +1169,8 @@ try {
   check("Cancel on a copy Claude asked for stops ffmpeg, keeps the video waiting in the bar, and tells Claude the person stopped it",
     /^the person stopped making its playable copy/.test(stopStatus?.message || "") && (await sfState(page, "kills")) === 1 && await visible(page, '#empty button:visible:has-text("Open video…")')
       && await until(async () => (await text(page, "#readyText")) === "Claude sent stop2.mov", 2000), JSON.stringify(stopStatus) + " / kills " + await sfState(page, "kills") + " / " + await text(page, "#readyText"));
-  if (await visible(page, "#readyX")) await page.click("#readyX");
+  // Dismissed, its toast says so: that toast isn't the one the check below looks for.
+  if (await visible(page, "#readyX")) { await page.click("#readyX"); await page.evaluate(() => { document.getElementById("toast").hidden = true; }); }
   const odd = path.join(s.home, "talk.mov");
   fs.writeFileSync(odd, Buffer.alloc(4096, 7));
   // With nothing else on screen, the start card says what's happening while the copy is made (its reading is held here).
@@ -2963,6 +2964,8 @@ try {
     await until(async () => (await page.getAttribute("#focusBtn", "title")) === "Show notes · new version ready (⌘B)", 2000), await page.getAttribute("#focusBtn", "title"));
   await page.keyboard.press("Meta+b");
   await page.click("#readyX");
+  check("× on the ready bar says what it did and how to get the version back",
+    await until(async () => /^\S+\.mp4 dismissed\. Open it any time with Open video…$/.test(await text(page, "#toast")), 2000), await text(page, "#toast"));
   // ⌘B while typing in the message box: hiding the notes gives the keyboard to the player; showing them gives it back.
   await page.click("#msgText");
   await page.keyboard.type("abc");
