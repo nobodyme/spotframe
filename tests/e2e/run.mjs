@@ -2776,7 +2776,13 @@ try {
   await openVideo(page, CLIP);
   await page.click("#routeBtn");
   check("Where Send goes, with no session attached, says Send copies a prompt to paste and how to send straight to Claude Code, in plain words",
-    await until(async () => /copies a prompt/.test(await text(page, "#routeText")) && /paste your Spotframe link into the session you want/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+    await until(async () => /copies a prompt/.test(await text(page, "#routePop")) && /paste your Spotframe link into the session you want/.test(await text(page, "#routePop")) && !JARGON.test(await text(page, "#routePop")), 2000), await text(page, "#routePop"));
+  // The link it names is one press away.
+  await watchClipboard(page);
+  await page.click("#copyLink");
+  check("Beside that sentence, Copy link copies the app's own link and then reads Copied",
+    await until(async () => JSON.stringify(await copied(page)) === JSON.stringify(["https://claude.ai/artifact/UnQhkBPLBhUCkUjZWRb8t6"]) && (await text(page, "#copyLink")) === "Copied", 2000),
+    `${JSON.stringify(await copied(page))} / ${await text(page, "#copyLink")}`);
   await page.click("#routeBtn");
   await typedNote(page, "a note");
   check("With no session attached, the button says it copies for Claude", await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (1 note)", 3000), await text(page, "#sendBtn"));

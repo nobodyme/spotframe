@@ -144,6 +144,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 /* A failure is read whole: it wraps rather than being cut. */
 .btn.route.fail { height: auto; min-height: 28px; padding-top: 3px; padding-bottom: 3px; }
 .btn.route .w.fail { white-space: normal; line-height: 1.35; }
+#copyLink { height: 22px; padding: 0 8px; font-size: 12px; margin-left: 4px; vertical-align: baseline; }
 #routeCopy { flex: none; height: 24px; margin-top: -4px; padding: 0 8px; font-size: 12px; }
 .pop .lbl { font-size: 11px; font-weight: 600; color: var(--t3); margin-bottom: -4px; }
 .pop .btn.pick { background: var(--raised); color: var(--t1); }
@@ -2548,13 +2549,21 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     renderRouteFail();
     $("routeText").textContent = k === "code"
       ? (thread ? `Your notes go to the Claude Code session Spotframe is attached to, which hands this video to its own session, “${thread.name}”.` : "Your notes go to the Claude Code session Spotframe is attached to, and Claude's progress shows here.")
-        + " To use another session, paste your Spotframe link into it."
       : S.claudeHere === "no_session"
-          ? "No Claude Code session has Spotframe attached right now, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat. To send straight to Claude Code, paste your Spotframe link into the session you want."
+          ? "No Claude Code session has Spotframe attached right now, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat."
           : "Spotframe can't send to Claude Code from here, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat.";
+    // The sentence that names the app's link has the link one press away (when the build knows it).
+    const link = k === "code" ? "To use another session, paste your Spotframe link into it." : S.claudeHere === "no_session" ? "To send straight to Claude Code, paste your Spotframe link into the session you want." : "";
+    if (link) $("routeText").append(" " + link);
+    if (link && APP_LINK) $("routeText").append(linkBtn);
   }
+  // The app's own link: the build writes it into the guide it carries.
+  const APP_LINK = (/https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9-]+/.exec($("skillText").textContent) || [])[0] || null;
+  const linkBtn = el("button", "btn sec", "Copy link"); linkBtn.id = "copyLink";
+  linkBtn.onclick = () => copy(APP_LINK).then((ok) => { linkBtn.textContent = ok ? "Copied" : "Couldn't copy"; });
   $("routeBtn").onclick = () => {
     if (S.overlay && S.overlay.kind === "route") { overlay(null); return; }
+    linkBtn.textContent = "Copy link";
     overlay({ kind: "route" });
     checkRoutes();
   };
