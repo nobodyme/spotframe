@@ -2290,6 +2290,45 @@ try {
   check("The note never sent stays with the version it was written on, listed under Yours as not sent",
     await until(async () => (await swRows()).includes("held.mp4 | 1 new note and 1 changed note not sent"), 2000) && roundFile(u1)?.notes.some((n) => n.text === "never sent"), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
+  // A film's versions are numbered in the order you get them, across the whole family: v1 (review A); v2 answers A and
+  // sends a mark (review B); v3 answers A again; v4 answers B.
+  const [qa, qb, qc, qd] = ["quay.mp4", "quay-v2.mp4", "quay-v3.mp4", "quay-v4.mp4"].map((n, i) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(60 + i)); return f; });
+  const chipNow = () => text(page, "#roundChip");
+  const sendAll = async () => { const n = (await comments(page)).length; await page.click("#sendBtn"); await until(async () => (await comments(page)).length === n + 1, 3000); };
+  await openVideo(page, qa);
+  await onScreen(qa);
+  await noteAt(0.5, "quay one");
+  await noteAt(1.5, "quay two");
+  await sendAll();
+  await nextVersion(qb, qa);
+  await until(async () => (await lastRender()).length === 2, 3000);
+  const chipB = await chipNow();
+  await page.locator("#prevList > li").nth(0).locator("button.wrong").click();
+  await until(async () => (await text(page, "#sendBtn")) === "Send 1 note back", 2000);
+  await sendAll();
+  await nextVersion(qc, qa);
+  await until(async () => (await lastRender()).length === 2, 3000);
+  const chipC = await chipNow();
+  await page.click("#cText");
+  await page.keyboard.type("busy");
+  await claudeRequest(s.home, { path: qd, previous: reviewIdFor(qb) });
+  check("A render answering the second version's review, while you're busy, waits in the bar as the fourth version",
+    await until(async () => (await text(page, "#readyText")) === "New version of quay-v2.mp4 is ready (v4)", 3000), await text(page, "#readyText"));
+  await page.keyboard.press("Escape");
+  await page.focus("#stage");
+  await page.click("#readyBtn");
+  if (await confirmDialog(page)) await page.click("#cfOk");
+  await onScreen(qd);
+  check("The four versions read v1… v4 in the order they arrived, on the chip and in their reviews",
+    chipB === "v2" && chipC === "v3" && await until(async () => (await chipNow()) === "v4", 2000)
+      && JSON.stringify([qb, qc, qd].map((f) => roundFile(f)?.version)) === JSON.stringify([2, 3, 4]),
+    `${chipB} ${chipC} ${await chipNow()} / ${JSON.stringify([qb, qc, qd].map((f) => roundFile(f)?.version))}`);
+  await page.reload();
+  await until(() => page.evaluate(() => document.title === "Spotframe"), 4000);
+  await openVideo(page, qc);
+  const chipC2 = await until(async () => ((await chipNow()) === "v3" ? "v3" : null), 3000);
+  await openVideo(page, qd);
+  check("After a reload the numbers are the same: v3, then v4", chipC2 === "v3" && await until(async () => (await chipNow()) === "v4", 3000), `${chipC2} / ${await chipNow()}`);
   check("No script errors in the third-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 

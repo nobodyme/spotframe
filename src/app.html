@@ -804,6 +804,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // The file that waits in the bar is what Claude sent (its new version, if it answers a review), however it's opened.
     const waiting = req.path && waitingRounds().find((r) => r.answer.path === req.path);
     if (waiting && !req.previous) req.previous = answers(waiting);
+    req.root = req.root || (waiting && waiting.answer.root) || null;
     req.waiting = waiting ? waiting.id : null;
     // Notes sent from the dialog ("Send notes first") went to the review this version answers after Claude rendered it,
     // so that round isn't over: the new version goes on following it from that Send.
@@ -844,7 +845,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     return told;
   }
   // An open you started, asked about again the way the bar and the switcher ask before they open.
-  const reopen = (req) => askOpen(req.name, (sent) => openVideo({ ...req, sent }), { newVersion: !!req.previous, reply: answersScreen(req.previous) });
+  const reopen = (req) => askOpen(req.name, (sent) => openVideo({ ...req, sent }), { newVersion: !!req.previous, reply: answersScreen(req.previous, req.root) });
   // Asked when the video you opened arrives, about a note written while it loaded. Keys typed into the note press none of its buttons.
   const leaveQuestion = (req) => ({
     title: req.previous ? "Open Claude's new version?" : `Open ${req.name}?`,
@@ -980,6 +981,20 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const own = (p.notes || []).filter((n) => told.has(n.id)).map((n) => ({ ...n, text: words(told.get(n.id)) || n.text, from: rid }));
     return [...own, ...(p.carried || [])].sort((a, b) => a.t - b.t);
   }
+  // A film's versions are numbered in the order the person gets them, across the whole family of renders: every review
+  // reachable from the same first review (its root) through previous. A first version is its own root; a new version
+  // takes the root of the review it answers. fn:top keeps the highest number given in each film.
+  const filmOf = (p, pid) => (p && typeof p.root === "string" && p.root) || pid;
+  const tops = () => { try { const m = JSON.parse(lsGet("fn:top") || "{}"); return isObj(m) ? m : {}; } catch { return {}; } };
+  function noteTop(root, n) { if (!root || !Number.isInteger(n)) return; const m = tops(); if (!(m[root] >= n)) { m[root] = n; lsSet("fn:top", JSON.stringify(m)); } }
+  // The number of a version answering review pid (p): the one it was given, if it has one (own: its own review); a new
+  // one is one more than the highest in its film. The chip, review.json, the bar, the switcher, the notification and
+  // the menu bar line all have it from here.
+  function numberFor(own, pid, p) {
+    if (own && own.previous && own.previous.review === pid && Number.isInteger(own.version)) return own.version;
+    if (!p || !Number.isInteger(p.version)) return null;
+    return Math.max(p.version, tops()[filmOf(p, pid)] || 0) + 1;
+  }
   // Everything the screen shows for a video, read before anything on it changes: the file tried in a throwaway player,
   // its frame rate, its review and the review it answers. Writes nothing, so nothing is half open while it reads.
   async function buildScreen(req, say) {
@@ -999,7 +1014,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (previous) {
       try {
         const p = readReview(await S.fs.readFile(dirOf(previous.review) + "/review.json", "utf8"));
-        prev = { notes: sentNotes(p, previous.review), video: p.video || null, version: p.version };
+        prev = { notes: sentNotes(p, previous.review), video: p.video || null, version: p.version, root: filmOf(p, previous.review) };
         // A re-render saved over the same file leaves no way back to the version it replaced: the notes never sent from
         // that one come along as this version's own new notes, with their frame pictures, so nothing is lost.
         if (linked && !data && !unreadable && p.video && p.video.path && p.video.path === meta.path) {
@@ -1021,12 +1036,15 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     // A second render of the same round keeps the marks made on the render before it, for the notes it still lists.
     if (linked && prev) { const m = await earlierMarks(previousId, id); previous.checks = keepMarks(m.checks, prev); previous.reasons = keepMarks(m.reasons, prev); }
+    // The film this version belongs to (root: the first version's review), and its number in it. With the review it
+    // answers unreadable or not found, the number its file has, or null: not known (Claude sent it as a new version).
+    const root = prev ? prev.root : (data && typeof data.root === "string" && data.root) || id;
+    const version = prev ? numberFor(linked ? null : data, previous.review, prev) : ((prevError || lost || missing) ? (data && data.version) || null : 1);
     return {
+      root, version,
       blob, id, fps, fpsKnown: !!rate, linked, prevError, unreadable, lost, missing, fresh: !data && !unreadable,
       // With the review it answers unreadable or gone, the notes this one carries stay as its file has them.
       carriedKeep: (prevError || lost || missing) && data && Array.isArray(data.carried) ? data.carried : null,
-      // and so does its version number.
-      versionKeep: ((prevError || lost || missing) && data && data.version) || null,
       video: { name: meta.name, size: meta.size, path: meta.path || null, duration: dims.duration, width: dims.width, height: dims.height, fps: +fps.toFixed(3) },
       notes: (data && data.notes) || adopted.map((a) => a.note), adopted, adoptFrom, previous, prev, skill, message: (data && data.message) || null,
       sentAt: (data && data.sentAt) || 0, lastSent: (data && data.lastSent) || null,
@@ -1079,9 +1097,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       S.fs.mkdir(dirOf(next.id) + "/frames", { recursive: true }).then(() => S.fs.writeFile(dirOf(next.id) + "/" + a.note.frame, a.pic instanceof Uint8Array ? a.pic : new Uint8Array(a.pic))).catch((e) => console.warn(e));
     }
     Object.assign(S, {
-      fps: next.fps, fpsKnown: next.fpsKnown, video: next.video, id: next.id, notes: next.notes, previous: next.previous, prev: next.prev,
+      fps: next.fps, fpsKnown: next.fpsKnown, video: next.video, id: next.id, version: next.version, root: next.root, notes: next.notes, previous: next.previous, prev: next.prev,
       skill: next.skill, message: next.message, sentAt: next.sentAt, lastSent: next.lastSent, sel: null,
-      unreadable: next.unreadable, carriedKeep: next.carriedKeep, versionKeep: next.versionKeep, versionLost: !!(next.lost || next.missing || next.prevError),
+      unreadable: next.unreadable, carriedKeep: next.carriedKeep,
     });
     // The bar says what the person should know about this video, and an error left from the one before goes.
     const said = next.unreadable ? "This video's saved notes couldn't be read. They're kept in its review folder, and new notes start a new list."
@@ -1138,7 +1156,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // The version on screen: 1 for a first video, one more than the review it answers for each new version. With the review
   // it answers unreadable or not found, the number its file has, or null: not known (Claude sent it as a new version).
-  const versionNow = () => (S.prev ? (S.prev.version ? S.prev.version + 1 : null) : S.versionKeep || (S.versionLost ? null : 1));
+  const versionNow = () => S.version;
   // A save a moment after the last key, for what is kept as it's typed.
   let saveTimer = null;
   const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = null; save(); }, 250); };
@@ -1150,7 +1168,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const checks = (S.previous && S.previous.checks) || {}, reasons = (S.previous && S.previous.reasons) || {}, version = versionNow();
     const carried = S.prev ? S.prev.notes.filter((n) => checks[n.id] !== "fixed").map((n) => ({ ...n, seen: { version, check: checks[n.id] || null, ...(reasons[n.id] && { reason: reasons[n.id] }) } })) : S.carriedKeep || [];
     const aside = S.unreadable, screen = S.screenN; S.unreadable = false;
-    const dir = dirOf(S.id), data = { version, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, sentAt: S.sentAt, lastSent: S.lastSent, updatedAt: new Date().toISOString() };
+    noteTop(S.root, version);
+    const dir = dirOf(S.id), data = { version, root: S.root, video: S.video, skill: S.skill, message: S.message || null, notes: S.notes, previous: S.previous, carried, sentAt: S.sentAt, lastSent: S.lastSent, updatedAt: new Date().toISOString() };
     try {
       await S.fs.mkdir(dir + "/frames", { recursive: true });
       // The notes that couldn't be read go beside the new ones, not under them.
@@ -1499,7 +1518,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Nothing Claude sends asks a question or takes the keyboard. A new version of a review that isn't on screen waits
     // in the bar instead of replacing what you're looking at; anything else opens by itself unless you're in the middle
     // of something, and then it waits in the bar too.
-    if (S.video && req.previous && !answersScreen(req.previous)) return offerReady(req);
+    const root = S.video && req.previous ? await S.fs.readFile(dirOf(req.previous) + "/review.json", "utf8").then((t) => filmOf(JSON.parse(t), req.previous)).catch(() => null) : null;
+    if (S.video && req.previous && !answersScreen(req.previous, root)) return offerReady(req);
     if (inProgress()) return offerReady(req, BUSY);
     return openVideo(req);
   }
@@ -1562,7 +1582,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         return was || { id: ev.id, name: ev.name, path: ev.path, phase: "opened", via: "code", since: ev.at, report: null, stage: 0, answer: null, before: null };
       // Claude's new version, for a review that isn't on screen: it waits in the bar. A newer one replaces it.
       // "of" is the name of the video the review was on; null for a video that answers no review, kept under its path.
-      case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, of: ev.of, version: ev.version, check: ev.check, at: ev.at } };
+      case "answer": return { ...(was || { id: ev.id, name: ev.name, path: null, via: null, since: ev.at, report: null, stage: 0, before: null }), phase: "waiting", answer: { path: ev.path, name: ev.name, of: ev.of, version: ev.version, root: ev.root || null, check: ev.check, at: ev.at } };
       // What waits in the bar is gone (opened without answering a review, dismissed, or its file gone): the round, if
       // that was all it was, is over.
       case "drop": return was && was.answer ? (was.phase === "waiting" ? null : { ...was, answer: null }) : was;
@@ -1615,7 +1635,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     let p = null, lost = null;
     if (req.previous) p = await S.fs.readFile(dirOf(req.previous) + "/review.json", "utf8").then(JSON.parse).catch((e) => { if (errText(e).startsWith("ENOENT")) lost = req.previous; return null; });
     const of = req.previous && !lost ? (p && p.video ? p.video.name : basename(req.path)) : null;
-    roundEvent(of ? req.previous : req.path, { type: "answer", path: req.path, name: basename(req.path), of, version: p && p.version ? p.version + 1 : null, check: p ? sentNotes(p, req.previous).length : 0, at: Date.now() });
+    // Its number, as it will have once open: the one its own review has, if it was opened before.
+    const st = p ? await S.fs.stat(req.path).catch(() => null) : null;
+    const own = st && !st.isDirectory ? await S.fs.readFile(dirOf(reviewId(basename(req.path), st.size)) + "/review.json", "utf8").then(JSON.parse).catch(() => null) : null;
+    roundEvent(of ? req.previous : req.path, { type: "answer", path: req.path, name: basename(req.path), of, version: p ? numberFor(own, req.previous, p) : null, root: p ? filmOf(p, req.previous) : null, check: p ? sentNotes(p, req.previous).length : 0, at: Date.now() });
     message = message || "the person is on another video; Spotframe offers this one to open when they're ready";
     await tellClaude(req, { state: "queued", path: req.path, review: lost ? null : req.previous, message: lost ? `review ${lost} wasn't found, so it will open without the earlier notes; ${message}` : message });
   }
@@ -1642,13 +1665,14 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // A version answers the video on screen when it replies to that video's review, or is a newer answer to the
   // review the version on screen answers (a second render of the same round, after a late note).
-  const answersScreen = (prev) => !!prev && (prev === S.id || (!!S.previous && S.previous.review === prev));
+  // Any render answering a review of the film on screen (root) is a new version of it.
+  const answersScreen = (prev, root = null) => !!prev && (prev === S.id || (!!S.previous && S.previous.review === prev) || (!!root && root === S.root));
   // The review a version waiting in the bar answers, or null for a video Claude sent that answers none.
   const answers = (r) => (r.answer.of ? r.id : null);
   // The bar keeps offering it until it has opened, which ends its round. Pressed again while it loads, it lets that open go on.
   const openReady = (r) => {
     if (S.opening && S.opening.req.path === r.answer.path) return;
-    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: answers(r), by: "person", sent }), { newVersion: !!answers(r), reply: answersScreen(answers(r)), waits: true, same: !!S.video && S.video.path === r.answer.path });
+    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: answers(r), by: "person", sent }), { newVersion: !!answers(r), reply: answersScreen(answers(r), r.answer.root), waits: true, same: !!S.video && S.video.path === r.answer.path });
   };
 
   /* ---------- video switcher ---------- */
@@ -2569,7 +2593,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // video (orange), or something not sent yet (violet).
   function renderPanelDot() {
     const hidden = $("app").classList.contains("focus"), r = S.video && shownRound();
-    const asks = !!S.video && !!r && r.phase === "blocked", ready = !!S.video && waitingRounds().some((w) => w.id === S.id || answersScreen(w.id)), need = asks || ready;
+    const asks = !!S.video && !!r && r.phase === "blocked", ready = !!S.video && waitingRounds().some((w) => w.id === S.id || answersScreen(w.id, w.answer.root)), need = asks || ready;
     const left = !!S.video && hasUnsent();
     const d = $("panelDot"); d.hidden = !hidden || !(need || left); d.className = "pdot " + (need ? "need" : "unsent");
     const word = hidden ? "Show notes" : "Hide notes";
