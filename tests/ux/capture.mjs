@@ -471,7 +471,7 @@ await run("E", "send and progress", async () => {
   await page.keyboard.insertText(" (about 40 px)");
   await page.locator("#noteList .editrow button", { hasText: "Save" }).click(); await sleep(300);
   await deselect(page); await settle(page);
-  await E4(page, "send-after-edit", "A sent note edited afterwards: its ✓ becomes “Not sent” and Send reads “Send 1 changed note”.", "editing the first note after Send.");
+  await E4(page, "send-after-edit", "A sent note edited afterwards: its ✓ becomes “Changed” and Send reads “Send 1 changed note”.", "editing the first note after Send.");
   await done(s, "send and progress");
 });
 

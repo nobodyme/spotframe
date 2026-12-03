@@ -2173,10 +2173,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       mark.setAttribute("aria-label", "Sent to Claude");
       meta.appendChild(mark);
     }
-    // Once notes of this video have gone to Claude, one that hasn't (new, or changed since) says so where the others have their ✓.
+    // Once notes of this video have gone to Claude, one that hasn't says so where the others have their ✓: Not sent, or
+    // Changed when Claude has its earlier words.
     else if (u && S.lastSent.notes.length) {
-      const tag = el("span", "notsent", "Not sent");
-      tag.title = u.edited.includes(n) ? "Your change to this note isn't sent yet" : "Not sent to Claude yet";
+      const changed = u.edited.includes(n), tag = el("span", "notsent", changed ? "Changed" : "Not sent");
+      tag.title = changed ? "Your change to this note isn't sent yet" : "Not sent to Claude yet";
       meta.appendChild(tag);
     }
     meta.appendChild(el("span", "grow"));

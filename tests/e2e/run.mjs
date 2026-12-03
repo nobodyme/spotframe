@@ -3026,6 +3026,9 @@ try {
   // Before Claude has reported on the first Send: a note is reworded and another added.
   await editNote(0, "one, reworded");
   check("After a Send, editing a note turns Send back on as Send 1 changed note", await until(async () => (await sendLabel()) === "Send 1 changed note", 2000), await sendLabel());
+  { const tag = () => page.evaluate(() => [...document.querySelectorAll("#noteList .notsent")].map((t) => t.textContent + " | " + t.title));
+    check("A note sent before and edited since is tagged Changed, not Not sent: Claude has its earlier words",
+      await until(async () => JSON.stringify(await tag()) === JSON.stringify(["Changed | Your change to this note isn't sent yet"]), 2000), JSON.stringify(await tag())); }
   await noteAt(3.2, "four");
   let again = await sendNow();
   check("A second Send marks the note edited since the first [edited], the new one [new], and no other",
