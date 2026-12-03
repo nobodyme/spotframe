@@ -1644,7 +1644,8 @@ try {
   await until(async () => (await comments(page)).length >= 1, 3000);
   const ridA = reviewIdFor(vA);
   const progressA = (step, detail) => fs.writeFileSync(path.join(s.home, ".spotframe/reviews", ridA, "progress.json"), JSON.stringify({ step, detail, at: new Date().toISOString() }));
-  // Away and back before Claude's first report: the round is still followed.
+  // Away and back before Claude's first report: the round is still followed. A message typed after the Send stays unsent.
+  await page.fill("#msgText", "and keep it short");
   const stepsNow = () => page.evaluate(() => { const p = document.getElementById("steps"); return p.hidden ? null : p.querySelector(".pname").textContent + " | " + p.querySelector(".pdetail").textContent; });
   const onScreen = (f) => until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === f, 4000);
   await openVideo(page, vB);
@@ -1653,10 +1654,13 @@ try {
   const swRows = () => page.$$eval("#swPop .vgroup, #swPop .vrow", (els) => els.map((e) => (e.classList.contains("vgroup") ? "# " + e.textContent.trim() : e.querySelector(".vname").textContent + " | " + e.querySelector(".vsub").textContent)));
   await page.click("#swBtn");
   check("A review sent but not picked up yet is listed as that, not under Claude is working",
-    await until(async () => { const r = await swRows(); return r.includes("# Sent") && r.includes("a.mp4 | Sent, not picked up yet") && !r.includes("# Claude is working"); }, 2000), JSON.stringify(await swRows()));
+    await until(async () => { const r = await swRows(); return r.includes("# Sent") && r.some((x) => x.startsWith("a.mp4 | Sent, not picked up yet")) && !r.includes("# Claude is working"); }, 2000), JSON.stringify(await swRows()));
+  check("A video sent and left with a message unsent has one row, under Sent, its line joining both",
+    JSON.stringify((await swRows()).filter((x) => x.startsWith("a.mp4 |"))) === JSON.stringify(["a.mp4 | Sent, not picked up yet · message not sent"]), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
   await openVideo(page, vA);
   await onScreen(vA);
+  await page.fill("#msgText", "");
   check("Coming back to a video you just sent, before Claude's first report, shows it as sent", await until(async () => (await stepsNow())?.startsWith("Sent | "), 2000), String(await stepsNow()));
   progressA("working", "Note 1 of 1");
   check("Claude's first report then shows", await until(async () => (await stepsNow()) === "Working on your notes | Note 1 of 1", 4000), String(await stepsNow()));
@@ -1863,6 +1867,12 @@ try {
   await page.click("#swBtn");
   check("Its switcher row says the same: the video you reviewed, New version ready (v2)",
     await until(async () => (await swRows()).includes("wave.mp4 | New version ready (v2) · 1 note to check"), 3000), JSON.stringify(await swRows()));
+  // The menu bar item counts the switcher's groups: a new version waiting needs you, and a Send not picked up isn't working.
+  { const rows = await swRows(), groups = {}; let g = null;
+    for (const r of rows) if (r.startsWith("# ")) g = r.slice(2); else groups[g] = (groups[g] || 0) + 1;
+    const need = groups["Needs you"] || 0, work = groups["Claude is working"] || 0, sentN = groups["Sent"] || 0;
+    const want = [need && `${need} need${need === 1 ? "s" : ""} you`, work && `${work} working`, sentN && `${sentN} sent`].filter(Boolean).join(" · ");
+    check("The menu bar item's title counts what the switcher's groups show", await until(async () => (await sfState(page, "tray"))?.title === want, 3000), `${want} / ${(await sfState(page, "tray"))?.title} / ${JSON.stringify(rows)}`); }
   await page.keyboard.press("Escape");
   check("So does the menu bar item", await until(async () => ((await sfState(page, "tray"))?.menu || []).some((m) => m.label === "wave.mp4: new version ready (v2)"), 3000), JSON.stringify(await sfState(page, "tray")));
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
@@ -1917,8 +1927,8 @@ try {
   await page.reload();
   check("After a reload, a round sent from the video that was on screen is still followed: the menu bar lists it",
     await until(async () => (await trayLines()).includes("kc.mp4: Waiting for Claude"), 4000), JSON.stringify(await trayLines()));
-  check("With one round going and one waiting on you, the menu bar item counts each, and the blocked one's row starts with Needs you",
-    await until(async () => (await sfState(page, "tray"))?.title === "1 working · 1 needs you" && (await trayLines()).includes("Needs you: ka.mp4 · Which logo?"), 4000),
+  check("With one round sent and one waiting on you, the menu bar item counts each as the switcher does, and the blocked one's row starts with Needs you",
+    await until(async () => (await sfState(page, "tray"))?.title === "1 needs you · 1 sent" && (await trayLines()).includes("Needs you: ka.mp4 · Which logo?"), 4000),
     (await sfState(page, "tray"))?.title + " " + JSON.stringify(await trayLines()));
   await openVideo(page, kC);
   await onScreen(kC);

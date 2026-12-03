@@ -1689,15 +1689,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const DROPPED = "Choose it with Open video… to continue";
   const COPIED = "Copied for Claude, not pasted yet";
   async function switchRows() {
-    const rows = [];
+    const rows = [], pending = loadMap("fn:pending");
+    // One row per video, in the most urgent group it belongs to: what it has left unsent joins its line.
+    const left = (id) => { const u = id !== S.id && pending[id]; delete pending[id]; return u ? [typeof u.unsent === "string" && u.unsent, u.check && `${plural(u.check, "note")} to check`].filter(Boolean).map((b) => " · " + b).join("") : ""; };
     for (const r of waitingRounds())
       rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.of || r.answer.name, sub: (r.answer.of ? "New version ready" + (r.answer.version ? ` (v${r.answer.version})` : "") : "Sent by Claude") + (r.answer.check ? ` · ${plural(r.answer.check, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
     for (const r of awayRounds().filter((x) => x.phase === "blocked"))
-      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED, act: r.path ? "Answer" : "", go: () => openRound(r) });
+      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: (r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED) + left(r.id), act: r.path ? "Answer" : "", go: () => openRound(r) });
     for (const r of awayRounds().filter((x) => x.phase !== "blocked" && x.report))
-      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: r.path ? r.report.detail || stageText(r.report) : DROPPED, end: ago(Date.parse(r.report.at)), go: () => openRound(r) });
+      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: (r.path ? r.report.detail || stageText(r.report) : DROPPED) + left(r.id), end: ago(Date.parse(r.report.at)), go: () => openRound(r) });
     for (const r of awayRounds().filter((x) => !x.report && !copiedOnly(x)))
-      rows.push({ group: "Sent", dot: "d-sent", name: r.name, sub: r.path ? "Sent, not picked up yet" : DROPPED, end: ago(r.since), go: () => openRound(r) });
+      rows.push({ group: "Sent", dot: "d-sent", name: r.name, sub: (r.path ? "Sent, not picked up yet" : DROPPED) + left(r.id), end: ago(r.since), go: () => openRound(r) });
     if (S.video) {
       const c = checkCounts(), u = unsentLine(), bits = ["On screen"];
       if (u) bits.push(u);
@@ -1709,8 +1711,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     // A prompt copied for Claude that no session has reported on is still yours: nothing was sent.
     for (const r of awayRounds().filter(copiedOnly))
-      rows.push({ group: "Yours", dot: "d-unsent", name: r.name, sub: r.path ? COPIED : DROPPED, end: ago(r.since), go: () => openRound(r) });
-    for (const [id, u] of Object.entries(loadMap("fn:pending")).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at)) {
+      rows.push({ group: "Yours", dot: "d-unsent", name: r.name, sub: (r.path ? COPIED : DROPPED) + left(r.id), end: ago(r.since), go: () => openRound(r) });
+    for (const [id, u] of Object.entries(pending).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at)) {
       const bits = [typeof u.unsent === "string" && u.unsent, u.check && `${plural(u.check, "note")} to check`].filter(Boolean);
       rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: bits.join(" · "), end: ago(u.at), go: () => askOpen(u.name, () => openVideo({ path: u.path, name: u.name, by: "person" })) });
     }
@@ -3182,10 +3184,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       if (trayKey) { trayKey = ""; S.desk.tray.remove().catch(() => {}); }
       return;
     }
-    // With more than one, the title counts the rounds still going; a new version that has arrived is finished.
-    const going = all.filter((x) => x.phase !== "opened"), blocked = going.filter((x) => x.phase === "blocked").length, done = all.length - going.length + waiting;
+    // With more than one, the title counts as the switcher's groups do: a new version waiting needs you, and a Send
+    // Claude hasn't reported on is sent, not working. Versions that have arrived are finished.
+    const going = all.filter((x) => x.phase !== "opened"), need = going.filter((x) => x.phase === "blocked").length + waiting;
+    const working = going.filter((x) => x.phase !== "blocked" && x.report).length, sent = going.length + waiting - need - working;
     const title = all.length + waiting > 1
-      ? (going.length ? [going.length > blocked && `${going.length - blocked} working`, blocked && `${blocked} need${blocked === 1 ? "s" : ""} you`].filter(Boolean).join(" · ") : `${done} new versions ready`)
+      ? (need + working + sent ? [need && `${need} need${need === 1 ? "s" : ""} you`, working && `${working} working`, sent && `${sent} sent`].filter(Boolean).join(" · ") : `${all.length} new versions ready`)
       : waiting ? (bar[0].answer.of ? "New version ready" : "Claude sent a video")
         : all[0].here ? stageText(all[0].report) : `${clip(all[0].name, 14)} · ${stageText(all[0].report)}`;
     const lines = [...all.map((r) => r.phase === "blocked" ? `Needs you: ${r.name} · ${r.report.detail || "open Spotframe to see"}` : `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => x.answer.of ? `${x.answer.of}: new version ready` + (x.answer.version ? ` (v${x.answer.version})` : "") : `${x.answer.name}: sent by Claude`)];
@@ -3193,7 +3197,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (key === trayKey) return;
     trayKey = key;
     const onlyHere = all.length === 1 && all[0].here && !waiting;
-    S.desk.tray.set({ icon: trayIcon(), title: clip(title, 30), toolTip: clip(lines.join(" · "), 100), menu: [
+    S.desk.tray.set({ icon: trayIcon(), title: clip(title, 34), toolTip: clip(lines.join(" · "), 100), menu: [
       ...lines.map((l) => ({ label: clip(l, 60), enabled: false })),
       { type: "separator" },
       { label: onlyHere && ready ? "Open New Version" : "Show Spotframe", click: () => S.desk.window.show().catch(() => {}) },

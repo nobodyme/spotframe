@@ -640,7 +640,7 @@ await run("G", "switcher", async () => {
   await openVideo(page, f); await frameNote(page, 1.0, "Starts on black");
   writeOpen(sf, c2, reviewIdFor(c)); await waitStatus(sf, ["queued"]); await sleep(1500); await deselect(page); await settle(page);
   await page.click("#swBtn"); await until(() => visible(page, "#swPop")); await sleep(1200);
-  await G(page, "switcher-every-group", "The switcher with rows in every group: Needs you (a new version with Open, and Claude's question with Answer), Claude is working, Yours (unsent notes, and a message not sent).", "six videos: two sent and in progress, one with Claude's question, one with a new version waiting, one with unsent notes, one sent and then left with a message typed, one on screen.");
+  await G(page, "switcher-every-group", "The switcher with rows in every group, one row per video: Needs you (a new version with Open, and Claude's question with Answer), Claude is working, Sent (a Send not picked up yet, its message typed afterwards joining the same row: “Sent, not picked up yet · message not sent”), Yours (unsent notes).", "six videos: two sent and in progress, one with Claude's question, one with a new version waiting, one with unsent notes, one sent and then left with a message typed, one on screen.");
   await page.keyboard.press("Escape");
   // What only macOS draws, kept as text: menus, the menu bar item, notifications, the Dock badge.
   await page.locator("#noteList > li").first().dispatchEvent("contextmenu"); await sleep(200);
