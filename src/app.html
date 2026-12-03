@@ -1310,7 +1310,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const question = () => {
       const parts = [], left = !!opts.reply && unsentNow().saved, st = sendState();
       // The same things Send's label names, in a sentence.
-      const c = unsentCounts(), words = unsentWords(c, true), one = c.fresh + c.edited + c.gone + c.wrong + c.marks + c.message === 1;
+      // While Claude needs an answer, the text in the box is a reply, and is named so. It stays with its question, which
+      // is on this version's own review: a new version that ends that question has already emptied the box.
+      const c = unsentCounts(), rep = c.message && !!replying(); if (rep) c.message = false;
+      const words = unsentWords(c, true, rep), one = c.fresh + c.edited + c.gone + c.wrong + c.marks + c.message + rep === 1;
       const list = words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0];
       if (left && list) parts.push(`You have ${list} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
       // Only marks that Claude isn't told about on their own (a Fixed mark before anything was sent).
@@ -2089,7 +2092,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // "label" is Send's ("3 notes + message", "1 new note + 1 still wrong"); "sentence" a dialog's ("1 new note and 1 Still wrong mark").
   function unsentWords(c, sentence, reply = false) {
     const parts = [];
-    if (reply) parts.push("reply");
+    if (reply) parts.push(sentence ? "a reply to Claude" : "reply");
     if (c.fresh) parts.push(plural(c.fresh, S.lastSent ? "new note" : "note"));
     if (c.edited) parts.push(plural(c.edited, "changed note"));
     if (c.gone) parts.push(plural(c.gone, "deleted note"));

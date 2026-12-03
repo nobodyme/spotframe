@@ -3131,6 +3131,29 @@ try {
   check("Videos left with only a Still wrong mark or a message unsent stay under Yours, saying what isn't sent",
     await until(async () => { const r = await swRows(); return r.includes("msgv-v2.mp4 | 1 Still wrong mark not sent") && r.includes("away-one.mp4 | message not sent"); }, 2500), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
+  // A reply typed and not sent is named as a reply when an open asks, in Send's words. v2 sends notes of its own and
+  // Claude asks about them; meanwhile Claude renders again for v1's review, and that version waits in the bar.
+  const [rv, rv2, rv3] = ["reply.mp4", "reply-v2.mp4", "reply-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 11)); return f; });
+  await openVideo(page, rv);
+  await onScreen(rv);
+  await noteAt(0.5, "reply round note");
+  await sendNow();
+  await claudeSends(rv2, reviewIdFor(rv));
+  await onScreen(rv2);
+  await noteAt(1.5, "a note on v2");
+  await sendNow();
+  fs.writeFileSync(path.join(s.home, ".spotframe/reviews", reviewIdFor(rv2), "progress.json"), JSON.stringify({ step: "error", detail: "Round or square?" }));
+  await until(async () => (await page.getAttribute("#msgText", "placeholder")) === "Reply to Claude…", 3000);
+  await page.fill("#msgText", "square");
+  await page.focus("#stage");
+  await claudeSends(rv3, reviewIdFor(rv));
+  await until(async () => (await text(page, "#readyText")).startsWith("New version of reply.mp4"), 3000);
+  await page.click("#readyBtn");
+  const replyDlg = await confirmDialog(page);
+  check("Open with a reply typed and not sent names it as a reply to Claude and offers Send reply first",
+    replyDlg && replyDlg.body === "You have a reply to Claude you haven't sent. It stays saved with this version and comes back when you open it again. Not now leaves the new version in the bar."
+      && JSON.stringify(replyDlg.buttons) === JSON.stringify(["Not now", "Send reply first", "Open new version"]), JSON.stringify(replyDlg));
+  if (replyDlg) await page.click("#cfCancel");
   // Claude's new version while a note is half written waits in the bar: Open there offers to keep the note, and its
   // Send says what Send says.
   const [lv, lv2, lv3] = ["lv.mp4", "lv-v2.mp4", "lv-v3.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 8)); return f; });
