@@ -640,6 +640,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     access: { state: "starting" },   // where the app stands before a video can be opened: see the start screen
     sendFail: null,   // { id, text }: the last Send of that review failed, said over the message box
     held: null,       // the round whose question you're typing an answer to (see replying)
+    writing: false,   // you're typing a message in the box: it stays the message box until you send, empty or leave it
   };
   const v = $("v"), frame = $("frame"), ov = $("ov"), stage = $("stage"), seekEl = $("seek");
 
@@ -1083,7 +1084,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (next.prevError) console.warn(next.prevError);
     if (said) alertMsg(said); else banner(null);
     setCompare(false);
-    S.boxKey = null; $("msgText").value = ""; S.held = null;
+    S.boxKey = null; $("msgText").value = ""; S.held = null; S.writing = false;
     // What was being written on this video when the app last quit comes back: an open edit now, the note once its frame can show.
     const w = writingKept();
     S.edit = w.edit;
@@ -1285,7 +1286,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The question the reply box answers. A reply draft belongs to one question: while you type an answer (S.held, from
   // your first key until you send it, empty the box or leave it), that question stays, on screen and in the box,
   // whatever Claude does meanwhile. Otherwise it's the question Claude is asking now.
-  const replying = () => (S.held && S.held.id === S.id ? S.held : asking());
+  // The same the other way round: while you type a message (S.writing), a question Claude asks shows above the box, and
+  // the box stays the message box until you send the message, empty the box or leave it.
+  const replying = () => (S.held && S.held.id === S.id ? S.held : S.writing ? null : asking());
   function hold(r) { if (S.held === r) return; S.held = r; renderFoot(); }
   // The last Send from the video on screen has reached Claude: it isn't still on its way, and it isn't a copied
   // prompt Claude hasn't reported on yet.
@@ -2760,6 +2763,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       if (S.boxKey === key && $("msgText").value.trim() === message) $("msgText").value = "";
       // The answer is sent: the box follows the round again.
       if (reply !== null && S.held && S.held.id === rid) hold(null);
+      if (reply === null && S.id === rid) S.writing = false;
       roundEvent(rid, { type: "sent", via, prompt }); render();
     };
     // On screen, the line over the message box says it, once: no toast. Off screen, a toast says which video's review didn't go.
@@ -2823,6 +2827,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const ta = $("msgText"); ta.style.height = "auto"; ta.style.height = Math.min(140, Math.max(54, ta.scrollHeight)) + "px";
     // Typing an answer holds its question; emptying the box lets it go.
     if (S.id && S.boxKey === "fn:reply:" + S.id) { hold(ta.value.trim() ? replying() : null); if (S.held) lsSet("fn:replyTo:" + S.id, S.held.report.at); }
+    else S.writing = !!S.id && !!ta.value.trim();
     if (S.id && S.boxKey) lsSet(S.boxKey, ta.value);
     renderSend();
   });
@@ -2830,7 +2835,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // the background doesn't leave it.
   for (const id of ["msgText", "sendBtn"]) $(id).addEventListener("blur", () => setTimeout(() => {
     const a = document.activeElement;
-    if (S.held && a !== $("msgText") && a !== $("sendBtn")) { hold(null); renderSend(); }
+    if ((S.held || S.writing) && a !== $("msgText") && a !== $("sendBtn")) { S.writing = false; hold(null); renderSend(); }
   }, 0));
   $("msgText").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!$("sendBtn").disabled) $("sendBtn").click(); }

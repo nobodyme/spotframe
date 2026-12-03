@@ -2856,11 +2856,21 @@ try {
   check("A second Send with no message keeps the round's message, in review.json and in You said",
     readJSON(path.join(edgeDir, "review.json"))?.message?.text === "first message" && (await text(page, "#said")) === "You said: first message",
     `${JSON.stringify(readJSON(path.join(edgeDir, "review.json"))?.message)} / ${await text(page, "#said")}`);
-  // A message being written when Claude asks a question isn't the answer: the reply box starts empty, and the message comes back after.
-  await page.fill("#msgText", "a general draft");
+  // A message being written when Claude asks a question isn't the answer. While you type it, nothing changes under you:
+  // the question shows above, and the box stays the message box. Once you leave it, the reply box starts empty, and the
+  // message comes back after.
+  await page.click("#msgText");
+  await page.keyboard.type("a general");
   fs.writeFileSync(path.join(edgeDir, "progress.json"), JSON.stringify({ step: "error", detail: "Which logo?" }));
+  await until(async () => (await stepsNow()) === "Claude needs you | Which logo?", 3000);
+  await sleep(300);
+  await page.keyboard.type(" draft");
+  check("A question arriving while you type a message leaves the message box under your fingers, with the question above it",
+    (await page.inputValue("#msgText")) === "a general draft" && (await page.getAttribute("#msgText", "placeholder")) !== "Reply to Claude…" && (await page.evaluate(() => document.activeElement.id)) === "msgText",
+    `${await page.inputValue("#msgText")} / ${await page.getAttribute("#msgText", "placeholder")}`);
+  await page.focus("#stage");
   await until(async () => (await page.getAttribute("#msgText", "placeholder")) === "Reply to Claude…", 3000);
-  check("When Claude starts needing an answer, the reply box starts empty", (await page.inputValue("#msgText")) === "", await page.inputValue("#msgText"));
+  check("Once you leave the box, it is the reply box, and it starts empty", (await page.inputValue("#msgText")) === "", await page.inputValue("#msgText"));
   await page.fill("#msgText", "the gold one");
   { const n = await nSent(); await page.click("#sendBtn"); await until(async () => (await nSent()) === n + 1, 3000); }
   check("The reply goes without the message being written", (await lastSent()).includes("Their answer:\nthe gold one") && !(await lastSent()).includes("a general draft"), await lastSent());
