@@ -677,6 +677,12 @@ try {
     return [...document.querySelectorAll("#noteList img")].every((i) => i.getAttribute("src"));
   }));
   check("A message adds to what Send says", await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes + message"), await text(page, "#sendBtn"));
+  // A note written but not added yet goes with Send, and the label says so as its own part, last.
+  await page.click("#cText");
+  await page.keyboard.type("one more thought");
+  check("A note being written shows in Send's label as the one you're writing, after the rest",
+    await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes + message + the one you're writing", 2000), await text(page, "#sendBtn"));
+  await page.keyboard.press("Escape");
   check("Before anything is sent, no note says Not sent", (await page.locator("#noteList .notsent").count()) === 0, await page.locator("#noteList .notsent").count());
   // Send with a note's edit box still open: what was typed there is what goes, and it's saved.
   await second.hover();
@@ -731,7 +737,7 @@ try {
   // A Claude session rarely knows the exact time: a wrong time in the file, or none, must not hide its report.
   fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step: "working", detail: "Stamped with a wrong time", at: "2020-01-01T00:00:00Z" }));
   check("A report stamped with a wrong time still shows, timed by when it was saved",
-    await until(async () => { const g = await prog(); return g.detail === "Stamped with a wrong time" && /^\d+s ago$/.test(g.time); }, 3000), JSON.stringify(await prog()));
+    await until(async () => { const g = await prog(); return g.detail === "Stamped with a wrong time" && /^(\d+s ago|just now)$/.test(g.time); }, 3000), JSON.stringify(await prog()));
   fs.writeFileSync(path.join(rdir, "progress.json"), JSON.stringify({ step: "working", detail: "No time at all" }));
   check("A report with no time in it shows too", await until(async () => (await prog()).detail === "No time at all", 3000), JSON.stringify(await prog()));
   progress("working", "A report far longer than the guide allows. ".repeat(8));
@@ -743,7 +749,15 @@ try {
   const stale = await until(async () => { const g = await prog(); return g.warn ? g.detail : null; }, 3000);
   await page.evaluate(() => { Date.now = window.__realNow; });
   check("After five minutes without an update, the warning and what to do come first, ahead of a long report, and the age shows only once",
-    /^No update since then\. Check that session: it may be busy or waiting for your OK\. Last update: A report far longer/.test(stale || "") && !/min/.test(stale), String(stale));
+    /^No update since then\. Check Claude Code: it may be busy or waiting for your OK\. Last update: A report far longer/.test(stale || "") && !/min/.test(stale), String(stale));
+  // A video with its own session: the warning names it, as the line over the message box does.
+  fs.writeFileSync(path.join(s.home, ".spotframe/threads.json"), JSON.stringify({ [CLIP]: { name: "clip review", session: "local_test" } }));
+  await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 6 * 60000; window.dispatchEvent(new Event("focus")); });
+  const staleNamed = await until(async () => { const g = await prog(); return /^No update since then\. Check clip review: it may be busy/.test(g.detail) ? g.detail : null; }, 3000);
+  await page.evaluate(() => { Date.now = window.__realNow; });
+  fs.rmSync(path.join(s.home, ".spotframe/threads.json"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  check("With the video's own session named over the message box, the warning names that session", !!staleNamed, String(staleNamed));
   progress("working", "Note 1 of 2: the box");
   check("Working shows what Claude is doing", await until(async () => (await prog()).detail === "Note 1 of 2: the box", 3000), JSON.stringify(await prog()));
   check("While Claude works, a menu bar item says so", await until(async () => (await sfState(page, "tray"))?.title === "Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));
@@ -872,8 +886,8 @@ try {
   check("With earlier notes and no new ones, the Notes heading shows no count and there's no New notes heading",
     await until(async () => JSON.stringify(await heads()) === JSON.stringify({ top: null, newCap: null }), 2000), JSON.stringify(await heads()));
   await typedNote(page, "a new one on v2");
-  check("A new note on this version goes under a New notes heading with its count, below Last render, and the top heading counts it",
-    await until(async () => JSON.stringify(await heads()) === JSON.stringify({ top: "1", newCap: "New notes 1" }) && (await page.evaluate(() => document.getElementById("prevSec").getBoundingClientRect().bottom <= document.getElementById("newCap").getBoundingClientRect().top)), 3000),
+  check("A new note on this version goes under a New notes heading with its count, below Last render, and the top heading stays just Notes",
+    await until(async () => JSON.stringify(await heads()) === JSON.stringify({ top: null, newCap: "New notes 1" }) && (await page.evaluate(() => document.getElementById("prevSec").getBoundingClientRect().bottom <= document.getElementById("newCap").getBoundingClientRect().top)), 3000),
     JSON.stringify(await heads()));
   await page.locator("#noteList > li").first().hover();
   await page.locator("#noteList > li").first().locator('button[title="Delete"]').click();
@@ -1082,6 +1096,18 @@ try {
   check("With file access turned off while the app runs, saving a note says so, with Turn on",
     await until(async () => (await text(page, "#bannerText")) === "Spotframe's file access is off, so your notes can't be saved." && (await text(page, "#bannerBtn")) === "Turn on", 3000),
     `${await text(page, "#bannerText")} / ${await text(page, "#bannerBtn")}`);
+  // Nothing else looks fine meanwhile: the line over the message box turns orange and says it, with no button of its own,
+  // and Send is off, keeping its label. The bar is the only place that says why.
+  const offNow = () => page.evaluate(() => {
+    const f = document.getElementById("routeFail"), cs = getComputedStyle(document.documentElement), b = document.getElementById("sendBtn");
+    return { line: f.hidden ? null : f.textContent, color: getComputedStyle(f).color, warn: cs.getPropertyValue("--warn").trim(),
+      buttons: [...document.querySelectorAll(".sendrow .btn.sec")].filter((x) => !x.hidden).length, send: b.textContent, off: b.disabled,
+      said: document.body.innerText.split("file access is off, so your notes can't be saved").length - 1 };
+  });
+  const toRgb = (h) => `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`;
+  check("While file access is off, the line over the message box reads File access is off. Not sent. in orange with no button, Send is off with its label, and the bar alone says why",
+    await until(async () => { const o = await offNow(); return o.line === "File access is off. Not sent." && o.color === toRgb(o.warn) && o.buttons === 0 && o.send === "Send 1 note" && o.off && o.said === 1; }, 3000),
+    JSON.stringify(await offNow()));
   await page.evaluate(() => window.__sf.setAccess("granted"));
   await page.click("#bannerBtn");
   const lostDir = () => { const r = path.join(s.home, ".spotframe/reviews"); return fs.existsSync(r) ? fs.readdirSync(r).map((d) => path.join(r, d))[0] : null; };
@@ -1089,18 +1115,19 @@ try {
     await until(async () => !(await visible(page, "#banner")) && readJSON(path.join(lostDir() || "/none", "review.json"))?.notes.length === 1
       && fs.readdirSync(path.join(lostDir(), "frames")).length === 1, 3000),
     `${await text(page, "#banner")} / ${lostDir() && fs.existsSync(path.join(lostDir(), "review.json")) ? fs.readFileSync(path.join(lostDir(), "review.json"), "utf8").slice(0, 200) : "no review"}`);
-  // Send goes only once the review and its frames are saved: with file access off, nothing is posted and nothing is marked sent.
+  // Send goes only once the review and its frames are saved: with file access turned off and not noticed yet, Send is on,
+  // and pressing it posts nothing and marks nothing sent.
   await page.evaluate(() => window.__sf.setAccess("denied"));
-  await typedNote(page, "written with access off");
-  await until(async () => (await text(page, "#bannerText")) === "Spotframe's file access is off, so your notes can't be saved.", 3000);
   const nOff = (await comments(page)).length;
   await page.click("#sendBtn");
-  check("With file access off, Send posts nothing: the line over the message box says so with Turn on, and no note is marked sent",
-    await until(async () => (await text(page, "#routeFail")) === "Spotframe's file access is off, so your notes can't be saved." && (await visible(page, "#routeTurnOn")) && (await text(page, "#sendBtn")) === "Send 2 notes", 3000)
-      && (await comments(page)).length === nOff && (await page.locator("#noteList .sentmark").count()) === 0,
-    `${await text(page, "#routeFail")} / ${await visible(page, "#routeTurnOn")} / ${await text(page, "#sendBtn")} / ${(await comments(page)).length - nOff} posted`);
+  check("With file access off, Send posts nothing: the bar says why, the line over the message box says File access is off. Not sent., Send goes off, and no note is marked sent",
+    await until(async () => { const o = await offNow(); return o.line === "File access is off. Not sent." && o.buttons === 0 && o.send === "Send 1 note" && o.off && o.said === 1; }, 3000)
+      && (await text(page, "#bannerText")) === "Spotframe's file access is off, so your notes can't be saved." && (await comments(page)).length === nOff && (await page.locator("#noteList .sentmark").count()) === 0,
+    `${JSON.stringify(await offNow())} / ${(await comments(page)).length - nOff} posted`);
+  await typedNote(page, "written with access off");
+  check("A note added meanwhile counts in Send's label, and Send stays off", await until(async () => { const o = await offNow(); return o.send === "Send 2 notes" && o.off; }, 3000), JSON.stringify(await offNow()));
   await page.evaluate(() => window.__sf.setAccess("granted"));
-  await page.click("#routeTurnOn");
+  await page.click("#bannerBtn");
   await until(async () => !(await visible(page, "#routeFail")) && !(await visible(page, "#banner")), 3000);
   await page.click("#sendBtn");
   check("Turned back on, Send posts the review, with both notes and their frames saved first",
@@ -1150,7 +1177,8 @@ try {
   check("Cancel on a copy Claude asked for stops ffmpeg, keeps the video waiting in the bar, and tells Claude the person stopped it",
     /^the person stopped making its playable copy/.test(stopStatus?.message || "") && (await sfState(page, "kills")) === 1 && await visible(page, '#empty button:visible:has-text("Open video…")')
       && await until(async () => (await text(page, "#readyText")) === "Claude sent stop2.mov", 2000), JSON.stringify(stopStatus) + " / kills " + await sfState(page, "kills") + " / " + await text(page, "#readyText"));
-  if (await visible(page, "#readyX")) await page.click("#readyX");
+  // Dismissed, its toast says so: that toast isn't the one the check below looks for.
+  if (await visible(page, "#readyX")) { await page.click("#readyX"); await page.evaluate(() => { document.getElementById("toast").hidden = true; }); }
   const odd = path.join(s.home, "talk.mov");
   fs.writeFileSync(odd, Buffer.alloc(4096, 7));
   // With nothing else on screen, the start card says what's happening while the copy is made (its reading is held here).
@@ -1492,6 +1520,15 @@ try {
       return { end: b.textContent, shown: br.left >= lr.left - 0.5 && br.right <= lr.right + 0.5, cut: sp.scrollWidth > sp.clientWidth + 1 };
     });
     check("At 960 wide a long file name keeps its end in sight and shortens its start", await until(async () => { const t = await title(); return t.shown && t.cut && t.end === "-export-v2.mp4"; }, 2000), JSON.stringify(await title()));
+    // The note field's hint belongs to the note's state, in a short form when the field is narrow, whenever the window changes.
+    const hint = () => page.getAttribute("#cText", "placeholder");
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await focusStage(page);
+    await page.keyboard.press("n");
+    await page.setViewportSize({ width: 960, height: 600 });
+    check("After N, the narrow note field still says how to aim, in its short form", await until(async () => (await hint()) === "Drag a box or click a spot", 2000), await hint());
+    await page.keyboard.press("Escape");
+    check("Back at rest, the narrow note field says what it's for in its short form", await until(async () => (await hint()) === "Write a note, or drag to box an area", 2000), await hint());
     await page.setViewportSize({ width: 1360, height: 860 });
     // A note written at the end of the video is on the last frame, as the transport and the note field say.
     await focusStage(page);
@@ -1560,6 +1597,7 @@ try {
     await until(async () => (await sfState(page, "dict")).starts === 1 && await page.evaluate(() => document.getElementById("micBtn").classList.contains("on") && document.activeElement.id === "cText"), 2000));
   await say("partial", "make the");
   check("What you're saying shows in the note field as you say it", (await field()) === "make the", await field());
+  check("A note being dictated counts in Send's label as a typed one does", await until(async () => (await text(page, "#sendBtn")) === "Send the note you're writing" && !(await page.isDisabled("#sendBtn")), 2000), await text(page, "#sendBtn"));
   await say("final", "make the logo bigger");
   check("A finished phrase stays in the note field", (await field()) === "make the logo bigger ", await field());
   await page.click("#micBtn");
@@ -1624,7 +1662,8 @@ try {
   await until(async () => (await comments(page)).length >= 1, 3000);
   const ridA = reviewIdFor(vA);
   const progressA = (step, detail) => fs.writeFileSync(path.join(s.home, ".spotframe/reviews", ridA, "progress.json"), JSON.stringify({ step, detail, at: new Date().toISOString() }));
-  // Away and back before Claude's first report: the round is still followed.
+  // Away and back before Claude's first report: the round is still followed. A message typed after the Send stays unsent.
+  await page.fill("#msgText", "and keep it short");
   const stepsNow = () => page.evaluate(() => { const p = document.getElementById("steps"); return p.hidden ? null : p.querySelector(".pname").textContent + " | " + p.querySelector(".pdetail").textContent; });
   const onScreen = (f) => until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === f, 4000);
   await openVideo(page, vB);
@@ -1633,10 +1672,13 @@ try {
   const swRows = () => page.$$eval("#swPop .vgroup, #swPop .vrow", (els) => els.map((e) => (e.classList.contains("vgroup") ? "# " + e.textContent.trim() : e.querySelector(".vname").textContent + " | " + e.querySelector(".vsub").textContent)));
   await page.click("#swBtn");
   check("A review sent but not picked up yet is listed as that, not under Claude is working",
-    await until(async () => { const r = await swRows(); return r.includes("# Sent") && r.includes("a.mp4 | Sent, not picked up yet") && !r.includes("# Claude is working"); }, 2000), JSON.stringify(await swRows()));
+    await until(async () => { const r = await swRows(); return r.includes("# Sent") && r.some((x) => x.startsWith("a.mp4 | Sent, not picked up yet")) && !r.includes("# Claude is working"); }, 2000), JSON.stringify(await swRows()));
+  check("A video sent and left with a message unsent has one row, under Sent, its line joining both",
+    JSON.stringify((await swRows()).filter((x) => x.startsWith("a.mp4 |"))) === JSON.stringify(["a.mp4 | Sent, not picked up yet · message not sent"]), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
   await openVideo(page, vA);
   await onScreen(vA);
+  await page.fill("#msgText", "");
   check("Coming back to a video you just sent, before Claude's first report, shows it as sent", await until(async () => (await stepsNow())?.startsWith("Sent | "), 2000), String(await stepsNow()));
   progressA("working", "Note 1 of 1");
   check("Claude's first report then shows", await until(async () => (await stepsNow()) === "Working on your notes | Note 1 of 1", 4000), String(await stepsNow()));
@@ -1728,7 +1770,7 @@ try {
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));
   check("The bar goes once it's open", !(await visible(page, "#readyBar")));
   await page.click("#routeBtn");
-  check("Where Send goes names the video's own Claude session, in plain words", await until(async () => (await text(page, "#routeText")).includes("“a.mp4 review”") && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+  check("Where Send goes names the video's own Claude session, in plain words", await until(async () => (await text(page, "#routeText")).startsWith("Your notes go to “a.mp4 review”, this video's own Claude Code session, by way of the session Spotframe is attached to.") && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
   check("Send's destination names that session", (await text(page, "#routeLabel")) === "Sends to a.mp4 review", await text(page, "#routeLabel"));
   await page.keyboard.press("Escape");
   await page.click("#swBtn");
@@ -1843,6 +1885,12 @@ try {
   await page.click("#swBtn");
   check("Its switcher row says the same: the video you reviewed, New version ready (v2)",
     await until(async () => (await swRows()).includes("wave.mp4 | New version ready (v2) · 1 note to check"), 3000), JSON.stringify(await swRows()));
+  // The menu bar item counts the switcher's groups: a new version waiting needs you, and a Send not picked up isn't working.
+  { const rows = await swRows(), groups = {}; let g = null;
+    for (const r of rows) if (r.startsWith("# ")) g = r.slice(2); else groups[g] = (groups[g] || 0) + 1;
+    const need = groups["Needs you"] || 0, work = groups["Claude is working"] || 0, sentN = groups["Sent"] || 0;
+    const want = [need && `${need} need${need === 1 ? "s" : ""} you`, work && `${work} working`, sentN && `${sentN} sent`].filter(Boolean).join(" · ");
+    check("The menu bar item's title counts what the switcher's groups show", await until(async () => (await sfState(page, "tray"))?.title === want, 3000), `${want} / ${(await sfState(page, "tray"))?.title} / ${JSON.stringify(rows)}`); }
   await page.keyboard.press("Escape");
   check("So does the menu bar item", await until(async () => ((await sfState(page, "tray"))?.menu || []).some((m) => m.label === "wave.mp4: new version ready (v2)"), 3000), JSON.stringify(await sfState(page, "tray")));
   check("No script errors in the rounds session", s.errors.length === 0, s.errors.join(" | "));
@@ -1897,8 +1945,8 @@ try {
   await page.reload();
   check("After a reload, a round sent from the video that was on screen is still followed: the menu bar lists it",
     await until(async () => (await trayLines()).includes("kc.mp4: Waiting for Claude"), 4000), JSON.stringify(await trayLines()));
-  check("With one round going and one waiting on you, the menu bar item counts each, and the blocked one's row starts with Needs you",
-    await until(async () => (await sfState(page, "tray"))?.title === "1 working · 1 needs you" && (await trayLines()).includes("Needs you: ka.mp4 · Which logo?"), 4000),
+  check("With one round sent and one waiting on you, the menu bar item counts each as the switcher does, and the blocked one's row starts with Needs you",
+    await until(async () => (await sfState(page, "tray"))?.title === "1 needs you · 1 sent" && (await trayLines()).includes("Needs you: ka.mp4 · Which logo?"), 4000),
     (await sfState(page, "tray"))?.title + " " + JSON.stringify(await trayLines()));
   await openVideo(page, kC);
   await onScreen(kC);
@@ -2730,7 +2778,7 @@ try {
   await page.click("#sendBtn");
   const unreachable = async () => ({ line: await text(page, "#routeFail"), copy: (await visible(page, "#routeCopy")) ? await text(page, "#routeCopy") : null, toast: (await visible(page, "#toast")) ? await text(page, "#toast") : null, send: await text(page, "#sendBtn"), clip: await copied(page) });
   check("A Send that can't reach Claude Code says so once beside a Copy for Claude button, copies nothing, and Send keeps its label to try again",
-    await until(async () => { const u = await unreachable(); return u.line === "Couldn't reach Claude Code. Not sent." && u.copy === "Copy for Claude" && u.toast === null && u.send === "Send 1 new note" && !u.clip.length; }, 3000),
+    await until(async () => { const u = await unreachable(); return u.line === "Couldn't reach Claude Code. Not sent. Send again, or copy for Claude." && u.copy === "Copy for Claude" && u.toast === null && u.send === "Send 1 new note" && !u.clip.length; }, 3000),
     JSON.stringify(await unreachable()));
   // Claude needs you: the message box answers it. The note still unsent goes too, after the answer.
   await page.evaluate(() => { window.__SF_CONFIG.sendError = null; });
@@ -2769,8 +2817,17 @@ try {
   await page.click("#routeCopy");
   check("Its Copy for Claude copies the review to paste, with what the comment would have said, writes done.json and says Copied. Paste it into a Claude Code chat.",
     await until(async () => (await copied(page)).length === 1 && (await copied(page))[0].startsWith(`Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/\n\nSpotframe review of clip.mp4`) && /\n- \[new\] .*copied instead\n/.test((await copied(page))[0]) && (await text(page, "#claudeText")) === "Copied. Paste it into a Claude Code chat." && (await visible(page, "#claudeLine")), 3000)
-      && readJSON(path.join(s.home, ".spotframe/done.json"))?.review === reviewIdFor(CLIP) && !(await visible(page, "#routeCopy")) && !(await visible(page, "#routeFail")),
+      && readJSON(path.join(s.home, ".spotframe/done.json"))?.review === reviewIdFor(CLIP) && !(await visible(page, "#routeCopy")),
     `${JSON.stringify(await copied(page))} / ${await text(page, "#claudeText")} / ${await text(page, "#routeFail")}`);
+  // Copied is not sent: Send stays on with its label to try again once the session is back, and the line still says so.
+  check("After copying beside a failed Send, Send stays on with its label, and the line over the message box still says it wasn't sent",
+    await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note" && !(await page.isDisabled("#sendBtn")) && /Not sent/.test(await text(page, "#routeFail")) && (await visible(page, "#routeFail")), 2000),
+    `${await text(page, "#sendBtn")} / ${await text(page, "#routeFail")}`);
+  await page.evaluate(() => { window.__SF_CONFIG.sendError = null; });
+  { const n = (await comments(page)).length; await page.click("#sendBtn");
+    check("Send then tries again, with the same notes the failed Send had, and the line says where Send goes again",
+      await until(async () => (await comments(page)).length === n + 1 && /- \[new\] .*copied instead/.test((await comments(page))[n]) && !(await visible(page, "#routeFail")), 3000),
+      `${(await comments(page))[n]} / ${await text(page, "#routeFail")}`); }
   check("No script errors in the consent session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
@@ -2780,10 +2837,20 @@ try {
   await openVideo(page, CLIP);
   await page.click("#routeBtn");
   check("Where Send goes, with no session attached, says Send copies a prompt to paste and how to send straight to Claude Code, in plain words",
-    await until(async () => /copies a prompt/.test(await text(page, "#routeText")) && /paste your Spotframe link into the session you want/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+    await until(async () => /copies a prompt/.test(await text(page, "#routePop")) && /paste your Spotframe link into the session you want/.test(await text(page, "#routePop")) && !JARGON.test(await text(page, "#routePop")), 2000), await text(page, "#routePop"));
+  // The link it names is one press away.
+  await watchClipboard(page);
+  await page.click("#copyLink");
+  check("Beside that sentence, Copy link copies the app's own link and then reads Copied",
+    await until(async () => JSON.stringify(await copied(page)) === JSON.stringify(["https://claude.ai/artifact/UnQhkBPLBhUCkUjZWRb8t6"]) && (await text(page, "#copyLink")) === "Copied", 2000),
+    `${JSON.stringify(await copied(page))} / ${await text(page, "#copyLink")}`);
   await page.click("#routeBtn");
   await typedNote(page, "a note");
   check("With no session attached, the button says it copies for Claude", await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (1 note)", 3000), await text(page, "#sendBtn"));
+  await page.click("#cText");
+  await page.keyboard.type("not added yet");
+  check("With no session attached, a note being written is named the same way", await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (1 note + the one you're writing)", 2000), await text(page, "#sendBtn"));
+  await page.keyboard.press("Escape");
   await watchClipboard(page);
   const prompt1 = `Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`;
   await page.click("#sendBtn");
@@ -2794,7 +2861,9 @@ try {
   check("Then one line says it's copied and where to paste it, and nothing says Sent",
     await until(async () => { const f = await copiedFoot(); return f.line === "Copied. Paste it into a Claude Code chat." && !f.steps && !/Sent/.test(f.foot + await text(page, "#sendBtn")); }, 2000)
       && (await page.locator("#noteList .sentmark").count()) === 0, JSON.stringify(await copiedFoot()) + " / " + await text(page, "#sendBtn"));
-  await page.click("#copyAgain");
+  check("After copying, the one copy control is the main button, on, reading Copy again",
+    (await text(page, "#sendBtn")) === "Copy again" && !(await page.isDisabled("#sendBtn")) && !(await visible(page, "#copyAgain")), `${await text(page, "#sendBtn")} / small Copy again shown: ${await visible(page, "#copyAgain")}`);
+  await page.click("#sendBtn");
   check("Copy again copies the same prompt again", await until(async () => { const c = await copied(page); return c.length === 2 && c[1] === c[0]; }, 2000), JSON.stringify(await copied(page)));
   // Away and back, and minutes later: still the one line, with no timers and no guesses about a session.
   const other = path.join(s.home, "other.mp4");
@@ -2834,8 +2903,8 @@ try {
   const hexRgb = (h) => `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`;
   check("Once Claude reports on a copied review, the line over the message box reads Picked up by Claude Code, with a dot neither grey nor orange",
     await until(async () => { const l = await pickedLine(); return l.text === "Picked up by Claude Code" && l.dot !== hexRgb(l.grey) && l.dot !== hexRgb(l.orange); }, 2000), JSON.stringify(await pickedLine()));
-  check("Then Send, with nothing new, reads Sent ✓ · add a note or message to send again",
-    (await text(page, "#sendBtn")) === "Sent ✓ · add a note or message to send again" && (await page.isDisabled("#sendBtn")), await text(page, "#sendBtn"));
+  check("Then Send, with nothing new, reads Sent ✓ · add a note or message to copy again",
+    (await text(page, "#sendBtn")) === "Sent ✓ · add a note or message to copy again" && (await page.isDisabled("#sendBtn")), await text(page, "#sendBtn"));
   await typedNote(page, "after pick up");
   check("A note added then reads Copy for Claude (1 new note): the next Send copies again",
     await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (1 new note)", 2000) && (await pickedLine()).text === "Picked up by Claude Code", await text(page, "#sendBtn"));
@@ -2965,6 +3034,8 @@ try {
     await until(async () => (await page.getAttribute("#focusBtn", "title")) === "Show notes · new version ready (⌘B)", 2000), await page.getAttribute("#focusBtn", "title"));
   await page.keyboard.press("Meta+b");
   await page.click("#readyX");
+  check("× on the ready bar says what it did and how to get the version back",
+    await until(async () => /^\S+\.mp4 dismissed\. Open it any time with Open video…$/.test(await text(page, "#toast")), 2000), await text(page, "#toast"));
   // ⌘B while typing in the message box: hiding the notes gives the keyboard to the player; showing them gives it back.
   await page.click("#msgText");
   await page.keyboard.type("abc");
@@ -2982,7 +3053,7 @@ try {
   await page.keyboard.type("   ");
   check("A note field with only spaces doesn't turn Send on", await page.isDisabled("#sendBtn"), await text(page, "#sendBtn"));
   await page.keyboard.type("written, not added");
-  check("A note written but not added counts in Send's label", await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note" && !(await page.isDisabled("#sendBtn")), 2000), await text(page, "#sendBtn"));
+  check("A note written but not added turns Send on, and the label says it's the note you're writing", await until(async () => (await text(page, "#sendBtn")) === "Send the note you're writing" && !(await page.isDisabled("#sendBtn")), 2000), await text(page, "#sendBtn"));
   { const n = await nSent(); const notes = await noteCount(page); await page.click("#sendBtn");
     check("Send adds the written note first, then sends it",
       await until(async () => (await nSent()) === n + 1 && (await noteCount(page)) === notes + 1, 4000) && /\[new\] .*written, not added/.test(await lastSent()), await lastSent()); }
@@ -3043,6 +3114,9 @@ try {
   // Before Claude has reported on the first Send: a note is reworded and another added.
   await editNote(0, "one, reworded");
   check("After a Send, editing a note turns Send back on as Send 1 changed note", await until(async () => (await sendLabel()) === "Send 1 changed note", 2000), await sendLabel());
+  { const tag = () => page.evaluate(() => [...document.querySelectorAll("#noteList .notsent")].map((t) => t.textContent + " | " + t.title));
+    check("A note sent before and edited since is tagged Changed, not Not sent: Claude has its earlier words",
+      await until(async () => JSON.stringify(await tag()) === JSON.stringify(["Changed | Your change to this note isn't sent yet"]), 2000), JSON.stringify(await tag())); }
   await noteAt(3.2, "four");
   let again = await sendNow();
   check("A second Send marks the note edited since the first [edited], the new one [new], and no other",

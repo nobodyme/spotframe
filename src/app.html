@@ -140,11 +140,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .btn.route.fail .rdot { background: var(--warn); box-shadow: none; }
 .btn.route .fail { color: var(--warn); }
 /* Beside a Send that couldn't reach Claude Code: copy it to paste instead. */
-.sendrow:has(#routeCopy:not([hidden]), #routeTurnOn:not([hidden])) .btn.route { width: auto; flex: 1; margin-right: 0; }
+.sendrow:has(#routeCopy:not([hidden])) .btn.route { width: auto; flex: 1; margin-right: 0; }
 /* A failure is read whole: it wraps rather than being cut. */
 .btn.route.fail { height: auto; min-height: 28px; padding-top: 3px; padding-bottom: 3px; }
 .btn.route .w.fail { white-space: normal; line-height: 1.35; }
-#routeCopy, #routeTurnOn { flex: none; height: 24px; margin-top: -4px; padding: 0 8px; font-size: 12px; }
+#copyLink { height: 22px; padding: 0 8px; font-size: 12px; margin-left: 4px; vertical-align: baseline; }
+#routeCopy { flex: none; height: 24px; margin-top: -4px; padding: 0 8px; font-size: 12px; }
 .pop .lbl { font-size: 11px; font-weight: 600; color: var(--t3); margin-bottom: -4px; }
 .pop .btn.pick { background: var(--raised); color: var(--t1); }
 .pop .btn.pick:hover { background: var(--hover); }
@@ -178,7 +179,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .composer .ic.on { background: var(--warn); color: #1a0b03; }
 .composer .ret { flex: none; height: 30px; padding: 0 10px; border-radius: 7px; font: 600 12px/30px var(--sans); color: var(--t2); background: rgba(255,255,255,.07); }
 .composer .ret:hover { color: var(--t1); background: rgba(255,255,255,.11); }
-.composer.active .ret { color: var(--ice-ink); background: var(--ice); }
+.composer:has(#cText:not(:placeholder-shown)) .ret { color: var(--ice-ink); background: var(--ice); }
 
 .empty { margin: auto; max-width: 420px; text-align: center; display: grid; gap: 12px; justify-items: center; color: var(--t2); padding: 36px 32px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd); }
 .empty .glyph { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--vio-soft); color: var(--vio-text); }
@@ -192,6 +193,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .banner:not([hidden]) ~ .toast, .banner.ready:not([hidden]) ~ .toast { top: 58px; }
 .banner:not([hidden]) ~ .banner.ready:not([hidden]) ~ .toast { top: 116px; }
 .banner.ready { color: var(--t1); }
+/* A failure, not information: the start screen's orange "!" leads it. */
+.banner.warn::before { content: "!"; flex: none; width: 18px; height: 18px; margin-right: -4px; border-radius: 50%; display: grid; place-items: center; font: 600 10px var(--mono); box-shadow: inset 0 0 0 1.5px var(--warn); color: var(--warn); }
+.banner.warn #bannerText { flex: 1; min-width: 0; }
 .banner.ready .more { font-size: inherit; }
 .banner.ready .acts { display: flex; gap: 4px; align-items: center; }
 .banner.ready .x { width: 26px; height: 26px; font-size: 18px; line-height: 1; }
@@ -299,7 +303,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .note.sel p, .side[data-view="text"] .note.sel p { display: block; -webkit-line-clamp: unset; max-height: 18em; overflow-y: auto; overscroll-behavior: contain; }
 .note textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; background: var(--well); border: 0; box-shadow: inset 0 0 0 1px var(--ice); border-radius: 6px; padding: 6px 8px; outline: none; font-size: 13px; line-height: 1.4; }
 .note .editrow { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
-.note textarea.why { min-height: 0; resize: none; field-sizing: content; margin-top: 2px; padding: 3px 8px; background: transparent; box-shadow: none; font-size: 12px; color: var(--t2); }
+.note textarea.why { min-height: 0; resize: none; field-sizing: content; margin-top: 2px; padding: 3px 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--bd2); font-size: 12px; color: var(--t2); }
 .note textarea.why::placeholder { color: var(--t3); }
 .note textarea.why:hover { background: rgba(255,255,255,.04); }
 .note textarea.why:focus { background: var(--well); box-shadow: inset 0 0 0 1px var(--ice); color: var(--t1); }
@@ -432,7 +436,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         <div class="row" id="skillPickRow" hidden><button class="btn pick" id="skillPick">Choose skill file…</button></div>
         <div class="file" id="skillFile" hidden></div>
         <div class="lbl">Or a skill Claude already has, by name</div>
-        <input id="skillName" type="text" placeholder="e.g. video-review" autocomplete="off" spellcheck="false">
+        <input id="skillName" type="text" placeholder="e.g. video-review, then Return to attach" autocomplete="off" spellcheck="false">
         <div class="sugg" id="skillSugg"></div>
         <div class="row" hidden><button class="btn" id="skillNone">Remove skill</button></div>
         <div class="guide" id="guideRow" hidden><span id="guideText"></span><button class="btn" id="setupBtn">Install</button></div>
@@ -513,7 +517,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     <div class="scroll" id="scroll">
       <div id="prevSec" hidden>
         <div class="cap">Last render <span id="prevCount"></span></div>
-        <p class="cap-hint">Check each earlier note on this version. Still wrong goes back to Claude when you send; Fixed is done.</p>
+        <p class="cap-hint">Check each earlier note on this version. Still wrong goes back to Claude when you send; Fixed is done; unchecked ones stay for the next version.</p>
         <ol class="notes" id="prevList"></ol>
       </div>
       <div>
@@ -526,7 +530,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <div class="sendrow">
         <button class="btn route" id="routeBtn" aria-haspopup="dialog" aria-expanded="false" title="Where Send goes"><span class="rdot" aria-hidden="true"></span><span class="w" id="routeLabel">Sends to <b>Claude Code</b></span><span class="w fail" id="routeFail" hidden></span><span class="info" aria-hidden="true">i</span></button>
         <button class="btn sec" id="routeCopy" hidden>Copy for Claude</button>
-        <button class="btn sec" id="routeTurnOn" hidden>Turn on</button>
       </div>
       <textarea class="msg" id="msgText" rows="2" placeholder="Message to Claude (optional): what these changes are about as a whole" aria-label="Message to Claude"></textarea>
       <button class="btn pri send" id="sendBtn" disabled>Send to Claude</button>
@@ -638,7 +641,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     strip: null, stripToken: 0, screenN: 0, playerN: 0, opening: null,
     overlay: null,
     access: { state: "starting" },   // where the app stands before a video can be opened: see the start screen
-    sendFail: null,   // { id, text }: the last Send of that review failed, said over the message box
+    sendFail: null,   // { id, text, copy, access, copied }: the last Send of that review failed, said over the message box
     held: null,       // the round whose question you're typing an answer to (see replying)
     writing: false,   // you're typing a message in the box: it stays the message box until you send, empty or leave it
   };
@@ -674,12 +677,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const t = $("toast"); t.textContent = msg; t.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms);
   }
-  function banner(text, label, onClick) {
-    $("banner").hidden = !text; $("bannerText").textContent = text || "";
+  function banner(text, label, onClick, warn = false) {
+    $("banner").hidden = !text; $("bannerText").textContent = text || ""; $("banner").classList.toggle("warn", !!text && warn);
     const b = $("bannerBtn"); b.hidden = !label; b.textContent = label || ""; b.onclick = onClick || null;
   }
   // A failure the person has to act on stays on screen until they press OK, or until the next video opens.
-  const alertMsg = (text) => banner(text, "OK", () => banner(null));
+  const alertMsg = (text) => banner(text, "OK", () => banner(null), true);
   // An error whose message is written for the person, shown as it is. Its technical side (ffmpeg's output, say) goes in
   // detail: the console has it, and so does what Claude reads in status.json.
   const plainErr = (msg, more) => Object.assign(new Error(msg), { plain: true }, more);
@@ -705,15 +708,22 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     comp.style.width = Math.round(Math.max(Math.min(w, 720), Math.min(420, availW))) + "px";
     fitHint();
   }
-  // The note field's hint is shortened, a whole word at a time, when the field is too narrow for all of it: never cut mid-word.
+  // The note field's hint says what to do next in the note's state (S.note): resting, aiming after N, a box being drawn
+  // or written about. Each has a short form for a narrow field; past that it's shortened a whole word at a time.
   const HINT = $("cText").placeholder, hintPen = document.createElement("canvas").getContext("2d");
+  function noteHint() {
+    const n = S.note;
+    if (n.kind === "aiming") return ["Drag a box or click a spot. Return: whole frame", "Drag a box or click a spot"];
+    if (n.kind === "dragging" || (n.kind === "writing" && n.draft.rect)) return ["What should change here?"];
+    return [HINT, "Write a note, or drag to box an area"];
+  }
   function fitHint() {
-    const ta = $("cText"), room = ta.clientWidth - 4;
+    const ta = $("cText"), room = ta.clientWidth - 4, forms = noteHint();
+    ta.placeholder = forms[0];
     if (room <= 0) return;
     const cs = getComputedStyle(ta); hintPen.font = `${cs.fontSize} ${cs.fontFamily}`;
     const fits = (t) => hintPen.measureText(t).width <= room;
-    let t = HINT;
-    if (!fits(t) && t.includes(",")) t = t.split(",")[0] + "…";
+    let t = forms.find(fits) || forms[forms.length - 1];
     while (!fits(t) && t.includes(" ")) t = t.slice(0, t.lastIndexOf(" ")).replace(/[…\s]+$/, "") + "…";
     ta.placeholder = t;
   }
@@ -1661,8 +1671,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     $("readyBar").hidden = !r;
     if (!r) return;
     $("readyBtn").onclick = () => openReady(r);
-    // Dismissed, the entry goes (the file stays where it is), and the next one waiting shows.
-    $("readyX").onclick = () => roundEvent(r.id, { type: "drop" });
+    // Dismissed, the entry goes (the file stays where it is), and the next one waiting shows. A toast says how to get it back.
+    $("readyX").onclick = () => { roundEvent(r.id, { type: "drop" }); toast(`${r.answer.name} dismissed. Open it any time with Open video…`, 5000); };
     const sig = r.answer.of + "|" + r.answer.name + "|" + r.answer.version + "|" + all.length;
     if (sig === readySig) return;
     readySig = sig;
@@ -1754,15 +1764,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   const DROPPED = "Choose it with Open video… to continue";
   const COPIED = "Copied for Claude, not pasted yet";
   async function switchRows() {
-    const rows = [];
+    const rows = [], pending = loadMap("fn:pending");
+    // One row per video, in the most urgent group it belongs to: what it has left unsent joins its line.
+    const left = (id) => { const u = id !== S.id && pending[id]; delete pending[id]; return u ? [typeof u.unsent === "string" && u.unsent, u.check && `${plural(u.check, "note")} to check`].filter(Boolean).map((b) => " · " + b).join("") : ""; };
     for (const r of waitingRounds())
       rows.push({ group: "Needs you", dot: "d-ready", name: r.answer.of || r.answer.name, sub: (r.answer.of ? "New version ready" + (r.answer.version ? ` (v${r.answer.version})` : "") : "Sent by Claude") + (r.answer.check ? ` · ${plural(r.answer.check, "note")} to check` : ""), act: "Open", go: () => openReady(r) });
     for (const r of awayRounds().filter((x) => x.phase === "blocked"))
-      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED, act: r.path ? "Answer" : "", go: () => openRound(r) });
+      rows.push({ group: "Needs you", dot: "d-need", name: r.name, sub: (r.path ? `Claude needs you: “${r.report.detail || "open it to see"}”` : DROPPED) + left(r.id), act: r.path ? "Answer" : "", go: () => openRound(r) });
     for (const r of awayRounds().filter((x) => x.phase !== "blocked" && x.report))
-      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: r.path ? r.report.detail || stageText(r.report) : DROPPED, end: ago(Date.parse(r.report.at)), go: () => openRound(r) });
+      rows.push({ group: "Claude is working", dot: "d-work", name: r.name, sub: (r.path ? r.report.detail || stageText(r.report) : DROPPED) + left(r.id), end: ago(Date.parse(r.report.at)), go: () => openRound(r) });
     for (const r of awayRounds().filter((x) => !x.report && !copiedOnly(x)))
-      rows.push({ group: "Sent", dot: "d-sent", name: r.name, sub: r.path ? "Sent, not picked up yet" : DROPPED, end: ago(r.since), go: () => openRound(r) });
+      rows.push({ group: "Sent", dot: "d-sent", name: r.name, sub: (r.path ? "Sent, not picked up yet" : DROPPED) + left(r.id), end: ago(r.since), go: () => openRound(r) });
     if (S.video) {
       const c = checkCounts(), u = unsentLine(), bits = ["On screen"];
       if (u) bits.push(u);
@@ -1774,8 +1786,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     // A prompt copied for Claude that no session has reported on is still yours: nothing was sent.
     for (const r of awayRounds().filter(copiedOnly))
-      rows.push({ group: "Yours", dot: "d-unsent", name: r.name, sub: r.path ? COPIED : DROPPED, end: ago(r.since), go: () => openRound(r) });
-    for (const [id, u] of Object.entries(loadMap("fn:pending")).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at)) {
+      rows.push({ group: "Yours", dot: "d-unsent", name: r.name, sub: (r.path ? COPIED : DROPPED) + left(r.id), end: ago(r.since), go: () => openRound(r) });
+    for (const [id, u] of Object.entries(pending).filter(([id]) => id !== S.id).sort((a, b) => b[1].at - a[1].at)) {
       const bits = [typeof u.unsent === "string" && u.unsent, u.check && `${plural(u.check, "note")} to check`].filter(Boolean);
       rows.push({ group: "Yours", dot: "d-unsent", name: u.name, sub: bits.join(" · "), end: ago(u.at), go: () => askOpen(u.name, () => openVideo({ path: u.path, name: u.name, by: "person" })) });
     }
@@ -1786,7 +1798,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   let swSig = "";
   async function renderSwitch() {
     const rows = await switchRows(), pop = $("swPop");
-    const endOf = (r) => r.act || r.end || (r.here ? "now" : "");
+    const endOf = (r) => r.act || r.end || "";
     const sig = JSON.stringify(rows.map(({ end, ...r }) => r));
     if (sig === swSig) { pop.querySelectorAll(".vend").forEach((e, i) => { e.textContent = endOf(rows[i]); }); return; }
     swSig = sig;
@@ -1882,8 +1894,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const e = isObj(w) && isObj(w.edit) && typeof w.edit.text === "string" && S.notes.some((x) => x.id === w.edit.id) ? w.edit : null;
     return { note: n && { text: n.text, t: n.t, rect: isObj(n.rect) ? n.rect : null }, edit: e && { id: e.id, text: e.text } };
   }
-  // The note field says what to do next: how to aim after N, what to write once a box or spot is drawn.
-  const NOTE_HINT = $("cText").placeholder;
   function renderNote(was, ev) {
     const now = S.note, ta = $("cText");
     if (ev.type === "dictate") return;
@@ -1899,7 +1909,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // A written note's box shows only while its own frame is on screen.
     else drawBox(onFrame(now.draft.t) ? now.draft.rect : undefined);
     updateTarget();
-    ta.placeholder = now.kind === "aiming" ? "Drag a box or click a spot. Return: whole frame" : now.kind === "dragging" || (now.kind === "writing" && now.draft.rect) ? "What should change here?" : NOTE_HINT;
+    // The note field says what to do next: how to aim after N, what to write once a box or spot is drawn.
+    fitHint();
     if (now.kind === "aiming") ta.blur();
     // Not under a dialog: the field is behind it, and focus there would take the keys meant for its buttons.
     if (ev.focus === "field" && document.activeElement !== ta && !(S.overlay && MODAL.includes(S.overlay.kind))) ta.focus();
@@ -2068,9 +2079,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // and the whole list would blink black.
     const pics = new Map([...document.querySelectorAll("#noteList .th img, #prevList .th img")].map((i) => [i.dataset.key, i]));
     list.textContent = "";
-    // Under a Last render list, the new notes have a heading of their own; the top one counts only them, and only when there are some.
+    // Under a Last render list, the new notes have a heading of their own with their count; the top one is just Notes.
     const earlier = !!(S.prev && S.prev.notes.length);
-    $("noteCount").textContent = String(S.notes.length); $("noteCount").hidden = earlier && !S.notes.length;
+    $("noteCount").textContent = String(S.notes.length); $("noteCount").hidden = earlier;
     $("newCap").hidden = !(earlier && S.notes.length); $("newCount").textContent = String(S.notes.length);
     $("clearBtn").hidden = !S.notes.length;
     // On a new version, Last render comes first and is what to do: the hint on how to write a note doesn't go above it.
@@ -2126,12 +2137,20 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // The last Send from the video on screen failed: the line over the message box says so until the next one, and when
   // Claude Code couldn't be reached, offers to copy it for Claude instead (the main button then still sends, to retry).
+  // A failed Send copied for Claude instead (copied: what Send's label and Claude Code's last Send were then) is still
+  // not sent, until Claude reports on the copy.
+  function failNow() {
+    const f = S.sendFail && S.sendFail.id === S.id ? S.sendFail : null;
+    return f && f.copied && !copiedOnly(roundOf(S.id)) ? null : f;
+  }
   function renderRouteFail() {
-    const fail = S.sendFail && S.sendFail.id === S.id ? S.sendFail : null, f = fail ? fail.text : "";
+    // While file access is off, the error bar says why, with its Turn on: the line here only says nothing goes.
+    const fail = failNow(), f = accessOff() ? "File access is off. Not sent." : fail ? fail.text : "";
     $("routeBtn").classList.toggle("fail", !!f);
     $("routeLabel").hidden = !!f; $("routeFail").hidden = !f; $("routeFail").textContent = f;
-    $("routeCopy").hidden = !(fail && fail.copy && routeKind() === "code" && !sendingHere());
-    $("routeTurnOn").hidden = !(fail && fail.access);
+    $("routeCopy").hidden = !(fail && fail.copy && !fail.copied && routeKind() === "code" && !sendingHere());
+    // With no session attached the main button copies again; the small Copy again is for a Send that failed.
+    $("copyAgain").hidden = routeKind() === "copy";
     // With nothing sent straight from here (claudeHere null: not asked yet), a copied review Claude has reported on was
     // picked up: the line says so until its round ends.
     const r = shownRound(), picked = routeKind() === "copy" && !!r && r.via === "copy" && !!r.report && r.phase !== "opened" && r.phase !== "sending";
@@ -2146,8 +2165,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Other marks (Fixed, a mark taken off, a changed reason) are news to Claude only once something was sent: it may be redoing that note.
     return { fresh: u.fresh.length, edited: u.edited.length, gone: u.gone.length, wrong, marks: toldLast() ? u.checks.length - wrong : 0, message: !!u.message };
   }
-  // One grammar for what is unsent: new notes, changed notes, deleted notes, Still wrong marks, other marks, message.
-  // "label" is Send's ("3 notes + message", "1 new note + 1 still wrong"); "sentence" a dialog's ("1 new note and 1 Still wrong mark").
+  // One grammar for what is unsent: new notes, changed notes, deleted notes, Still wrong marks, other marks, message, and
+  // last the note being written (c.draft: Send adds it first).
+  // "label" is Send's ("3 notes + message", "1 new note + 1 still wrong", "1 note + the one you're writing"); "sentence" a
+  // dialog's ("1 new note and 1 Still wrong mark").
   function unsentWords(c, sentence, reply = false) {
     const parts = [];
     if (reply) parts.push(sentence ? "a reply to Claude" : "reply");
@@ -2155,26 +2176,32 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (c.edited) parts.push(plural(c.edited, "changed note"));
     if (c.gone) parts.push(plural(c.gone, "deleted note"));
     // Alone in a label, Still wrong marks read as what they do: "1 note back".
-    const alone = !parts.length && !c.marks && !c.message;
+    const alone = !parts.length && !c.marks && !c.message && !c.draft;
     if (c.wrong) parts.push(sentence ? plural(c.wrong, "Still wrong mark") : alone ? `${plural(c.wrong, "note")} back` : `${c.wrong} still wrong`);
     if (c.marks) parts.push(plural(c.marks, "changed mark"));
     if (c.message) parts.push(sentence ? "a message" : "message");
+    if (c.draft) parts.push(parts.length ? "the one you're writing" : "the note you're writing");
     return parts;
   }
-  // What Send would do now, from what is unsent: { enabled, label }.
+  // What Send would do now, from what is unsent: { enabled, label }, and what pressing it does: retry, the Send that
+  // failed and was copied instead; again, copy the copied prompt again.
   function sendState() {
     const u = unsent(), cc = checkCounts(), reply = !!u.message && !!replying(), draft = hasDraft();
-    // While Claude needs you, the message is the reply, and goes first. A note written but not added yet counts: Send adds it.
-    const c = unsentCounts(u); c.fresh += draft ? 1 : 0;
-    const parts = unsentWords({ ...c, message: !!u.message && !reply }, false, reply);
+    // While Claude needs you, the message is the reply, and goes first. A note written but not added yet goes too: Send adds it.
+    const parts = unsentWords({ ...unsentCounts(u), message: !!u.message && !reply, draft }, false, reply);
     // With no Claude Code session attached nothing is sent: the button copies a prompt to paste.
     const cp = routeKind() === "copy", idle = cp ? "Copy for Claude" : "Send to Claude";
-    const st = (enabled, label) => ({ enabled, label, first: label + " first" });
+    // Nothing can be sent while file access is off: Send keeps its label until it's back.
+    const st = (enabled, label, how = {}) => ({ enabled: enabled && !accessOff(), label, first: label + " first", ...how });
     if (sendingHere()) return st(false, "Sending…");
     if (!S.video) return st(false, idle);
+    const fail = failNow(), same = !u.changed && !u.message && !draft;
+    if (fail && fail.copied && !cp && same) return st(true, fail.copied.label, { retry: true });
+    const r = roundOf(S.id);
+    if (cp && same && copiedOnly(r) && r.prompt) return st(true, "Copy again", { again: true });
     // Claude needs you: until something is typed, the button says what it will send.
     if (replying() && !u.changed && !u.message && !draft) return st(false, cp ? "Copy for Claude (reply)" : "Send reply");
-    if (S.lastSent && !u.changed && !u.message && !draft) return st(false, !delivered() ? idle : allFixed(u) ? "All fixed ✓" : "Sent ✓ · add a note or message to send again");
+    if (S.lastSent && same) return st(false, !delivered() ? idle : allFixed(u) ? "All fixed ✓" : `Sent ✓ · add a note or message to ${cp ? "copy" : "send"} again`);
     if (parts.length) return st(true, cp ? `Copy for Claude (${parts.join(" + ")})` : "Send " + parts.join(" + "));
     if (allFixed(u)) return st(false, "All fixed ✓");
     return st(false, cc.prevN && !S.notes.length ? "Check the last render's notes" : idle);
@@ -2220,10 +2247,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       mark.setAttribute("aria-label", "Sent to Claude");
       meta.appendChild(mark);
     }
-    // Once notes of this video have gone to Claude, one that hasn't (new, or changed since) says so where the others have their ✓.
+    // Once notes of this video have gone to Claude, one that hasn't says so where the others have their ✓: Not sent, or
+    // Changed when Claude has its earlier words.
     else if (u && S.lastSent.notes.length) {
-      const tag = el("span", "notsent", "Not sent");
-      tag.title = u.edited.includes(n) ? "Your change to this note isn't sent yet" : "Not sent to Claude yet";
+      const changed = u.edited.includes(n), tag = el("span", "notsent", changed ? "Changed" : "Not sent");
+      tag.title = changed ? "Your change to this note isn't sent yet" : "Not sent to Claude yet";
       meta.appendChild(tag);
     }
     meta.appendChild(el("span", "grow"));
@@ -2580,21 +2608,32 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     for (const k of keys) if (threads[k] && threads[k].name) return threads[k];
     return null;
   }
+  // The session the line over the message box names: the video's own, or Claude Code.
+  let routeName = "Claude Code";
   async function renderRoute() {
     const k = routeKind(), thread = k === "code" ? await threadFor() : null;
+    routeName = thread ? thread.name : "Claude Code";
     $("routeBtn").classList.toggle("on", k !== "copy");
     const label = $("routeLabel"); label.textContent = "";
     if (k === "code") label.append("Sends to ", el("b", null, thread ? thread.name : "Claude Code"));
     renderRouteFail();
     $("routeText").textContent = k === "code"
-      ? (thread ? `Your notes go to the Claude Code session Spotframe is attached to, which hands this video to its own session, “${thread.name}”.` : "Your notes go to the Claude Code session Spotframe is attached to, and Claude's progress shows here.")
-        + " To use another session, paste your Spotframe link into it."
+      ? (thread ? `Your notes go to “${thread.name}”, this video's own Claude Code session, by way of the session Spotframe is attached to.` : "Your notes go to the Claude Code session Spotframe is attached to, and Claude's progress shows here.")
       : S.claudeHere === "no_session"
-          ? "No Claude Code session has Spotframe attached right now, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat. To send straight to Claude Code, paste your Spotframe link into the session you want."
+          ? "No Claude Code session has Spotframe attached right now, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat."
           : "Spotframe can't send to Claude Code from here, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat.";
+    // The sentence that names the app's link has the link one press away (when the build knows it).
+    const link = k === "code" ? "To use another session, paste your Spotframe link into it." : S.claudeHere === "no_session" ? "To send straight to Claude Code, paste your Spotframe link into the session you want." : "";
+    if (link) $("routeText").append(" " + link);
+    if (link && APP_LINK) $("routeText").append(linkBtn);
   }
+  // The app's own link: the build writes it into the guide it carries.
+  const APP_LINK = (/https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9-]+/.exec($("skillText").textContent) || [])[0] || null;
+  const linkBtn = el("button", "btn sec", "Copy link"); linkBtn.id = "copyLink";
+  linkBtn.onclick = () => copy(APP_LINK).then((ok) => { linkBtn.textContent = ok ? "Copied" : "Couldn't copy"; });
   $("routeBtn").onclick = () => {
     if (S.overlay && S.overlay.kind === "route") { overlay(null); return; }
+    linkBtn.textContent = "Copy link";
     overlay({ kind: "route" });
     checkRoutes();
   };
@@ -2637,7 +2676,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 
   // Claude reports each stage in the review folder's progress.json; the app shows it as steps.
   const STEPS = [["sent", "Sent"], ["received", "Claude has it"], ["working", "Working on your notes"], ["rendering", "Rendering a new version"], ["ready", "New version ready"]];
-  const ago = (ms) => { const sec = Math.max(0, Math.round((Date.now() - ms) / 1000)); return sec < 60 ? `${sec}s ago` : `${Math.round(sec / 60)} min ago`; };
+  const ago = (ms) => { const sec = Math.max(0, Math.round((Date.now() - ms) / 1000)); return sec < 1 ? "just now" : sec < 60 ? `${sec}s ago` : `${Math.round(sec / 60)} min ago`; };
   function renderSteps(r) {
     const box = $("steps");
     if (!r) { box.hidden = true; return; }
@@ -2662,9 +2701,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     let d = ready ? "Waiting for the new version to open." : pr && pr.detail ? pr.detail : !pr ? (r.reply ? "Waiting for Claude to carry on" : "Waiting for Claude Code to pick it up") : "";
     let warn = false;
     // A comment that went out was handed to a session, so silence there means it hasn't reported yet (no guide, busy, or waiting on a prompt), not that it is closed.
-    if (!pr && age > 60000) { d = "Delivered to Claude Code, no update yet. Check that session: it may be busy or waiting for your OK."; warn = true; }
+    if (!pr && age > 60000) { d = `Delivered to Claude Code, no update yet. Check ${routeName}: it may be busy or waiting for your OK.`; warn = true; }
     // The warning goes first: a long report is cut after three lines, and would take it out of sight. The age is beside the stage.
-    else if (pr && !err && !ready && age > 300000) { d = "No update since then. Check that session: it may be busy or waiting for your OK." + (d ? " Last update: " + d : ""); warn = true; }
+    else if (pr && !err && !ready && age > 300000) { d = `No update since then. Check ${routeName}: it may be busy or waiting for your OK.` + (d ? " Last update: " + d : ""); warn = true; }
     // Done, a minute ago, and the new version hasn't come: what to do.
     else if (ready && age > 60000) { d += " Still not here? Ask Claude to open it in Spotframe."; warn = true; }
     box.querySelector(".pname").textContent = err ? "Claude needs you" : ready ? "Claude says it's done" : !pr && r.reply ? "Reply sent" : STEPS[cur][1];
@@ -2766,7 +2805,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     return clipBytes(cleanText(t), 4000);
   }
 
-  $("sendBtn").onclick = () => send(routeKind());
+  $("sendBtn").onclick = () => (sendState().again ? copyAgain() : send(routeKind()));
   // Copy for Claude beside a Send that couldn't reach Claude Code: what Send does with no session attached.
   $("routeCopy").onclick = () => send("copy");
   // kind: "code", a comment to the attached Claude Code session, or "copy", the review copied to paste.
@@ -2779,12 +2818,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const screen = S.screenN;
     sendHeld = true;
     try { await saveQueue; } finally { sendHeld = false; }
-    // Resolves once the review is saved and on its way, or the Send has failed.
-    if (S.screenN === screen && !sendingHere()) await sendNow(kind);
+    // Resolves once the review is saved and on its way, or the Send has failed. Trying again a Send that was copied
+    // instead sends what Claude Code was to get then.
+    if (S.screenN !== screen || sendingHere()) return;
+    if (sendState().retry) S.lastSent = failNow().copied.lastSent;
+    await sendNow(kind);
   }
   function sendNow(kind) {
     commitEdit();
     askAlerts();
+    // Copy for Claude beside a Send that couldn't reach Claude Code: once copied, that Send still hasn't gone.
+    const retry = kind === "copy" && S.sendFail && S.sendFail.id === S.id && S.sendFail.copy ? { label: sendState().label, lastSent: S.lastSent } : null;
     S.sendFail = null;
     // What goes out is read now, and the result is recorded for this review: another video can be on screen
     // by the time the answer comes ("Send notes first", then Claude's new version).
@@ -2825,6 +2869,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // The answer is sent: the box follows the round again.
       if (reply !== null && S.held && S.held.id === rid) hold(null);
       if (reply === null && S.id === rid) S.writing = false;
+      if (retry) S.sendFail = { id: rid, text: "Couldn't reach Claude Code. Not sent.", copied: retry };
       roundEvent(rid, { type: "sent", via, prompt }); render();
     };
     // On screen, the line over the message box says it, once: no toast. Off screen, a toast says which video's review didn't go.
@@ -2856,7 +2901,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       for (const [k, again] of [...framesLeft]) if (k.startsWith(rid + "/")) ok = (await again().then(() => true, (e) => { console.warn(e); return false; })) && ok;
       if (!ok) {
         const off = !!S.desk && (await accessState(S.desk)) !== "granted";
-        fail(off ? ACCESS_OFF : "Couldn't save your notes. Not sent.", false, off);
+        fail(off ? "File access is off. Not sent." : "Couldn't save your notes. Not sent.", false, off);
         return going();
       }
       going();
@@ -2866,7 +2911,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           // Declining the desktop app's "comment as you" prompt isn't a connection problem: say what to do instead.
           const why = `${(e && e.code) || ""} ${errText(e)}`;
           if (/consent_required/.test(why)) fail("Not sent. Press Send again and choose Allow.");
-          else fail("Couldn't reach Claude Code. Not sent.", true);
+          else fail("Couldn't reach Claude Code. Not sent. Send again, or copy for Claude.", true);
           checkRoutes();
           return;
         }
@@ -2881,7 +2926,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
 
   // Copy again: the prompt for the round on screen that went out as one.
-  $("copyAgain").onclick = () => { const r = shownRound(); if (r && r.prompt) copy(r.prompt).then((ok) => toast(ok ? "Copied again." : "Couldn't copy. Try again.")); };
+  function copyAgain() { const r = shownRound(); if (r && r.prompt) copy(r.prompt).then((ok) => toast(ok ? "Copied again." : "Couldn't copy. Try again.")); }
+  $("copyAgain").onclick = copyAgain;
 
   // The message box: kept as a draft per video, ⌘↩ sends, and the Send label follows it.
   $("msgText").addEventListener("input", () => {
@@ -3226,10 +3272,12 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       if (trayKey) { trayKey = ""; S.desk.tray.remove().catch(() => {}); }
       return;
     }
-    // With more than one, the title counts the rounds still going; a new version that has arrived is finished.
-    const going = all.filter((x) => x.phase !== "opened"), blocked = going.filter((x) => x.phase === "blocked").length, done = all.length - going.length + waiting;
+    // With more than one, the title counts as the switcher's groups do: a new version waiting needs you, and a Send
+    // Claude hasn't reported on is sent, not working. Versions that have arrived are finished.
+    const going = all.filter((x) => x.phase !== "opened"), need = going.filter((x) => x.phase === "blocked").length + waiting;
+    const working = going.filter((x) => x.phase !== "blocked" && x.report).length, sent = going.length + waiting - need - working;
     const title = all.length + waiting > 1
-      ? (going.length ? [going.length > blocked && `${going.length - blocked} working`, blocked && `${blocked} need${blocked === 1 ? "s" : ""} you`].filter(Boolean).join(" · ") : `${done} new versions ready`)
+      ? (need + working + sent ? [need && `${need} need${need === 1 ? "s" : ""} you`, working && `${working} working`, sent && `${sent} sent`].filter(Boolean).join(" · ") : `${all.length} new versions ready`)
       : waiting ? (bar[0].answer.of ? "New version ready" : "Claude sent a video")
         : all[0].here ? stageText(all[0].report) : `${clip(all[0].name, 14)} · ${stageText(all[0].report)}`;
     const lines = [...all.map((r) => r.phase === "blocked" ? `Needs you: ${r.name} · ${r.report.detail || "open Spotframe to see"}` : `${r.name}: ${(r.report && r.report.detail) || stageText(r.report)}`), ...bar.map((x) => x.answer.of ? `${x.answer.of}: new version ready` + (x.answer.version ? ` (v${x.answer.version})` : "") : `${x.answer.name}: sent by Claude`)];
@@ -3237,7 +3285,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (key === trayKey) return;
     trayKey = key;
     const onlyHere = all.length === 1 && all[0].here && !waiting;
-    S.desk.tray.set({ icon: trayIcon(), title: clip(title, 30), toolTip: clip(lines.join(" · "), 100), menu: [
+    S.desk.tray.set({ icon: trayIcon(), title: clip(title, 34), toolTip: clip(lines.join(" · "), 100), menu: [
       ...lines.map((l) => ({ label: clip(l, 60), enabled: false })),
       { type: "separator" },
       { label: onlyHere && ready ? "Open New Version" : "Show Spotframe", click: () => S.desk.window.show().catch(() => {}) },
@@ -3357,23 +3405,22 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // File access turned off while the app runs: a save that fails checks it, and the error bar says so, with the same
   // Turn on. Once it's on again (Turn on, or Spotframe → Permissions and back to the window), the bar goes and the
-  // saves that failed run again.
+  // saves that failed run again. Meanwhile (accessOff()) Send is off.
   let accessRetry = [];
-  const ACCESS_OFF = "Spotframe's file access is off, so your notes can't be saved.";
+  const accessOff = () => accessRetry.length > 0;
   async function saveFailed(text, retry) {
     if (!S.desk || (await accessState(S.desk)) === "granted") return alertMsg(text);
     accessRetry.push(retry);
-    banner(ACCESS_OFF, "Turn on", async () => { await requestAccess(); accessBack(); });
+    banner("Spotframe's file access is off, so your notes can't be saved.", "Turn on", async () => { await requestAccess(); accessBack(); }, true);
+    renderSend();
   }
-  // A Send stopped because file access was off has the same Turn on beside its line.
-  $("routeTurnOn").onclick = async () => { await requestAccess(); accessBack(); };
   async function accessBack() {
     if (!S.desk || (await accessState(S.desk)) !== "granted") return;
     // The line that said file access was off goes: Send can go now.
-    if (S.sendFail && S.sendFail.access) { S.sendFail = null; renderSend(); }
-    if (!accessRetry.length) return;
+    if (S.sendFail && S.sendFail.access) S.sendFail = null;
+    if (!accessRetry.length) return renderSend();
     const todo = accessRetry; accessRetry = [];
-    banner(null);
+    banner(null); renderSend();
     for (const f of todo) await f().catch((e) => console.warn(e));
   }
   window.addEventListener("focus", accessBack);
@@ -3397,7 +3444,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     checkRoutes(); setInterval(checkRoutes, 15000); window.addEventListener("focus", checkRoutes);
     if (dict) {
       $("micBtn").hidden = false;
-      dict.onPartial(({ text }) => { if (dictating && S.note.dict) { $("cText").value = S.note.dict.base + text; autosize(); } });
+      dict.onPartial(({ text }) => { if (dictating && S.note.dict) { $("cText").value = S.note.dict.base + text; autosize(); renderSend(); } });
       dict.onFinal(({ text }) => note({ type: "heard", text }));
       dict.onState(({ state }) => { dictating = state === "listening"; $("micBtn").classList.toggle("on", dictating); $("micBtn").setAttribute("aria-label", dictating ? "Stop dictating" : "Dictate"); renderMic(); });
     }

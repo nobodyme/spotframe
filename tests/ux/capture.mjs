@@ -31,7 +31,7 @@ const drop = (page, name, type, fromPath = null) => page.evaluate(async ([name, 
   document.getElementById("stage").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
 }, [name, type, fromPath]);
 const deselect = async (page) => { await page.focus("#stage"); await page.keyboard.press("Escape"); await sleep(120); };
-const sendAndWait = async (page) => { await page.click("#sendBtn"); await until(async () => /^Sent|^Check|^All fixed|^Copy for Claude$/.test(await text(page, "#sendBtn")), 6000); await sleep(200); };
+const sendAndWait = async (page) => { await page.click("#sendBtn"); await until(async () => /^Sent|^Check|^All fixed|^Copy for Claude$|^Copy again$/.test(await text(page, "#sendBtn")), 6000); await sleep(200); };
 const waitAlert = (page, re, ms = 8000) => until(async () => re.test(await text(page, "#bannerText")), ms, 50).then((ok) => { if (!ok) throw new Error("never saw the alert " + re); });
 const hideToast = (page) => page.evaluate(() => { document.getElementById("toast").hidden = true; });
 const setCfg = (page, o) => page.evaluate((o) => Object.assign(window.__SF_CONFIG, o), o);
@@ -176,11 +176,17 @@ await run("A", "file access lost", async () => {
   await page.evaluate(() => window.__sf.setAccess("denied"));
   await page.click("#cText"); await page.keyboard.insertText("The logo sits too low here"); await page.keyboard.press("Enter");
   await waitAlert(page, /file access is off/);
-  await A(page, "access-lost-bar", "File access was turned off while the app ran: the error bar says notes can't be saved, with Turn on.", "turning file access off with a video open, then adding a note.");
+  await A(page, "access-lost-bar", "File access was turned off while the app ran: the error bar says notes can't be saved, with Turn on; the line over the message box turns orange, “File access is off. Not sent.”, and Send is off with its label.", "turning file access off with a video open, then adding a note.");
   await small(page, () => shot("K", page, "small-access-lost-bar", "The file-access-off bar, in the smallest window.", "resizing to 960×600."));
+  // Turned on again, then off and not noticed yet: Send is on, and pressing it is what finds out.
+  await page.evaluate(() => window.__sf.setAccess("granted")); await page.click("#bannerBtn");
+  await need(until(async () => !(await visible(page, "#banner")) && !(await page.isDisabled("#sendBtn")), 4000), "the bar gone and Send on");
+  await sleep(1000); // the saves that failed run again first
+  await page.evaluate(() => window.__sf.setAccess("denied"));
   await page.click("#sendBtn");
-  await need(until(() => visible(page, "#routeTurnOn"), 4000), "Turn on over the message box"); await settle(page);
-  await A(page, "send-access-off", "Send with file access off: nothing is posted; the line over the message box says file access is off, with Turn on beside it, and Send keeps its label.", "pressing Send with file access off.");
+  await waitAlert(page, /file access is off/);
+  await need(until(async () => (await text(page, "#routeFail")) === "File access is off. Not sent.", 4000), "the line “File access is off. Not sent.”"); await settle(page);
+  await A(page, "send-access-off", "Send with file access off: nothing is posted; the bar says why, with its one Turn on; the line over the message box reads “File access is off. Not sent.” in orange, and Send goes off, keeping its label.", "turning file access on again, then off, and pressing Send.");
   await small(page, () => shot("K", page, "small-send-access-off", "Send with file access off, in the smallest window.", "resizing to 960×600."));
   await done(s, "file access lost");
 });
@@ -395,10 +401,10 @@ if (wanted("E")) slow.push((async () => {
     await E8(page, "no-session-popover", "The info popover for that state.", "pressing the “No Claude Code session attached” line.");
     await page.keyboard.press("Escape");
     await page.click("#sendBtn"); await sleep(700); await settle(page);
-    await E8(page, "copy-route-sent", "Copy for Claude pressed: one line, “Copied. Paste it into a Claude Code chat.”, with Copy again; no ✓ on the notes.", "pressing Copy for Claude in that state.");
+    await E8(page, "copy-route-sent", "Copy for Claude pressed: one line, “Copied. Paste it into a Claude Code chat.”, and the main button reads “Copy again”; no ✓ on the notes.", "pressing Copy for Claude in that state.");
     await small(page, async () => { await settle(page); await E8(page, "small-copy-route-sent", "The same in the smallest window.", "resizing to 960×600."); });
     writeProgress(s.sf, reviewIdFor(CV), "received", "Read 3 notes"); await progressShown(page, "Claude has it"); await sleep(300); await settle(page);
-    await E8(page, "copy-route-picked-up", "A session waiting on Spotframe reports: the copied line turns into Claude's progress, the notes get their ✓, and the line over the message box reads “Picked up by Claude Code” with a blue dot.", "Claude writing step “received”.");
+    await E8(page, "copy-route-picked-up", "A session waiting on Spotframe reports: the copied line turns into Claude's progress, the notes get their ✓, the line over the message box reads “Picked up by Claude Code” with a blue dot, and Send reads “Sent ✓ · add a note or message to copy again”.", "Claude writing step “received”.");
     await done(s, "copy route");
   } catch (e) { failures.push("E copy route: " + e.message.split("\n")[0]); }
 })());
@@ -465,7 +471,7 @@ await run("E", "send and progress", async () => {
   await page.keyboard.insertText(" (about 40 px)");
   await page.locator("#noteList .editrow button", { hasText: "Save" }).click(); await sleep(300);
   await deselect(page); await settle(page);
-  await E4(page, "send-after-edit", "A sent note edited afterwards: its ✓ becomes “Not sent” and Send reads “Send 1 changed note”.", "editing the first note after Send.");
+  await E4(page, "send-after-edit", "A sent note edited afterwards: its ✓ becomes “Changed” and Send reads “Send 1 changed note”.", "editing the first note after Send.");
   await done(s, "send and progress");
 });
 
@@ -515,7 +521,7 @@ await run("E", "refused, consent, thread", async () => {
   await E(5)(page, "send-refused", "Send couldn't reach Claude Code: the line over the message box says so with an orange dot, beside a Copy for Claude button; no toast, nothing copied, the notes stay unsent and Send keeps its label to try again.", "pressing Send while the runtime refuses the comment.");
   await small(page, async () => { await settle(page); await E(5)(page, "small-send-refused", "The same in the smallest window.", "resizing to 960×600."); });
   await page.click("#routeCopy"); await need(until(() => visible(page, "#claudeLine"), 4000), "the Copied line"); await sleep(300); await settle(page);
-  await E(5)(page, "send-refused-copied", "Copy for Claude pressed beside the failed Send: the review is copied, “Copied. Paste it into a Claude Code chat.” with Copy again, as with no session attached.", "pressing Copy for Claude beside “Couldn't reach Claude Code. Not sent.”.");
+  await E(5)(page, "send-refused-copied", "Copy for Claude pressed beside the failed Send: the review is copied (“Copied. Paste it into a Claude Code chat.” with Copy again), the line over the message box still says it wasn't sent, and Send stays on with its label to try again.", "pressing Copy for Claude beside “Couldn't reach Claude Code. Not sent.”.");
   await done(s, "refused");
   const s2 = await start({ access: "granted", comments: false });
   await openVideo(s2.page, filmAs(s2.home, "harbor-launch.mp4", film("harbor-v1"))); await settle(s2.page);
@@ -606,8 +612,8 @@ await run("F", "ready bar", async () => {
   writeOpen(sf, L2, reviewIdFor(L1)); await waitStatus(sf, ["queued"]); await sleep(500); await settle(page);
   await F4(page, "two-new-versions-ready", "Two new versions waiting: the bar names the latest and adds “· 1 more”, which opens the switcher, with Open and × (Dismiss).", "Claude opening lantern-teaser-v2.mp4 as well.");
   await small(page, async () => { await settle(page); await F4(page, "small-two-new-versions-ready", "The same bar in the smallest window.", "resizing to 960×600."); });
-  await page.click("#readyX"); await sleep(300); await settle(page);
-  await F4(page, "ready-bar-after-dismiss", "After × on the bar: that version is no longer offered (its file stays), and the one waiting before it shows.", "pressing × on the bar.");
+  await page.click("#readyX"); await waitToast(page, /dismissed/); await settle(page, { toast: false });
+  await F4(page, "ready-bar-after-dismiss", "After × on the bar: that version is no longer offered (its file stays), the one waiting before it shows, and a toast says “lantern-teaser-v2.mp4 dismissed. Open it any time with Open video…”.", "pressing × on the bar.");
   await done(s, "ready bar");
 });
 
@@ -634,7 +640,7 @@ await run("G", "switcher", async () => {
   await openVideo(page, f); await frameNote(page, 1.0, "Starts on black");
   writeOpen(sf, c2, reviewIdFor(c)); await waitStatus(sf, ["queued"]); await sleep(1500); await deselect(page); await settle(page);
   await page.click("#swBtn"); await until(() => visible(page, "#swPop")); await sleep(1200);
-  await G(page, "switcher-every-group", "The switcher with rows in every group: Needs you (a new version with Open, and Claude's question with Answer), Claude is working, Yours (unsent notes, and a message not sent).", "six videos: two sent and in progress, one with Claude's question, one with a new version waiting, one with unsent notes, one sent and then left with a message typed, one on screen.");
+  await G(page, "switcher-every-group", "The switcher with rows in every group, one row per video: Needs you (a new version with Open, and Claude's question with Answer), Claude is working, Sent (a Send not picked up yet, its message typed afterwards joining the same row: “Sent, not picked up yet · message not sent”), Yours (unsent notes).", "six videos: two sent and in progress, one with Claude's question, one with a new version waiting, one with unsent notes, one sent and then left with a message typed, one on screen.");
   await page.keyboard.press("Escape");
   // What only macOS draws, kept as text: menus, the menu bar item, notifications, the Dock badge.
   await page.locator("#noteList > li").first().dispatchEvent("contextmenu"); await sleep(200);
