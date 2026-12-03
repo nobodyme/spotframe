@@ -992,7 +992,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     try { data = readReview(await S.fs.readFile(dirOf(id) + "/review.json", "utf8")); }
     catch (e) { if (!errText(e).startsWith("ENOENT")) { console.warn(e); unreadable = true; } }
     const previousId = req.previous || null;
-    let previous = (data && data.previous) || null, prev = null, prevError = null, lost = null, missing = false, adopted = [];
+    let previous = (data && data.previous) || null, prev = null, prevError = null, lost = null, missing = false, adopted = [], adoptFrom = null;
     let skill = data && "skill" in data ? data.skill : defaultSkill();
     let linked = !!previousId && previousId !== id && (!previous || previous.review !== previousId);
     if (linked) previous = { review: previousId, checks: {} };
@@ -1003,6 +1003,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         // A re-render saved over the same file leaves no way back to the version it replaced: the notes never sent from
         // that one come along as this version's own new notes, with their frame pictures, so nothing is lost.
         if (linked && !data && !unreadable && p.video && p.video.path && p.video.path === meta.path) {
+          adoptFrom = previous.review;
           const told = new Set(((p.lastSent && p.lastSent.notes) || []).map((x) => x.id));
           for (const n of (p.notes || []).filter((x) => !told.has(x.id))) {
             const pic = await S.fs.readFile(dirOf(previous.review) + "/" + n.frame).catch(() => null);
@@ -1027,7 +1028,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       // and so does its version number.
       versionKeep: ((prevError || lost || missing) && data && data.version) || null,
       video: { name: meta.name, size: meta.size, path: meta.path || null, duration: dims.duration, width: dims.width, height: dims.height, fps: +fps.toFixed(3) },
-      notes: (data && data.notes) || adopted.map((a) => a.note), adopted, previous, prev, skill, message: (data && data.message) || null,
+      notes: (data && data.notes) || adopted.map((a) => a.note), adopted, adoptFrom, previous, prev, skill, message: (data && data.message) || null,
       sentAt: (data && data.sentAt) || 0, lastSent: (data && data.lastSent) || null,
     };
   }
@@ -1066,6 +1067,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     const n = ++S.screenN;
     if (v.src) URL.revokeObjectURL(v.src);
+    // A message not sent on a version this one was saved over comes along too.
+    if (next.adoptFrom) {
+      const m = lsGet("fn:msg:" + next.adoptFrom) || "";
+      if (m.trim() && !(lsGet("fn:msg:" + next.id) || "").trim()) { lsSet("fn:msg:" + next.id, m); lsSet("fn:msg:" + next.adoptFrom, ""); }
+    }
     // Notes brought along from a version this one was saved over: their frame pictures go in this review's folder.
     for (const a of next.adopted) {
       if (!a.pic) continue;
@@ -1315,7 +1321,22 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       const c = unsentCounts(), rep = c.message && !!replying(); if (rep) c.message = false;
       const words = unsentWords(c, true, rep), one = c.fresh + c.edited + c.gone + c.wrong + c.marks + c.message + rep === 1;
       const list = words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0];
-      if (left && list) parts.push(`You have ${list} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
+      if (left && list && opts.same) {
+        // A re-render saved over the same file: the version on screen can't be opened again. New notes and the message
+        // come along to the new version; changes to notes Claude has, deletions, marks and a reply don't.
+        const behind = unsentWords({ fresh: 0, edited: c.edited, gone: c.gone, wrong: c.wrong, marks: c.marks, message: false }, true, rep);
+        const nBehind = c.edited + c.gone + c.wrong + c.marks + rep, nAlong = c.fresh + c.message;
+        const join = (w) => (w.length > 1 ? w.slice(0, -1).join(", ") + " and " + w[w.length - 1] : w[0] || "");
+        const notes = c.fresh === 1 ? "a new note" : "new notes";
+        let t = `You have ${list} you haven't sent.`;
+        if (nAlong) {
+          const who = !nBehind ? (nAlong > 1 ? "They come" : "It comes") : join([c.fresh && plural(c.fresh, S.lastSent ? "new note" : "note"), c.message && "the message"].filter(Boolean)).replace(/^./, (x) => x.toUpperCase()) + (nAlong > 1 ? " come" : " comes");
+          t += ` ${who} along to the new version` + (c.fresh ? (c.message ? `, the ${c.fresh === 1 ? "note as a new note" : "notes as new notes"}` : ` as ${notes}`) : "") + ".";
+        }
+        if (nBehind) t += ` ${join(behind).replace(/^./, (x) => x.toUpperCase())} ${nBehind === 1 ? "doesn't" : "don't"} come along: the new version replaces the file ${nBehind === 1 ? "it's" : "they're"} on.`;
+        parts.push(t);
+      }
+      else if (left && list) parts.push(`You have ${list} you haven't sent. ${one ? "It stays" : "They stay"} saved with this version and ${one ? "comes" : "come"} back when you open it again.`);
       // Only marks that Claude isn't told about on their own (a Fixed mark before anything was sent).
       else if (left) parts.push("Your marks on the last render haven't been sent. They stay saved with this version.");
       if (hasDraft()) parts.push("The note you're writing now will be lost.");
@@ -1627,7 +1648,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // The bar keeps offering it until it has opened, which ends its round. Pressed again while it loads, it lets that open go on.
   const openReady = (r) => {
     if (S.opening && S.opening.req.path === r.answer.path) return;
-    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: answers(r), by: "person", sent }), { newVersion: !!answers(r), reply: answersScreen(answers(r)), waits: true });
+    askOpen(r.answer.name, (sent) => openVideo({ path: r.answer.path, name: r.answer.name, previous: answers(r), by: "person", sent }), { newVersion: !!answers(r), reply: answersScreen(answers(r)), waits: true, same: !!S.video && S.video.path === r.answer.path });
   };
 
   /* ---------- video switcher ---------- */

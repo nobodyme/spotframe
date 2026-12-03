@@ -3082,20 +3082,25 @@ try {
   await noteAt(0.5, "sent before the re-render");
   await sendNow();
   await noteAt(1.5, "written while Claude renders");
+  await page.fill("#msgText", "and keep the colours");
+  await page.focus("#stage");
   fs.appendFileSync(same, Buffer.alloc(24));
   await claudeSends(same, sameId);
   await until(async () => (await text(page, "#readyText")).startsWith("New version of same.mp4"), 3000);
   await page.click("#readyBtn");
-  if (await confirmDialog(page)) await page.click("#cfOk");
+  const sameDlg = await confirmDialog(page);
+  check("Opening a re-render saved over the same file says the unsent note and message come along to it, not that they stay",
+    sameDlg?.body === "You have 1 new note and a message you haven't sent. They come along to the new version, the note as a new note. Not now leaves the new version in the bar.", JSON.stringify(sameDlg));
+  if (sameDlg) await page.click("#cfOk");
   await until(async () => (await page.locator("#prevList > li").count()) === 1, 4000);
-  check("A re-render saved over the same file brings the note never sent along as a new note, with its picture, not under Last render",
+  check("A re-render saved over the same file brings the note never sent along as a new note, with its picture, not under Last render, and the message too",
     await until(async () => JSON.stringify(await page.$$eval("#noteList > li p", (ps) => ps.map((p) => p.textContent))) === JSON.stringify(["written while Claude renders"])
-      && (await page.$eval("#noteList > li img", (i) => i.naturalWidth > 0)), 3000),
+      && (await page.$eval("#noteList > li img", (i) => i.naturalWidth > 0)) && (await page.inputValue("#msgText")) === "and keep the colours", 3000),
     JSON.stringify(await page.$$eval("#noteList > li p", (ps) => ps.map((p) => p.textContent))));
   await page.click("#swBtn");
   const sameRows = async () => (await swRows()).filter((r) => r.startsWith("same.mp4"));
   check("A re-render saved over the same file doesn't leave the version it replaced in the switcher",
-    await until(async () => JSON.stringify(await sameRows()) === JSON.stringify(["same.mp4 | On screen · 1 note not sent · 1 note to check"]), 2500), JSON.stringify(await swRows()));
+    await until(async () => JSON.stringify(await sameRows()) === JSON.stringify(["same.mp4 | On screen · 1 note and a message not sent · 1 note to check"]), 2500), JSON.stringify(await swRows()));
   await page.keyboard.press("Escape");
   // A message typed and not sent counts as unsent, as Send counts it: Open on Claude's new version asks, and offers to send it first.
   const [mv, mv2] = ["msgv.mp4", "msgv-v2.mp4"].map((n) => { const f = path.join(s.home, n); fs.copyFileSync(CLIP, f); fs.appendFileSync(f, Buffer.alloc(n.length * 7)); return f; });
