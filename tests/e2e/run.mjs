@@ -749,7 +749,15 @@ try {
   const stale = await until(async () => { const g = await prog(); return g.warn ? g.detail : null; }, 3000);
   await page.evaluate(() => { Date.now = window.__realNow; });
   check("After five minutes without an update, the warning and what to do come first, ahead of a long report, and the age shows only once",
-    /^No update since then\. Check that session: it may be busy or waiting for your OK\. Last update: A report far longer/.test(stale || "") && !/min/.test(stale), String(stale));
+    /^No update since then\. Check Claude Code: it may be busy or waiting for your OK\. Last update: A report far longer/.test(stale || "") && !/min/.test(stale), String(stale));
+  // A video with its own session: the warning names it, as the line over the message box does.
+  fs.writeFileSync(path.join(s.home, ".spotframe/threads.json"), JSON.stringify({ [CLIP]: { name: "clip review", session: "local_test" } }));
+  await page.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow() + 6 * 60000; window.dispatchEvent(new Event("focus")); });
+  const staleNamed = await until(async () => { const g = await prog(); return /^No update since then\. Check clip review: it may be busy/.test(g.detail) ? g.detail : null; }, 3000);
+  await page.evaluate(() => { Date.now = window.__realNow; });
+  fs.rmSync(path.join(s.home, ".spotframe/threads.json"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  check("With the video's own session named over the message box, the warning names that session", !!staleNamed, String(staleNamed));
   progress("working", "Note 1 of 2: the box");
   check("Working shows what Claude is doing", await until(async () => (await prog()).detail === "Note 1 of 2: the box", 3000), JSON.stringify(await prog()));
   check("While Claude works, a menu bar item says so", await until(async () => (await sfState(page, "tray"))?.title === "Claude is working", 3000), JSON.stringify(await sfState(page, "tray")));
@@ -1762,7 +1770,7 @@ try {
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));
   check("The bar goes once it's open", !(await visible(page, "#readyBar")));
   await page.click("#routeBtn");
-  check("Where Send goes names the video's own Claude session, in plain words", await until(async () => (await text(page, "#routeText")).includes("“a.mp4 review”") && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
+  check("Where Send goes names the video's own Claude session, in plain words", await until(async () => (await text(page, "#routeText")).startsWith("Your notes go to “a.mp4 review”, this video's own Claude Code session, by way of the session Spotframe is attached to.") && !JARGON.test(await text(page, "#routeText")), 2000), await text(page, "#routeText"));
   check("Send's destination names that session", (await text(page, "#routeLabel")) === "Sends to a.mp4 review", await text(page, "#routeLabel"));
   await page.keyboard.press("Escape");
   await page.click("#swBtn");
@@ -2718,7 +2726,7 @@ try {
   await page.click("#sendBtn");
   const unreachable = async () => ({ line: await text(page, "#routeFail"), copy: (await visible(page, "#routeCopy")) ? await text(page, "#routeCopy") : null, toast: (await visible(page, "#toast")) ? await text(page, "#toast") : null, send: await text(page, "#sendBtn"), clip: await copied(page) });
   check("A Send that can't reach Claude Code says so once beside a Copy for Claude button, copies nothing, and Send keeps its label to try again",
-    await until(async () => { const u = await unreachable(); return u.line === "Couldn't reach Claude Code. Not sent." && u.copy === "Copy for Claude" && u.toast === null && u.send === "Send 1 new note" && !u.clip.length; }, 3000),
+    await until(async () => { const u = await unreachable(); return u.line === "Couldn't reach Claude Code. Not sent. Send again, or copy for Claude." && u.copy === "Copy for Claude" && u.toast === null && u.send === "Send 1 new note" && !u.clip.length; }, 3000),
     JSON.stringify(await unreachable()));
   // Claude needs you: the message box answers it. The note still unsent goes too, after the answer.
   await page.evaluate(() => { window.__SF_CONFIG.sendError = null; });

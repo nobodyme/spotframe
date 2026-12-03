@@ -2541,14 +2541,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     for (const k of keys) if (threads[k] && threads[k].name) return threads[k];
     return null;
   }
+  // The session the line over the message box names: the video's own, or Claude Code.
+  let routeName = "Claude Code";
   async function renderRoute() {
     const k = routeKind(), thread = k === "code" ? await threadFor() : null;
+    routeName = thread ? thread.name : "Claude Code";
     $("routeBtn").classList.toggle("on", k !== "copy");
     const label = $("routeLabel"); label.textContent = "";
     if (k === "code") label.append("Sends to ", el("b", null, thread ? thread.name : "Claude Code"));
     renderRouteFail();
     $("routeText").textContent = k === "code"
-      ? (thread ? `Your notes go to the Claude Code session Spotframe is attached to, which hands this video to its own session, “${thread.name}”.` : "Your notes go to the Claude Code session Spotframe is attached to, and Claude's progress shows here.")
+      ? (thread ? `Your notes go to “${thread.name}”, this video's own Claude Code session, by way of the session Spotframe is attached to.` : "Your notes go to the Claude Code session Spotframe is attached to, and Claude's progress shows here.")
       : S.claudeHere === "no_session"
           ? "No Claude Code session has Spotframe attached right now, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat."
           : "Spotframe can't send to Claude Code from here, so nothing is sent: Copy for Claude copies a prompt for you to paste into a Claude Code chat.";
@@ -2631,9 +2634,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     let d = ready ? "Waiting for the new version to open." : pr && pr.detail ? pr.detail : !pr ? (r.reply ? "Waiting for Claude to carry on" : "Waiting for Claude Code to pick it up") : "";
     let warn = false;
     // A comment that went out was handed to a session, so silence there means it hasn't reported yet (no guide, busy, or waiting on a prompt), not that it is closed.
-    if (!pr && age > 60000) { d = "Delivered to Claude Code, no update yet. Check that session: it may be busy or waiting for your OK."; warn = true; }
+    if (!pr && age > 60000) { d = `Delivered to Claude Code, no update yet. Check ${routeName}: it may be busy or waiting for your OK.`; warn = true; }
     // The warning goes first: a long report is cut after three lines, and would take it out of sight. The age is beside the stage.
-    else if (pr && !err && !ready && age > 300000) { d = "No update since then. Check that session: it may be busy or waiting for your OK." + (d ? " Last update: " + d : ""); warn = true; }
+    else if (pr && !err && !ready && age > 300000) { d = `No update since then. Check ${routeName}: it may be busy or waiting for your OK.` + (d ? " Last update: " + d : ""); warn = true; }
     // Done, a minute ago, and the new version hasn't come: what to do.
     else if (ready && age > 60000) { d += " Still not here? Ask Claude to open it in Spotframe."; warn = true; }
     box.querySelector(".pname").textContent = err ? "Claude needs you" : ready ? "Claude says it's done" : !pr && r.reply ? "Reply sent" : STEPS[cur][1];
@@ -2840,7 +2843,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
           // Declining the desktop app's "comment as you" prompt isn't a connection problem: say what to do instead.
           const why = `${(e && e.code) || ""} ${errText(e)}`;
           if (/consent_required/.test(why)) fail("Not sent. Press Send again and choose Allow.");
-          else fail("Couldn't reach Claude Code. Not sent.", true);
+          else fail("Couldn't reach Claude Code. Not sent. Send again, or copy for Claude.", true);
           checkRoutes();
           return;
         }
