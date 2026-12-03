@@ -2082,8 +2082,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // Other marks (Fixed, a mark taken off, a changed reason) are news to Claude only once something was sent: it may be redoing that note.
     return { fresh: u.fresh.length, edited: u.edited.length, gone: u.gone.length, wrong, marks: S.lastSent ? u.checks.length - wrong : 0, message: !!u.message };
   }
-  // One grammar for what is unsent: new notes, changed notes, deleted notes, Still wrong marks, other marks, message.
-  // "label" is Send's ("3 notes + message", "1 new note + 1 still wrong"); "sentence" a dialog's ("1 new note and 1 Still wrong mark").
+  // One grammar for what is unsent: new notes, changed notes, deleted notes, Still wrong marks, other marks, message, and
+  // last the note being written (c.draft: Send adds it first).
+  // "label" is Send's ("3 notes + message", "1 new note + 1 still wrong", "1 note + the one you're writing"); "sentence" a
+  // dialog's ("1 new note and 1 Still wrong mark").
   function unsentWords(c, sentence, reply = false) {
     const parts = [];
     if (reply) parts.push("reply");
@@ -2091,18 +2093,18 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (c.edited) parts.push(plural(c.edited, "changed note"));
     if (c.gone) parts.push(plural(c.gone, "deleted note"));
     // Alone in a label, Still wrong marks read as what they do: "1 note back".
-    const alone = !parts.length && !c.marks && !c.message;
+    const alone = !parts.length && !c.marks && !c.message && !c.draft;
     if (c.wrong) parts.push(sentence ? plural(c.wrong, "Still wrong mark") : alone ? `${plural(c.wrong, "note")} back` : `${c.wrong} still wrong`);
     if (c.marks) parts.push(plural(c.marks, "changed mark"));
     if (c.message) parts.push(sentence ? "a message" : "message");
+    if (c.draft) parts.push(parts.length ? "the one you're writing" : "the note you're writing");
     return parts;
   }
   // What Send would do now, from what is unsent: { enabled, label }.
   function sendState() {
     const u = unsent(), cc = checkCounts(), reply = !!u.message && !!replying(), draft = hasDraft();
-    // While Claude needs you, the message is the reply, and goes first. A note written but not added yet counts: Send adds it.
-    const c = unsentCounts(u); c.fresh += draft ? 1 : 0;
-    const parts = unsentWords({ ...c, message: !!u.message && !reply }, false, reply);
+    // While Claude needs you, the message is the reply, and goes first. A note written but not added yet goes too: Send adds it.
+    const parts = unsentWords({ ...unsentCounts(u), message: !!u.message && !reply, draft }, false, reply);
     // With no Claude Code session attached nothing is sent: the button copies a prompt to paste.
     const cp = routeKind() === "copy", idle = cp ? "Copy for Claude" : "Send to Claude";
     const st = (enabled, label) => ({ enabled, label, first: label + " first" });
@@ -3331,7 +3333,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     checkRoutes(); setInterval(checkRoutes, 15000); window.addEventListener("focus", checkRoutes);
     if (dict) {
       $("micBtn").hidden = false;
-      dict.onPartial(({ text }) => { if (dictating && S.note.dict) { $("cText").value = S.note.dict.base + text; autosize(); } });
+      dict.onPartial(({ text }) => { if (dictating && S.note.dict) { $("cText").value = S.note.dict.base + text; autosize(); renderSend(); } });
       dict.onFinal(({ text }) => note({ type: "heard", text }));
       dict.onState(({ state }) => { dictating = state === "listening"; $("micBtn").classList.toggle("on", dictating); $("micBtn").setAttribute("aria-label", dictating ? "Stop dictating" : "Dictate"); renderMic(); });
     }

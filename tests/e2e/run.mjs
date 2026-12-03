@@ -677,6 +677,12 @@ try {
     return [...document.querySelectorAll("#noteList img")].every((i) => i.getAttribute("src"));
   }));
   check("A message adds to what Send says", await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes + message"), await text(page, "#sendBtn"));
+  // A note written but not added yet goes with Send, and the label says so as its own part, last.
+  await page.click("#cText");
+  await page.keyboard.type("one more thought");
+  check("A note being written shows in Send's label as the one you're writing, after the rest",
+    await until(async () => (await text(page, "#sendBtn")) === "Send 2 notes + message + the one you're writing", 2000), await text(page, "#sendBtn"));
+  await page.keyboard.press("Escape");
   check("Before anything is sent, no note says Not sent", (await page.locator("#noteList .notsent").count()) === 0, await page.locator("#noteList .notsent").count());
   // Send with a note's edit box still open: what was typed there is what goes, and it's saved.
   await second.hover();
@@ -1560,6 +1566,7 @@ try {
     await until(async () => (await sfState(page, "dict")).starts === 1 && await page.evaluate(() => document.getElementById("micBtn").classList.contains("on") && document.activeElement.id === "cText"), 2000));
   await say("partial", "make the");
   check("What you're saying shows in the note field as you say it", (await field()) === "make the", await field());
+  check("A note being dictated counts in Send's label as a typed one does", await until(async () => (await text(page, "#sendBtn")) === "Send the note you're writing" && !(await page.isDisabled("#sendBtn")), 2000), await text(page, "#sendBtn"));
   await say("final", "make the logo bigger");
   check("A finished phrase stays in the note field", (await field()) === "make the logo bigger ", await field());
   await page.click("#micBtn");
@@ -2732,6 +2739,10 @@ try {
   await page.click("#routeBtn");
   await typedNote(page, "a note");
   check("With no session attached, the button says it copies for Claude", await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (1 note)", 3000), await text(page, "#sendBtn"));
+  await page.click("#cText");
+  await page.keyboard.type("not added yet");
+  check("With no session attached, a note being written is named the same way", await until(async () => (await text(page, "#sendBtn")) === "Copy for Claude (1 note + the one you're writing)", 2000), await text(page, "#sendBtn"));
+  await page.keyboard.press("Escape");
   await watchClipboard(page);
   const prompt1 = `Apply the Spotframe review in ~/.spotframe/reviews/${reviewIdFor(CLIP)}/`;
   await page.click("#sendBtn");
@@ -2920,7 +2931,7 @@ try {
   await page.keyboard.type("   ");
   check("A note field with only spaces doesn't turn Send on", await page.isDisabled("#sendBtn"), await text(page, "#sendBtn"));
   await page.keyboard.type("written, not added");
-  check("A note written but not added counts in Send's label", await until(async () => (await text(page, "#sendBtn")) === "Send 1 new note" && !(await page.isDisabled("#sendBtn")), 2000), await text(page, "#sendBtn"));
+  check("A note written but not added turns Send on, and the label says it's the note you're writing", await until(async () => (await text(page, "#sendBtn")) === "Send the note you're writing" && !(await page.isDisabled("#sendBtn")), 2000), await text(page, "#sendBtn"));
   { const n = await nSent(); const notes = await noteCount(page); await page.click("#sendBtn");
     check("Send adds the written note first, then sends it",
       await until(async () => (await nSent()) === n + 1 && (await noteCount(page)) === notes + 1, 4000) && /\[new\] .*written, not added/.test(await lastSent()), await lastSent()); }
