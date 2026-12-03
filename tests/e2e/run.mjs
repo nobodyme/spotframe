@@ -1088,6 +1088,18 @@ try {
   check("With file access turned off while the app runs, saving a note says so, with Turn on",
     await until(async () => (await text(page, "#bannerText")) === "Spotframe's file access is off, so your notes can't be saved." && (await text(page, "#bannerBtn")) === "Turn on", 3000),
     `${await text(page, "#bannerText")} / ${await text(page, "#bannerBtn")}`);
+  // Nothing else looks fine meanwhile: the line over the message box turns orange and says it, with no button of its own,
+  // and Send is off, keeping its label. The bar is the only place that says why.
+  const offNow = () => page.evaluate(() => {
+    const f = document.getElementById("routeFail"), cs = getComputedStyle(document.documentElement), b = document.getElementById("sendBtn");
+    return { line: f.hidden ? null : f.textContent, color: getComputedStyle(f).color, warn: cs.getPropertyValue("--warn").trim(),
+      buttons: [...document.querySelectorAll(".sendrow .btn.sec")].filter((x) => !x.hidden).length, send: b.textContent, off: b.disabled,
+      said: document.body.innerText.split("file access is off, so your notes can't be saved").length - 1 };
+  });
+  const toRgb = (h) => `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`;
+  check("While file access is off, the line over the message box reads File access is off. Not sent. in orange with no button, Send is off with its label, and the bar alone says why",
+    await until(async () => { const o = await offNow(); return o.line === "File access is off. Not sent." && o.color === toRgb(o.warn) && o.buttons === 0 && o.send === "Send 1 note" && o.off && o.said === 1; }, 3000),
+    JSON.stringify(await offNow()));
   await page.evaluate(() => window.__sf.setAccess("granted"));
   await page.click("#bannerBtn");
   const lostDir = () => { const r = path.join(s.home, ".spotframe/reviews"); return fs.existsSync(r) ? fs.readdirSync(r).map((d) => path.join(r, d))[0] : null; };
@@ -1095,18 +1107,19 @@ try {
     await until(async () => !(await visible(page, "#banner")) && readJSON(path.join(lostDir() || "/none", "review.json"))?.notes.length === 1
       && fs.readdirSync(path.join(lostDir(), "frames")).length === 1, 3000),
     `${await text(page, "#banner")} / ${lostDir() && fs.existsSync(path.join(lostDir(), "review.json")) ? fs.readFileSync(path.join(lostDir(), "review.json"), "utf8").slice(0, 200) : "no review"}`);
-  // Send goes only once the review and its frames are saved: with file access off, nothing is posted and nothing is marked sent.
+  // Send goes only once the review and its frames are saved: with file access turned off and not noticed yet, Send is on,
+  // and pressing it posts nothing and marks nothing sent.
   await page.evaluate(() => window.__sf.setAccess("denied"));
-  await typedNote(page, "written with access off");
-  await until(async () => (await text(page, "#bannerText")) === "Spotframe's file access is off, so your notes can't be saved.", 3000);
   const nOff = (await comments(page)).length;
   await page.click("#sendBtn");
-  check("With file access off, Send posts nothing: the line over the message box says so with Turn on, and no note is marked sent",
-    await until(async () => (await text(page, "#routeFail")) === "Spotframe's file access is off, so your notes can't be saved." && (await visible(page, "#routeTurnOn")) && (await text(page, "#sendBtn")) === "Send 2 notes", 3000)
-      && (await comments(page)).length === nOff && (await page.locator("#noteList .sentmark").count()) === 0,
-    `${await text(page, "#routeFail")} / ${await visible(page, "#routeTurnOn")} / ${await text(page, "#sendBtn")} / ${(await comments(page)).length - nOff} posted`);
+  check("With file access off, Send posts nothing: the bar says why, the line over the message box says File access is off. Not sent., Send goes off, and no note is marked sent",
+    await until(async () => { const o = await offNow(); return o.line === "File access is off. Not sent." && o.buttons === 0 && o.send === "Send 1 note" && o.off && o.said === 1; }, 3000)
+      && (await text(page, "#bannerText")) === "Spotframe's file access is off, so your notes can't be saved." && (await comments(page)).length === nOff && (await page.locator("#noteList .sentmark").count()) === 0,
+    `${JSON.stringify(await offNow())} / ${(await comments(page)).length - nOff} posted`);
+  await typedNote(page, "written with access off");
+  check("A note added meanwhile counts in Send's label, and Send stays off", await until(async () => { const o = await offNow(); return o.send === "Send 2 notes" && o.off; }, 3000), JSON.stringify(await offNow()));
   await page.evaluate(() => window.__sf.setAccess("granted"));
-  await page.click("#routeTurnOn");
+  await page.click("#bannerBtn");
   await until(async () => !(await visible(page, "#routeFail")) && !(await visible(page, "#banner")), 3000);
   await page.click("#sendBtn");
   check("Turned back on, Send posts the review, with both notes and their frames saved first",

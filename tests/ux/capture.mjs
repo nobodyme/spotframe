@@ -176,11 +176,17 @@ await run("A", "file access lost", async () => {
   await page.evaluate(() => window.__sf.setAccess("denied"));
   await page.click("#cText"); await page.keyboard.insertText("The logo sits too low here"); await page.keyboard.press("Enter");
   await waitAlert(page, /file access is off/);
-  await A(page, "access-lost-bar", "File access was turned off while the app ran: the error bar says notes can't be saved, with Turn on.", "turning file access off with a video open, then adding a note.");
+  await A(page, "access-lost-bar", "File access was turned off while the app ran: the error bar says notes can't be saved, with Turn on; the line over the message box turns orange, “File access is off. Not sent.”, and Send is off with its label.", "turning file access off with a video open, then adding a note.");
   await small(page, () => shot("K", page, "small-access-lost-bar", "The file-access-off bar, in the smallest window.", "resizing to 960×600."));
+  // Turned on again, then off and not noticed yet: Send is on, and pressing it is what finds out.
+  await page.evaluate(() => window.__sf.setAccess("granted")); await page.click("#bannerBtn");
+  await need(until(async () => !(await visible(page, "#banner")) && !(await page.isDisabled("#sendBtn")), 4000), "the bar gone and Send on");
+  await sleep(1000); // the saves that failed run again first
+  await page.evaluate(() => window.__sf.setAccess("denied"));
   await page.click("#sendBtn");
-  await need(until(() => visible(page, "#routeTurnOn"), 4000), "Turn on over the message box"); await settle(page);
-  await A(page, "send-access-off", "Send with file access off: nothing is posted; the line over the message box says file access is off, with Turn on beside it, and Send keeps its label.", "pressing Send with file access off.");
+  await waitAlert(page, /file access is off/);
+  await need(until(async () => (await text(page, "#routeFail")) === "File access is off. Not sent.", 4000), "the line “File access is off. Not sent.”"); await settle(page);
+  await A(page, "send-access-off", "Send with file access off: nothing is posted; the bar says why, with its one Turn on; the line over the message box reads “File access is off. Not sent.” in orange, and Send goes off, keeping its label.", "turning file access on again, then off, and pressing Send.");
   await small(page, () => shot("K", page, "small-send-access-off", "Send with file access off, in the smallest window.", "resizing to 960×600."));
   await done(s, "file access lost");
 });

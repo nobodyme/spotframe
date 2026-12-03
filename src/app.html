@@ -140,11 +140,11 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .btn.route.fail .rdot { background: var(--warn); box-shadow: none; }
 .btn.route .fail { color: var(--warn); }
 /* Beside a Send that couldn't reach Claude Code: copy it to paste instead. */
-.sendrow:has(#routeCopy:not([hidden]), #routeTurnOn:not([hidden])) .btn.route { width: auto; flex: 1; margin-right: 0; }
+.sendrow:has(#routeCopy:not([hidden])) .btn.route { width: auto; flex: 1; margin-right: 0; }
 /* A failure is read whole: it wraps rather than being cut. */
 .btn.route.fail { height: auto; min-height: 28px; padding-top: 3px; padding-bottom: 3px; }
 .btn.route .w.fail { white-space: normal; line-height: 1.35; }
-#routeCopy, #routeTurnOn { flex: none; height: 24px; margin-top: -4px; padding: 0 8px; font-size: 12px; }
+#routeCopy { flex: none; height: 24px; margin-top: -4px; padding: 0 8px; font-size: 12px; }
 .pop .lbl { font-size: 11px; font-weight: 600; color: var(--t3); margin-bottom: -4px; }
 .pop .btn.pick { background: var(--raised); color: var(--t1); }
 .pop .btn.pick:hover { background: var(--hover); }
@@ -526,7 +526,6 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <div class="sendrow">
         <button class="btn route" id="routeBtn" aria-haspopup="dialog" aria-expanded="false" title="Where Send goes"><span class="rdot" aria-hidden="true"></span><span class="w" id="routeLabel">Sends to <b>Claude Code</b></span><span class="w fail" id="routeFail" hidden></span><span class="info" aria-hidden="true">i</span></button>
         <button class="btn sec" id="routeCopy" hidden>Copy for Claude</button>
-        <button class="btn sec" id="routeTurnOn" hidden>Turn on</button>
       </div>
       <textarea class="msg" id="msgText" rows="2" placeholder="Message to Claude (optional): what these changes are about as a whole" aria-label="Message to Claude"></textarea>
       <button class="btn pri send" id="sendBtn" disabled>Send to Claude</button>
@@ -2069,13 +2068,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     return f && f.copied && !copiedOnly(roundOf(S.id)) ? null : f;
   }
   function renderRouteFail() {
-    const fail = failNow(), f = fail ? fail.text : "";
+    // While file access is off, the error bar says why, with its Turn on: the line here only says nothing goes.
+    const fail = failNow(), f = accessOff() ? "File access is off. Not sent." : fail ? fail.text : "";
     $("routeBtn").classList.toggle("fail", !!f);
     $("routeLabel").hidden = !!f; $("routeFail").hidden = !f; $("routeFail").textContent = f;
     $("routeCopy").hidden = !(fail && fail.copy && !fail.copied && routeKind() === "code" && !sendingHere());
     // With no session attached the main button copies again; the small Copy again is for a Send that failed.
     $("copyAgain").hidden = routeKind() === "copy";
-    $("routeTurnOn").hidden = !(fail && fail.access);
     // With nothing sent straight from here (claudeHere null: not asked yet), a copied review Claude has reported on was
     // picked up: the line says so until its round ends.
     const r = shownRound(), picked = routeKind() === "copy" && !!r && r.via === "copy" && !!r.report && r.phase !== "opened" && r.phase !== "sending";
@@ -2116,7 +2115,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     const parts = unsentWords({ ...unsentCounts(u), message: !!u.message && !reply, draft }, false, reply);
     // With no Claude Code session attached nothing is sent: the button copies a prompt to paste.
     const cp = routeKind() === "copy", idle = cp ? "Copy for Claude" : "Send to Claude";
-    const st = (enabled, label, how = {}) => ({ enabled, label, first: label + " first", ...how });
+    // Nothing can be sent while file access is off: Send keeps its label until it's back.
+    const st = (enabled, label, how = {}) => ({ enabled: enabled && !accessOff(), label, first: label + " first", ...how });
     if (sendingHere()) return st(false, "Sending…");
     if (!S.video) return st(false, idle);
     const fail = failNow(), same = !u.changed && !u.message && !draft;
@@ -2812,7 +2812,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       for (const [k, again] of [...framesLeft]) if (k.startsWith(rid + "/")) ok = (await again().then(() => true, (e) => { console.warn(e); return false; })) && ok;
       if (!ok) {
         const off = !!S.desk && (await accessState(S.desk)) !== "granted";
-        fail(off ? ACCESS_OFF : "Couldn't save your notes. Not sent.", false, off);
+        fail(off ? "File access is off. Not sent." : "Couldn't save your notes. Not sent.", false, off);
         return going();
       }
       going();
@@ -3313,23 +3313,22 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // File access turned off while the app runs: a save that fails checks it, and the error bar says so, with the same
   // Turn on. Once it's on again (Turn on, or Spotframe → Permissions and back to the window), the bar goes and the
-  // saves that failed run again.
+  // saves that failed run again. Meanwhile (accessOff()) Send is off.
   let accessRetry = [];
-  const ACCESS_OFF = "Spotframe's file access is off, so your notes can't be saved.";
+  const accessOff = () => accessRetry.length > 0;
   async function saveFailed(text, retry) {
     if (!S.desk || (await accessState(S.desk)) === "granted") return alertMsg(text);
     accessRetry.push(retry);
-    banner(ACCESS_OFF, "Turn on", async () => { await requestAccess(); accessBack(); });
+    banner("Spotframe's file access is off, so your notes can't be saved.", "Turn on", async () => { await requestAccess(); accessBack(); });
+    renderSend();
   }
-  // A Send stopped because file access was off has the same Turn on beside its line.
-  $("routeTurnOn").onclick = async () => { await requestAccess(); accessBack(); };
   async function accessBack() {
     if (!S.desk || (await accessState(S.desk)) !== "granted") return;
     // The line that said file access was off goes: Send can go now.
-    if (S.sendFail && S.sendFail.access) { S.sendFail = null; renderSend(); }
-    if (!accessRetry.length) return;
+    if (S.sendFail && S.sendFail.access) S.sendFail = null;
+    if (!accessRetry.length) return renderSend();
     const todo = accessRetry; accessRetry = [];
-    banner(null);
+    banner(null); renderSend();
     for (const f of todo) await f().catch((e) => console.warn(e));
   }
   window.addEventListener("focus", accessBack);
