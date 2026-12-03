@@ -1035,7 +1035,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       }
     }
     // A second render of the same round keeps the marks made on the render before it, for the notes it still lists.
-    if (linked && prev) { const m = await earlierMarks(previousId, id); previous.checks = keepMarks(m.checks, prev); previous.reasons = keepMarks(m.reasons, prev); }
+    if (linked && prev) {
+      const m = await earlierMarks(previousId, id); previous.checks = keepMarks(m.checks, prev); previous.reasons = keepMarks(m.reasons, prev);
+      if (m.told) previous.told = { checks: keepMarks(m.told.checks, prev), reasons: keepMarks(m.told.reasons, prev) };
+    }
     // The film this version belongs to (root: the first version's review), and its number in it. With the review it
     // answers unreadable or not found, the number its file has, or null: not known (Claude sent it as a new version).
     const root = prev ? prev.root : (data && typeof data.root === "string" && data.root) || id;
@@ -1058,7 +1061,8 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (st && !st.isDirectory) ids.push(reviewId(basename(r.path), st.size));
     for (const k of ids.filter((k) => k !== id)) {
       const d = await S.fs.readFile(dirOf(k) + "/review.json", "utf8").then(JSON.parse).catch(() => null);
-      if (d && d.previous && d.previous.review === pid && d.previous.checks) return d.previous;
+      // With what that render last sent of them (or took over as sent itself): Claude has those already.
+      if (d && d.previous && d.previous.review === pid && d.previous.checks) return { ...d.previous, told: d.lastSent ? { checks: d.lastSent.checks || {}, reasons: d.lastSent.reasons || {} } : d.previous.told || null };
     }
     return {};
   }
@@ -1082,6 +1086,9 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (next.linked && next.prev && S.previous && S.previous.review === next.previous.review) {
       next.previous.checks = { ...next.previous.checks, ...keepMarks(S.previous.checks, next.prev) };
       next.previous.reasons = { ...next.previous.reasons, ...keepMarks(S.previous.reasons, next.prev) };
+      // and what of them was sent from it, so the next one doesn't send them again.
+      const t = S.lastSent ? { checks: S.lastSent.checks || {}, reasons: S.lastSent.reasons || {} } : S.previous.told;
+      if (t) next.previous.told = { checks: keepMarks(t.checks, next.prev), reasons: keepMarks(t.reasons, next.prev) };
     }
     const n = ++S.screenN;
     if (v.src) URL.revokeObjectURL(v.src);
@@ -1293,14 +1300,17 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   }
   // What a Send from the video on screen would tell Claude that it hasn't been told, the message typed included.
   function unsent() {
-    const checks = (S.previous && S.previous.checks) || {}, u = diffSent(S.notes, checks, S.lastSent, pendingEdit(), (S.previous && S.previous.reasons) || {});
+    const checks = (S.previous && S.previous.checks) || {}, u = diffSent(S.notes, checks, toldLast(), pendingEdit(), (S.previous && S.previous.reasons) || {});
     u.message = $("msgText").value.trim();
     u.changed = !!(u.fresh.length || u.edited.length || u.gone.length || u.checks.length);
     return u;
   }
   // Every earlier note marked Fixed, with nothing new or changed, and no mark Claude was told otherwise: there is nothing
   // to send, and Send says so.
-  const allFixed = (u = unsent()) => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !u.gone.length && !(S.lastSent && u.checks.length); };
+  const allFixed = (u = unsent()) => { const c = checkCounts(); return !!c.prevN && !S.notes.length && !c.unmarked && !c.wrong && !u.gone.length && !(toldLast() && u.checks.length); };
+  // What Claude was last told from this version: its last Send, or, before it sent anything, the marks it took over from
+  // an earlier render of the same round as they were sent from there (previous.told).
+  const toldLast = () => S.lastSent || (S.previous && S.previous.told ? { notes: [], checks: S.previous.told.checks || {}, reasons: S.previous.told.reasons || {} } : null);
   // What is unsent on the video on screen is everything Send would send: notes new, changed or deleted, changed marks
   // and reasons (unsent(), counted by unsentCounts), the message, and a note written but not added yet. Send's label,
   // the question an open asks, inProgress, the switcher and the panel dot all go by it. saved: all but that last one.
@@ -1693,10 +1703,13 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Videos you've left something on: anything Send would send, or a new version's earlier notes not checked yet.
   // The switcher lists them under Yours until both are done. unsent is what its row says isn't sent.
   function notePending() {
-    const map = loadMap("fn:pending"), unsent = unsentLine(), check = S.prev ? checkCounts().unmarked : 0;
+    // An older version's notes to check don't keep it listed once a newer version of the film has opened: checking
+    // happens on the newest, which carries what wasn't checked. Real unsent work still does.
+    const map = loadMap("fn:pending"), unsent = unsentLine(), newer = (tops()[S.root] || 0) > (versionNow() || 0), check = S.prev && !newer ? checkCounts().unmarked : 0;
+    for (const [k, u] of Object.entries(map)) if (k !== S.id && u.root === S.root && Number.isInteger(u.version) && u.version < (versionNow() || 0)) { if (u.unsent) map[k] = { ...u, check: 0 }; else delete map[k]; }
     // A re-render saved over the same file took the place of the version that was at that path: its row would only open this one.
     if (S.video.path) for (const [id, u] of Object.entries(map)) if (id !== S.id && u.path === S.video.path) delete map[id];
-    if ((unsent || check) && S.video.path) map[S.id] = { name: S.video.name, path: S.video.path, unsent, check, answers: (S.previous && S.previous.review) || null, at: Date.now() };
+    if ((unsent || check) && S.video.path) map[S.id] = { name: S.video.name, path: S.video.path, unsent, check, answers: (S.previous && S.previous.review) || null, root: S.root, version: versionNow(), at: Date.now() };
     else delete map[S.id];
     lsSet("fn:pending", JSON.stringify(map));
   }
@@ -2128,10 +2141,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // What is unsent, counted the way Send's label and the dialogs that offer to send first name it.
   function unsentCounts(u = unsent()) {
     // Notes newly sent back as Still wrong; a Still wrong whose reason alone changed is a changed mark.
-    const checks = (S.previous && S.previous.checks) || {}, told = (S.lastSent && S.lastSent.checks) || {};
+    const checks = (S.previous && S.previous.checks) || {}, told = (toldLast() || {}).checks || {};
     const wrong = u.checks.filter((id) => checks[id] === "still-wrong" && told[id] !== "still-wrong").length;
     // Other marks (Fixed, a mark taken off, a changed reason) are news to Claude only once something was sent: it may be redoing that note.
-    return { fresh: u.fresh.length, edited: u.edited.length, gone: u.gone.length, wrong, marks: S.lastSent ? u.checks.length - wrong : 0, message: !!u.message };
+    return { fresh: u.fresh.length, edited: u.edited.length, gone: u.gone.length, wrong, marks: toldLast() ? u.checks.length - wrong : 0, message: !!u.message };
   }
   // One grammar for what is unsent: new notes, changed notes, deleted notes, Still wrong marks, other marks, message.
   // "label" is Send's ("3 notes + message", "1 new note + 1 still wrong"); "sentence" a dialog's ("1 new note and 1 Still wrong mark").

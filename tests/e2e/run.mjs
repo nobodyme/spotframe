@@ -2309,6 +2309,9 @@ try {
   await nextVersion(qc, qa);
   await until(async () => (await lastRender()).length === 2, 3000);
   const chipC = await chipNow();
+  check("A render answering the same review again takes over the marks already sent from the render before it, as sent: nothing to send",
+    await until(async () => (await text(page, "#prevCount")) === "1 still wrong · 1 to check" && (await text(page, "#sendBtn")) === "Check the last render's notes" && (await page.isDisabled("#sendBtn")), 2000),
+    `${await text(page, "#prevCount")} / ${await text(page, "#sendBtn")}`);
   await page.click("#cText");
   await page.keyboard.type("busy");
   await claudeRequest(s.home, { path: qd, previous: reviewIdFor(qb) });
@@ -2319,6 +2322,10 @@ try {
   await page.click("#readyBtn");
   if (await confirmDialog(page)) await page.click("#cfOk");
   await onScreen(qd);
+  await page.click("#swBtn");
+  check("Once a newer version of the film is open, the older ones aren't kept under Yours for their notes to check",
+    await until(async () => !(await swRows()).some((r) => /^quay(-v[23])?\.mp4 \|/.test(r)), 2500), JSON.stringify(await swRows()));
+  await page.keyboard.press("Escape");
   check("The four versions read v1… v4 in the order they arrived, on the chip and in their reviews",
     chipB === "v2" && chipC === "v3" && await until(async () => (await chipNow()) === "v4", 2000)
       && JSON.stringify([qb, qc, qd].map((f) => roundFile(f)?.version)) === JSON.stringify([2, 3, 4]),
@@ -2329,6 +2336,12 @@ try {
   const chipC2 = await until(async () => ((await chipNow()) === "v3" ? "v3" : null), 3000);
   await openVideo(page, qd);
   check("After a reload the numbers are the same: v3, then v4", chipC2 === "v3" && await until(async () => (await chipNow()) === "v4", 3000), `${chipC2} / ${await chipNow()}`);
+  // A render answering a review on another branch of the film on screen opens by itself when nothing is in progress.
+  const qe = path.join(s.home, "quay-v5.mp4"); fs.copyFileSync(CLIP, qe); fs.appendFileSync(qe, Buffer.alloc(70));
+  await page.focus("#stage");
+  await claudeRequest(s.home, { path: qe, previous: reviewIdFor(qc) });
+  check("A render answering any review of the film on screen opens by itself when nothing is in progress, as the next number",
+    await onScreen(qe) && !(await visible(page, "#confirm")) && await until(async () => (await chipNow()) === "v5", 2000), `${await page.evaluate(() => document.getElementById("fileLabel").title)} / ${await chipNow()}`);
   check("No script errors in the third-round session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
 
