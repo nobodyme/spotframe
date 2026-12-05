@@ -132,7 +132,7 @@ export const noteCount = (page) => page.locator("#noteList > li").count();
 export function filmAs(home, name, src) { const dir = path.join(home, "Movies"); fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, name); fs.copyFileSync(src, f); return f; }
 export async function openVideo(page, file) {
   await page.evaluate((f) => { window.__sf.nextPick = f; }, file);
-  await page.click((await visible(page, "#openBtn")) ? "#openBtn" : '#empty button:visible:has-text("Open video…")');
+  await page.click((await visible(page, "#openBtn")) ? "#openBtn" : '#empty button:visible:has-text("Open video")');
   const ok = await until(() => page.evaluate((f) => { const v = document.getElementById("v"); return v && v.readyState >= 2 && !document.getElementById("frame").hidden && document.getElementById("fileLabel").title === f; }, file), 8000);
   await sleep(250);
   return ok;

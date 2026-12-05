@@ -45,8 +45,8 @@ const text = (page, sel) => page.textContent(sel).then((t) => (t || "").trim()).
 const noteCount = (page) => page.locator("#noteList > li").count();
 async function openVideo(page, file) {
   await page.evaluate((f) => { window.__sf.nextPick = f; }, file);
-  // On the start screen Open video… is in the card; with a video open, in the title bar.
-  await page.click((await visible(page, "#openBtn")) ? "#openBtn" : '#empty button:visible:has-text("Open video…")');
+  // On the start screen Open video is in the card; with a video open, in the title bar.
+  await page.click((await visible(page, "#openBtn")) ? "#openBtn" : '#empty button:visible:has-text("Open video")');
   return until(() => page.evaluate(() => { const v = document.getElementById("v"); return v && v.readyState >= 2 && !document.getElementById("frame").hidden; }), 8000);
 }
 async function focusStage(page) { await page.focus("#stage"); }
@@ -137,12 +137,12 @@ try {
   const plainStart = async () => !(await visible(page, "#startList")) && (await visible(page, "#emptyOpen"));
   const startSteps = () => page.$$eval("#startList li", (lis) => lis.map((li) => [li.className, li.querySelector("b").textContent, [...li.querySelectorAll(".acts button")].map((b) => b.textContent).join("+")].join(" | ")));
   check("Before Claude Code is set up, the start screen offers the setup or Not now, then Open video; file access, already on, isn't listed",
-    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up…", "now | Open a video | Open video…"]), 3000),
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up", "now | Open a video | Open video"]), 3000),
     JSON.stringify(await startSteps()));
   // Each row's mark (a number only for a step you must take) and its filled button: one per screen.
   const startMarks = () => page.$$eval("#startList li", (lis) => lis.map((li) => li.querySelector(".m").textContent + ":" + [...li.querySelectorAll(".btn.pri")].map((b) => b.textContent).join("+")));
-  check("The optional setup isn't numbered like a step you must take, and Open video… is the one filled button",
-    JSON.stringify(await startMarks()) === JSON.stringify([":", "1:Open video…"]), JSON.stringify(await startMarks()));
+  check("The optional setup isn't numbered like a step you must take, and Open video is the one filled button",
+    JSON.stringify(await startMarks()) === JSON.stringify([":", "1:Open video"]), JSON.stringify(await startMarks()));
   check("There's no setup banner over the start screen any more", !(await visible(page, "#banner")), await text(page, "#banner"));
   // The shortcut bar shows only the shortcuts that apply; the Keyboard Shortcuts sheet keeps them all.
   const hintShown = () => page.$$eval(".hint .hkeys > span", (ss) => ss.filter((x) => !x.hidden).map((x) => x.textContent.trim()).join(" | "));
@@ -151,7 +151,7 @@ try {
   // With no video, the start screen is the title bar and the card: nothing that only works on a video.
   const startBits = () => page.evaluate(() => ["#empty", ".deck", ".hint", "#side", "#skillBtn", "#openBtn"].map((q) => {
     const e = document.querySelector(q), r = e.getBoundingClientRect(); return q + ":" + (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"); }).join(" "));
-  check("The start screen shows only the logo and the card: no transport, shortcut bar, notes panel, Attach skill or second Open video…",
+  check("The start screen shows only the logo and the card: no transport, shortcut bar, notes panel, Attach skill or second Open video",
     await until(async () => (await startBits()) === "#empty:true .deck:false .hint:false #side:false #skillBtn:false #openBtn:false", 2000), await startBits());
   check("Send is disabled with no video", await page.isDisabled("#sendBtn"));
   check("A Dock badge left from an earlier run clears when nothing is left to check", await until(async () => (await sfState(page, "badge")) === "", 2000), await sfState(page, "badge"));
@@ -219,7 +219,7 @@ try {
       && (await startSteps())[0].endsWith("| OK")
       && !/json|~\//i.test(await text(page, "#startList")), await text(page, "#startList"));
   check("The damaged settings file is a notice, not a numbered step, and says what to do about it",
-    (await text(page, "#startList li:first-child .w")).includes("To fix it, ask Claude Code to repair its settings file.") && JSON.stringify(await startMarks()) === JSON.stringify(["!:", "1:Open video…"]),
+    (await text(page, "#startList li:first-child .w")).includes("To fix it, ask Claude Code to repair its settings file.") && JSON.stringify(await startMarks()) === JSON.stringify(["!:", "1:Open video"]),
     `${await text(page, "#startList li:first-child .w")} / ${JSON.stringify(await startMarks())}`);
   await page.click('#startList li:first-child button:has-text("OK")', { timeout: 2000 }).catch(() => {});
   check("OK puts that row away, and the start screen is the plain drop screen", await until(plainStart, 2000), JSON.stringify(await startSteps()));
@@ -245,7 +245,7 @@ try {
   fs.writeFileSync(settingsFile, JSON.stringify({ permissions: { allow: RULES.slice(0, 2) } }, null, 2));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   check("A rule the earlier setup lacked brings the step back, naming only what's new",
-    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Allow one more thing for Claude Code | Not now+Review…", "now | Open a video | Open video…"]), 3000)
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Allow one more thing for Claude Code | Not now+Review", "now | Open a video | Open video"]), 3000)
       && (await text(page, "#startList li:first-child")).includes("New in this update: show you each new version.") && !(await text(page, "#startList li:first-child")).includes("read your notes"),
     JSON.stringify(await startSteps()));
   await page.click('#startList li:first-child button:has-text("Not now")');
@@ -268,7 +268,7 @@ try {
 
   /* ================= 2. Open a video ================= */
   section = "Open a video";
-  check("Open video… opens the Mac's file chooser and loads the clip", await openVideo(page, CLIP));
+  check("Open video opens the Mac's file chooser and loads the clip", await openVideo(page, CLIP));
   const rid = reviewIdFor(CLIP);
   const rdir = path.join(s.home, ".spotframe/reviews", rid);
   check("The file name shows in the title bar", (await text(page, "#fileLabel")).includes("clip"), await text(page, "#fileLabel"));
@@ -282,7 +282,7 @@ try {
   check("The notes panel button looks on while the panel shows, and its tooltip names it and its key", (await panelBtn()) === "true Notes panel Hide notes (⌘B)", await panelBtn());
   check("On a first version with nothing else waiting, the shortcut bar leaves out Compare last render and Next that needs you",
     await until(async () => { const h = await hintShown(); return !/Compare last render|Next that needs you/.test(h) && /Hide notes/.test(h); }, 2000), await hintShown());
-  check("With a video open, the transport, shortcut bar, notes panel, Attach skill and Open video… are back",
+  check("With a video open, the transport, shortcut bar, notes panel, Attach skill and Open video are back",
     (await startBits()) === "#empty:false .deck:true .hint:true #side:true #skillBtn:true #openBtn:true", await startBits());
   check("Send's destination reads Sends to Claude Code, with an info icon that says it opens more", (await until(async () => (await text(page, "#routeLabel")) === "Sends to Claude Code", 3000)) && (await visible(page, "#routeBtn .info")), await text(page, "#routeLabel"));
   // Where Send goes says what Send will do and what you can do about it, without words only developers know.
@@ -836,13 +836,13 @@ try {
   const choosers = async () => (await sfState(page, "execs")).filter((c) => c.includes("choose file of type")).length;
   const before = await choosers();
   await page.click("#openBtn");
-  check("With every note sent, Open video… goes straight to the file chooser", await until(async () => (await choosers()) === before + 1, 2000) && !(await visible(page, "#confirm")));
+  check("With every note sent, Open video goes straight to the file chooser", await until(async () => (await choosers()) === before + 1, 2000) && !(await visible(page, "#confirm")));
   await page.click("#cText");
   await page.keyboard.type("half a thought");
   await page.click("#openBtn");
   const sw = await confirmDialog(page);
-  check("With a note half written, Open video… asks first and says it would be lost",
-    sw && sw.title === "Open another video?" && sw.body === "The note you're writing now will be lost." && JSON.stringify(sw.buttons) === JSON.stringify(["Cancel", "Add note first", "Choose video…"]), JSON.stringify(sw));
+  check("With a note half written, Open video asks first and says it would be lost",
+    sw && sw.title === "Open another video?" && sw.body === "The note you're writing now will be lost." && JSON.stringify(sw.buttons) === JSON.stringify(["Cancel", "Add note first", "Choose video"]), JSON.stringify(sw));
   await page.click("#cfCancel");
   check("Cancel keeps the video, its notes and the half-written note", !(await visible(page, "#confirm")) && (await noteCount(page)) === 3 && (await page.inputValue("#cText")) === "half a thought");
   await page.click("#cText");
@@ -1042,7 +1042,7 @@ try {
     `${await text(page, "#emptyTitle")} / steps ${JSON.stringify(await startSteps())} / open ${await visible(page, "#emptyOpen")}`);
   await page.evaluate((p) => window.__sf.release(p), SKILL_FILE);
   check("Once it's read, the start screen goes straight to the steps that need you",
-    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up…", "now | Open a video | Open video…"]), 3000),
+    await until(async () => JSON.stringify(await startSteps()) === JSON.stringify(["now | Let Claude Code pick up your reviews | Not now+Set up", "now | Open a video | Open video"]), 3000),
     JSON.stringify(await startSteps()));
   check("No script errors in that session", s.errors.length === 0, s.errors.join(" | "));
   await s.context.close();
@@ -1066,7 +1066,7 @@ try {
   await page.click('#startList li:first-child button:has-text("Turn on")');
   check("Turn on file access asks once, then that step is gone and the Claude Code setup is next, with Open video ready",
     await until(async () => JSON.stringify(await steps2()) === JSON.stringify(["now | Let Claude Code pick up your reviews", "now | Open a video"]), 4000)
-      && (await visible(page, '#startList li:last-child button:has-text("Open video…")')) && (await page.evaluate(() => window.__sf.permissionRequests)) === 1, JSON.stringify(await steps2()));
+      && (await visible(page, '#startList li:last-child button:has-text("Open video")')) && (await page.evaluate(() => window.__sf.permissionRequests)) === 1, JSON.stringify(await steps2()));
   // A new version of the app asks for file access again. Claude Code was set up before, so only file access is asked for.
   const setHome = makeHome();
   fs.mkdirSync(path.join(setHome, ".claude/skills/spotframe"), { recursive: true });
@@ -1156,15 +1156,15 @@ try {
   const stopCopy = path.join(s.home, ".spotframe/copies", reviewIdFor(stopMov) + ".mp4");
   await page.evaluate((f) => window.__sf.hold(f), stopCopy);
   await page.evaluate((f) => { window.__sf.nextPick = f; }, stopMov);
-  await page.click('#empty button:visible:has-text("Open video…")');
+  await page.click('#empty button:visible:has-text("Open video")');
   await until(() => page.evaluate((f) => window.__sf.waiting(f) > 0, stopCopy), 4000);
   check("While a playable copy is made, the card offers Cancel", await visible(page, "#openStop") && (await text(page, "#openStop")) === "Cancel", await text(page, "#empty"));
   await page.click("#openStop", { timeout: 3000 }).catch(() => {});
   check("Cancel stops it: the start card is back, with no error",
-    await until(async () => (await visible(page, '#empty button:visible:has-text("Open video…")')) && (await text(page, "#emptyTitle")) === "Drop a video to review it" && !(await visible(page, "#banner")), 2000), `${await text(page, "#empty")} / ${await text(page, "#banner")}`);
+    await until(async () => (await visible(page, '#empty button:visible:has-text("Open video")')) && (await text(page, "#emptyTitle")) === "Drop a video to review it" && !(await visible(page, "#banner")), 2000), `${await text(page, "#empty")} / ${await text(page, "#banner")}`);
   await page.evaluate((f) => window.__sf.release(f), stopCopy);
   await sleep(600);
-  check("…and the video doesn't open after all once the copy is read", !(await visible(page, "#frame")) && (await visible(page, '#empty button:visible:has-text("Open video…")')));
+  check("…and the video doesn't open after all once the copy is read", !(await visible(page, "#frame")) && (await visible(page, '#empty button:visible:has-text("Open video")')));
   // One Claude sent, stopped while ffmpeg is still working: ffmpeg is stopped, it waits in the bar, and Claude hears the person stopped it.
   const stopMov2 = path.join(s.home, "stop2.mov");
   fs.writeFileSync(stopMov2, Buffer.alloc(4096, 6));
@@ -1175,7 +1175,7 @@ try {
   await page.evaluate(() => { window.__SF_CONFIG.copyDelay = 0; });
   const stopStatus = await until(() => { const j = readJSON(path.join(s.home, ".spotframe/status.json")); return j && j.path === stopMov2 && j.state === "queued" ? j : null; }, 3000);
   check("Cancel on a copy Claude asked for stops ffmpeg, keeps the video waiting in the bar, and tells Claude the person stopped it",
-    /^the person stopped making its playable copy/.test(stopStatus?.message || "") && (await sfState(page, "kills")) === 1 && await visible(page, '#empty button:visible:has-text("Open video…")')
+    /^the person stopped making its playable copy/.test(stopStatus?.message || "") && (await sfState(page, "kills")) === 1 && await visible(page, '#empty button:visible:has-text("Open video")')
       && await until(async () => (await text(page, "#readyText")) === "Claude sent stop2.mov", 2000), JSON.stringify(stopStatus) + " / kills " + await sfState(page, "kills") + " / " + await text(page, "#readyText"));
   // Dismissed, its toast says so: that toast isn't the one the check below looks for.
   if (await visible(page, "#readyX")) { await page.click("#readyX"); await page.evaluate(() => { document.getElementById("toast").hidden = true; }); }
@@ -1185,7 +1185,7 @@ try {
   const oddCopy = path.join(s.home, ".spotframe/copies", reviewIdFor(odd) + ".mp4");
   await page.evaluate((f) => window.__sf.hold(f), oddCopy);
   await page.evaluate((f) => { window.__sf.nextPick = f; }, odd);
-  await page.click('#empty button:visible:has-text("Open video…")');
+  await page.click('#empty button:visible:has-text("Open video")');
   await until(() => page.evaluate((f) => window.__sf.waiting(f) > 0, oddCopy), 4000);
   check("While a video is made playable with nothing else on screen, the card in the middle says so, with how far it's got",
     (await text(page, "#emptyTitle")) === "Making a playable copy of talk.mov… 50%" && (await visible(page, "#emptyTitle")) && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#toast")),
@@ -1714,7 +1714,7 @@ try {
   await page.evaluate(() => { document.activeElement.__kept = true; });
   await sleep(2300);
   check("The switcher keeps keyboard focus on the same row while it's open",
-    await page.evaluate(() => document.activeElement.__kept === true && document.activeElement.textContent.startsWith("Open video…")), await page.evaluate(() => document.activeElement.tagName + " " + document.activeElement.textContent));
+    await page.evaluate(() => document.activeElement.__kept === true && document.activeElement.textContent.startsWith("Open video")), await page.evaluate(() => document.activeElement.tagName + " " + document.activeElement.textContent));
   const chose = await choosers();
   await page.keyboard.press("Space");
   check("Space presses the focused row, and doesn't play the video behind the switcher",
@@ -1788,7 +1788,7 @@ try {
     await until(async () => JSON.stringify(await swRows()) === JSON.stringify(["# Yours", "b.mp4 | On screen · 1 note not sent", "a.mp4 | 1 note to check"]), 2000), JSON.stringify(await swRows()));
   check("Switching away from a version with a note still to check keeps it on the Dock badge", (await sfState(page, "badge")) === "1", await sfState(page, "badge"));
   const swFoot = () => page.$$eval("#swPop .vfoot button", (bs) => bs.map((b) => b.textContent));
-  check("With nothing needing you, the switcher offers Open video… (as in the toolbar) and not Next that needs you", JSON.stringify(await swFoot()) === JSON.stringify(["Open video… ⌘O"]), JSON.stringify(await swFoot()));
+  check("With nothing needing you, the switcher offers Open video (as in the toolbar) and not Next that needs you", JSON.stringify(await swFoot()) === JSON.stringify(["Open video ⌘O"]), JSON.stringify(await swFoot()));
   await page.click('#swPop .vrow:has-text("a.mp4")');
   check("Picking it reopens that version with the note to check",
     await until(async () => (await page.evaluate(() => document.getElementById("fileLabel").title)) === vA2 && (await page.locator("#prevList > li").count()) === 1, 4000), await page.evaluate(() => document.getElementById("fileLabel").title));
@@ -1814,7 +1814,7 @@ try {
   await page.setViewportSize({ width: 960, height: 600 });
   await page.click("#swBtn");
   const popFit = await until(async () => { const g = await page.evaluate(() => { const p = document.getElementById("swPop").getBoundingClientRect(), f = document.querySelector("#swPop .vfoot").getBoundingClientRect(); return { rows: document.querySelectorAll("#swPop .vrow").length, bottom: Math.round(p.bottom), foot: Math.round(f.bottom), win: innerHeight }; }); return g.rows >= 15 ? g : null; }, 3000);
-  check("With many videos, the switcher stays inside the window, with its Open Video… row always in reach", !!popFit && popFit.bottom <= popFit.win - 8 && popFit.foot <= popFit.win - 8, JSON.stringify(popFit));
+  check("With many videos, the switcher stays inside the window, with its Open video row always in reach", !!popFit && popFit.bottom <= popFit.win - 8 && popFit.foot <= popFit.win - 8, JSON.stringify(popFit));
   await page.locator("#swPop .vrow").last().scrollIntoViewIfNeeded();
   check("Its last row can be scrolled into view", await page.evaluate(() => { const r = [...document.querySelectorAll("#swPop .vrow")].at(-1).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
   // A row changes while you're at the bottom of the list: it stays scrolled there, with focus on the same row.
@@ -1861,8 +1861,8 @@ try {
   await onScreen(vB);
   await page.click("#swBtn");
   const dropRow = page.locator('#swPop .vrow:has-text("dropped-clip.mp4")');
-  check("A video dropped on the window has no path to reopen: its row says to choose it with Open video…",
-    await until(async () => (await dropRow.count()) === 1 && (await dropRow.locator(".vsub").textContent()) === "Choose it with Open video… to continue", 3000),
+  check("A video dropped on the window has no path to reopen: its row says to choose it with Open video",
+    await until(async () => (await dropRow.count()) === 1 && (await dropRow.locator(".vsub").textContent()) === "Choose it with Open video to continue", 3000),
     (await dropRow.count()) ? await dropRow.locator(".vsub").textContent() : JSON.stringify(await swRows()));
   const choseDrop = await choosers();
   await dropRow.click({ timeout: 3000 }).catch(() => {});
@@ -2601,7 +2601,7 @@ try {
       && !(await visible(page, "#confirm")) && (await page.inputValue("#cText")) === "my own thought", `${await text(page, "#readyText")} / ${JSON.stringify(answer())} / "${await page.inputValue("#cText")}" / ${await text(page, "#cfTitle")}`);
   await page.keyboard.press("Enter");
   await until(async () => (await noteCount(page)) === 1, 3000);
-  // That version, opened by hand (Open Video…) instead of from the bar: it's the same new version. Nothing was sent from
+  // That version, opened by hand (Open video) instead of from the bar: it's the same new version. Nothing was sent from
   // the one before, so its Last render lists nothing.
   await openVideo(page, o4v2);
   await onScreen(o4v2);
@@ -3035,7 +3035,7 @@ try {
   await page.keyboard.press("Meta+b");
   await page.click("#readyX");
   check("× on the ready bar says what it did and how to get the version back",
-    await until(async () => /^\S+\.mp4 dismissed\. Open it any time with Open video…$/.test(await text(page, "#toast")), 2000), await text(page, "#toast"));
+    await until(async () => /^\S+\.mp4 dismissed\. Open it any time with Open video\.$/.test(await text(page, "#toast")), 2000), await text(page, "#toast"));
   // ⌘B while typing in the message box: hiding the notes gives the keyboard to the player; showing them gives it back.
   await page.click("#msgText");
   await page.keyboard.type("abc");
@@ -3517,7 +3517,7 @@ try {
     ["⇧ ← → | Jump 5s", async () => { await atStage(); await page.keyboard.press("Shift+ArrowRight"); const a = await until(async () => (await text(page, "#tcNow")) >= "00:00:03", 2000); await page.keyboard.press("Shift+ArrowLeft"); return a && await tcNowIs("00:00:00:00"); }],
     ["C | Compare last render", async () => { await page.locator("#prevList > li p").first().click(); await atStage(); await page.keyboard.press("c"); const a = await until(() => visible(page, "#abImg"), 3000); await page.keyboard.press("c"); return a && await until(async () => !(await visible(page, "#abImg")), 2000); }],
     ["⌘ Return | Send, from the message box", async () => { const n = (await comments(page)).length; await page.click("#msgText"); await page.keyboard.type("sent with keys"); await page.keyboard.press("Meta+Enter"); return until(async () => (await comments(page)).length === n + 1, 3000); }],
-    ["⌘ O | Open video…", async () => (await menuItem(page, ["File", "Open Video…"]))?.accelerator === "CmdOrCtrl+O"],
+    ["⌘ O | Open video", async () => (await menuItem(page, ["File", "Open Video…"]))?.accelerator === "CmdOrCtrl+O"],
     ["⌘ P | Switch video", async () => { await atStage(); await page.keyboard.press("Meta+p"); const a = await until(() => visible(page, "#swPop"), 2000); await page.keyboard.press("Escape"); return a; }],
     ["⌘ ] | Next that needs you", async () => { await atStage(); await page.keyboard.press("Meta+]"); return until(async () => (await text(page, "#toast")) === "Nothing needs you right now.", 2000); }],
     ["⌘ B | Show / hide notes", async () => { await atStage(); await page.keyboard.press("Meta+b"); const a = await until(async () => !(await visible(page, "#side")), 2000); await page.keyboard.press("Meta+b"); return a && await until(() => visible(page, "#side"), 2000); }],
@@ -3545,7 +3545,7 @@ try {
   await openVideo(page, CLIP);
   await page.click("#skillBtn");
   await page.click("#skillPick");
-  check("Choose skill file… uses the Finder dialog and shows the skill", await until(async () => (await text(page, "#skillLabel")) === "Skill · demo"), await text(page, "#skillLabel"));
+  check("Choose skill file uses the Finder dialog and shows the skill", await until(async () => (await text(page, "#skillLabel")) === "Skill · demo"), await text(page, "#skillLabel"));
   await page.click("#skillBtn");
   const fileSkill = await page.evaluate(() => ({ file: document.getElementById("skillFile").textContent, tip: document.getElementById("skillFile").title }));
   check("A skill from a file shows its folder name, with the full path in the tooltip", fileSkill.file === "demo" && fileSkill.tip === "/Users/me/skills/demo/SKILL.md", JSON.stringify(fileSkill));
@@ -3565,7 +3565,7 @@ try {
   s = await session("setupfail", { access: "granted" }, blocked);
   page = s.page;
   await until(async () => (await page.locator("#startList li").count()) === 2, 4000);
-  await page.click('#startList button:has-text("Set up…")');
+  await page.click('#startList button:has-text("Set up")');
   await page.click("#setupWrite");
   check("Setup that can't save its files says so in plain words, without an error code or a temporary path",
     await until(async () => /^Couldn't save the files Claude Code needs\./.test(await text(page, "#setupState")), 3000) && !/ENOTDIR|mkdir|\//.test(await text(page, "#setupState")), await text(page, "#setupState"));
@@ -3581,7 +3581,7 @@ try {
     await until(async () => (await text(page, "#emptyAccess")) === "Install as app" && !(await visible(page, "#emptyOpen")) && !(await visible(page, "#openBtn")), 4000),
     await text(page, "#empty"));
   check("In a browser tab, there's no separate install banner", !(await visible(page, "#banner")), await text(page, "#banner"));
-  check("In a browser tab, Choose skill file… isn't offered", await page.evaluate(() => document.getElementById("skillPickRow")?.hidden === true && document.getElementById("skillPickLbl")?.hidden === true));
+  check("In a browser tab, Choose skill file isn't offered", await page.evaluate(() => document.getElementById("skillPickRow")?.hidden === true && document.getElementById("skillPickLbl")?.hidden === true));
   check("Where Claude Code can't be reached at all, Where Send goes says Send copies a prompt, in plain words",
     /copies a prompt/.test(await text(page, "#routeText")) && !JARGON.test(await text(page, "#routeText")), await text(page, "#routeText"));
   check("Where Spotframe can't send from here at all, the line over the message box says so, not that no session is attached",

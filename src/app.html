@@ -11,7 +11,7 @@
   --well: #0c0c0d; --base: #18181a; --panel: #1f1f22; --raised: #2a2a2e; --hover: #323237;
   --bd: rgba(255,255,255,.07); --bd2: rgba(255,255,255,.12);
   --t1: #f2f2f3; --t2: #a6a6ad; --t3: #6e6e76;
-  --ice: #6ea8ff; --ice-ink: #06142b; --vio: #9b6bff; --vio-soft: rgba(155,107,255,.16); --vio-text: #c9b3ff;
+  --ice: #6ea8ff; --ice-ink: #06142b; --ice-soft: rgba(110,168,255,.15); --ice-text: #a9ccff; --vio: #9b6bff; --vio-soft: rgba(155,107,255,.16); --vio-text: #c9b3ff;
   --ok: #34c77b; --warn: #ff8a4c;
   --sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -97,6 +97,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 .btn.pri:not(:disabled):hover { background: #84b6ff; color: var(--ice-ink); }
 .btn.sec { background: var(--raised); color: var(--t1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
 .btn.sec:not(:disabled):hover { background: var(--hover); color: var(--t1); }
+/* Open video: the way in, so it stands out from Attach skill, but tinted rather than filled so Send stays the one primary button. */
+.btn.open { background: var(--ice-soft); color: var(--ice-text); font-weight: 600; box-shadow: inset 0 0 0 1px rgba(110,168,255,.5); }
+.btn.open:not(:disabled):hover { background: rgba(110,168,255,.24); color: var(--t1); }
+.btn.open svg { flex: none; }
 .btn.skill { max-width: 220px; }
 .top .r .btn { height: 32px; padding: 0 13px; }
 .btn.skill span { overflow: hidden; text-overflow: ellipsis; }
@@ -425,7 +429,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <div class="pop swpop" id="swPop" hidden role="menu" aria-label="Your videos"></div>
     </div>
     <div class="r">
-      <button class="btn sec" id="openBtn">Open video…</button>
+      <button class="btn open" id="openBtn"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.75 4.25a1 1 0 0 1 1-1h3.1l1.4 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Open video</button>
       <button class="btn sec skill" id="skillBtn" aria-haspopup="dialog" aria-expanded="false" title="Skill Claude uses for these notes">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 9.6 6l4.9.2-3.8 3 1.3 4.8L8 11.3 4 14l1.3-4.8-3.8-3L6.4 6z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         <span id="skillLabel">Attach skill</span>
@@ -433,7 +437,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <div class="pop" id="skillPop" hidden role="dialog" aria-label="Skill for these notes">
         <div><h3>Skill for these notes</h3><p>Optional. Claude loads it before it applies your notes.</p></div>
         <div class="lbl" id="skillPickLbl" hidden>A skill file</div>
-        <div class="row" id="skillPickRow" hidden><button class="btn pick" id="skillPick">Choose skill file…</button></div>
+        <div class="row" id="skillPickRow" hidden><button class="btn pick" id="skillPick">Choose skill file</button></div>
         <div class="file" id="skillFile" hidden></div>
         <div class="lbl">Or a skill Claude already has, by name</div>
         <input id="skillName" type="text" placeholder="e.g. video-review, then Return to attach" autocomplete="off" spellcheck="false">
@@ -463,7 +467,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
       <div class="glyph"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M6.8 6.2v3.6L10 8z" fill="currentColor"/></svg></div>
       <h1 id="emptyTitle">Starting…</h1>
       <p id="emptyText"></p>
-      <div class="row"><button class="btn pri" id="emptyOpen" hidden>Open video…</button><button class="btn pri" id="emptyAccess" hidden>Turn on file access</button><button class="btn sec" id="openStop" hidden>Cancel</button></div>
+      <div class="row"><button class="btn pri" id="emptyOpen" hidden>Open video</button><button class="btn pri" id="emptyAccess" hidden>Turn on file access</button><button class="btn sec" id="openStop" hidden>Cancel</button></div>
       <ol class="start" id="startList" aria-label="Getting started"></ol>
     </div>
     <div class="banner" id="banner" hidden><span id="bannerText"></span><button class="btn" id="bannerBtn" hidden></button></div>
@@ -605,7 +609,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
 <div class="scrim" id="keys" hidden>
   <div class="sheet small" role="dialog" aria-labelledby="keysTitle">
     <div><h2 id="keysTitle">Keyboard shortcuts</h2><dl class="keys" id="keysList"></dl></div>
-    <div class="sf"><span class="ver mono">Build @@BUILD@@</span><button class="btn" id="bugBtn" hidden>Report a bug…</button><button class="btn pri" id="keysClose">Done</button></div>
+    <div class="sf"><span class="ver mono">Build @@BUILD@@</span><button class="btn" id="bugBtn" hidden>Report a bug</button><button class="btn pri" id="keysClose">Done</button></div>
   </div>
 </div>
 
@@ -1250,7 +1254,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (o && o.btn && !e.target.closest(`#${o.el}, #${o.btn}`)) overlay(null);
   });
 
-  // A file dropped on the window, or picked in the browser's own file chooser (Open video… asked first, if it had to).
+  // A file dropped on the window, or picked in the browser's own file chooser (Open video asked first, if it had to).
   function openPicked(file, viaPicker) {
     if (!file) return;
     if (!file.type.startsWith("video/") && !/\.(mp4|m4v|mov|webm)$/i.test(file.name)) { toast("That isn't a video file."); return; }
@@ -1390,7 +1394,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
         // Sending first is offered only while Send itself is on, in Send's own words; with a note half written, only once
         // it is added (Send would add it too, and the body says it would be lost).
         send: left && st.enabled && !hasDraft() ? st.first : null,
-        ok: opts.newVersion ? "Open new version" : name ? "Open video" : "Choose video…",
+        ok: opts.newVersion ? "Open new version" : name ? "Open video" : "Choose video",
         focus: $("cfOk"),
       };
     };
@@ -1672,7 +1676,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (!r) return;
     $("readyBtn").onclick = () => openReady(r);
     // Dismissed, the entry goes (the file stays where it is), and the next one waiting shows. A toast says how to get it back.
-    $("readyX").onclick = () => { roundEvent(r.id, { type: "drop" }); toast(`${r.answer.name} dismissed. Open it any time with Open video…`, 5000); };
+    $("readyX").onclick = () => { roundEvent(r.id, { type: "drop" }); toast(`${r.answer.name} dismissed. Open it any time with Open video.`, 5000); };
     const sig = r.answer.of + "|" + r.answer.name + "|" + r.answer.version + "|" + all.length;
     if (sig === readySig) return;
     readySig = sig;
@@ -1742,7 +1746,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     if (n) selectNote(n, p.sel.startsWith("p:")); else if (Number.isFinite(p.t)) seek(p.t);
   }
   const needsYou = () => [...waitingRounds(), ...awayRounds().filter((r) => r.phase === "blocked")];
-  // A video dropped on the window has no path to open it again from: Open video… lets you choose it.
+  // A video dropped on the window has no path to open it again from: Open video lets you choose it.
   const openRound = (r) => (r.path ? askOpen(r.name, () => openVideo({ path: r.path, name: r.name, by: "person" })) : $("openBtn").click());
   function nextNeedsYou() {
     const r = waitingRounds()[0];
@@ -1761,7 +1765,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
   // Each dot colour means one thing, and the row's words say it too: green a new version, orange Claude's question,
   // blue Claude working, a blue ring sent and not picked up yet, a violet ring notes not sent, grey the video on screen.
   // A video dropped on the window has no path to open it again from: its row says so, and opens the file chooser.
-  const DROPPED = "Choose it with Open video… to continue";
+  const DROPPED = "Choose it with Open video to continue";
   const COPIED = "Copied for Claude, not pasted yet";
   async function switchRows() {
     const rows = [], pending = loadMap("fn:pending");
@@ -1817,7 +1821,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     }
     pop.append(list, el("div", "vsep"));
     const foot = el("div", "vfoot");
-    const open = el("button", "btn"); open.append("Open video… ", el("kbd", null, "⌘O")); open.dataset.key = "open"; open.onclick = () => { overlay(null); $("openBtn").click(); };
+    const open = el("button", "btn"); open.append("Open video ", el("kbd", null, "⌘O")); open.dataset.key = "open"; open.onclick = () => { overlay(null); $("openBtn").click(); };
     const next = el("button", "btn"); next.append("Next that needs you ", el("kbd", null, "⌘]")); next.dataset.key = "next"; next.onclick = () => { overlay(null); nextNeedsYou(); };
     // Next that needs you only when something does.
     foot.append(open); if (needsYou().length) foot.append(next); pop.appendChild(foot);
@@ -3001,7 +3005,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     // The skill menu offers the setup only while it needs something; once it's done, Help → Set Up Claude Code… still opens it.
     $("guideRow").hidden = ready;
     $("guideText").textContent = st.bad ? "Claude Code's settings file is damaged" : S.setup.state === "new" ? "Claude Code setup: one more permission" : "Claude Code setup (optional)";
-    $("setupBtn").textContent = st.bad ? "Details…" : S.setup.state === "new" ? "Review…" : "Set up…";
+    $("setupBtn").textContent = st.bad ? "Details" : S.setup.state === "new" ? "Review" : "Set up";
     // A file Spotframe can't add to leaves nothing to allow: the sheet only says so, with one button to close it.
     if (st.bad) console.warn(`${SETTINGS_PATH} ${st.bad}`);
     $("setupMain").hidden = !!st.bad; $("setupBad").hidden = !st.bad;
@@ -3076,10 +3080,10 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     else if (now !== "ready" || !setup || setup.state === "ready" || setupSkipped()) {}
     else if (setup.state === "new") rows.push(["now", "Allow one more thing for Claude Code",
       "New in this update: " + PERMS.filter(([, rules]) => rules.some((r) => setup.missing.includes(r))).map((x) => x[2]).join(", ") + ".",
-      [["Not now", "", skipSetup], ["Review…", "sec", openSetup]], ""]);
+      [["Not now", "", skipSetup], ["Review", "sec", openSetup]], ""]);
     else if (setup.state === "bad") rows.push(["now", "Claude Code's settings file is damaged", "Spotframe can't add its permissions, so Claude Code will ask you each time instead. To fix it, ask Claude Code to repair its settings file.", [["OK", "", skipSetup]], "!"]);
-    else rows.push(["now", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Not now", "", skipSetup], ["Set up…", "sec", openSetup]], ""]);
-    if (rows.length) rows.push(now === "ready" ? ["now", "Open a video", "Or drop one on the window.", [["Open video…", "pri", pick]]] : ["later", "Open a video"]);
+    else rows.push(["now", "Let Claude Code pick up your reviews", "Optional. Saves approving each file.", [["Not now", "", skipSetup], ["Set up", "sec", openSetup]], ""]);
+    if (rows.length) rows.push(now === "ready" ? ["now", "Open a video", "Or drop one on the window.", [["Open video", "pri", pick]]] : ["later", "Open a video"]);
     const opening = !S.video && !!openingText;
     card.classList.toggle("opening", opening);
     card.classList.toggle("steps0", rows.length > 0);
@@ -3208,7 +3212,7 @@ html.installed .top { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); 
     [["Space", "K"], "Play / pause"], [["N"], "Add a note"], ["Drag", "Box an area on the paused picture"],
     [["Return"], "Save the note"], [["⇧", "Return"], "New line in a note"], [["Esc"], "Cancel the note, or close a dialog"],
     [[",", "."], "Step one frame"], [["←", "→"], "Jump 1s"], [["⇧", "←", "→"], "Jump 5s"], [["C"], "Compare last render"],
-    [["⌘", "Return"], "Send, from the message box"], [["⌘", "O"], "Open video…"], [["⌘", "P"], "Switch video"],
+    [["⌘", "Return"], "Send, from the message box"], [["⌘", "O"], "Open video"], [["⌘", "P"], "Switch video"],
     [["⌘", "]"], "Next that needs you"], [["⌘", "B"], "Show / hide notes"],
   ];
   for (const [keys, what] of KEYS) {

@@ -77,13 +77,13 @@ The second build embeds your artifact's link into Spotframe's built-in Claude gu
 
 1. Open your new artifact link in the **Claude desktop app** and click **Install as app**. Spotframe will appear in **Applications** and **Spotlight**.
 2. On Spotframe's start screen, click **Turn on** beside **Turn on file access**, then **Allow**, so it can open Claude's renders and save notes to `~/.spotframe/`. (The menu bar has the same switch: **Spotframe → Permissions → Full access**.)
-3. The start screen then offers **Let Claude Code pick up your reviews**: click **Set up…**, then **Allow**. It installs the Spotframe guide and its helper in `~/.claude/skills/spotframe/`, and adds three rules to `~/.claude/settings.json` so Claude Code reads and writes Spotframe's review files without asking: `Read(~/.spotframe/**)`, `Edit(~/.spotframe/**)` and `Bash(sh ~/.claude/skills/spotframe/spotframe.sh *)`. Your other settings stay as they are. After that, a new Spotframe version that changes the guide or helper updates them itself; it asks again only if it needs a new rule.
+3. The start screen then offers **Let Claude Code pick up your reviews**: click **Set up**, then **Allow**. It installs the Spotframe guide and its helper in `~/.claude/skills/spotframe/`, and adds three rules to `~/.claude/settings.json` so Claude Code reads and writes Spotframe's review files without asking: `Read(~/.spotframe/**)`, `Edit(~/.spotframe/**)` and `Bash(sh ~/.claude/skills/spotframe/spotframe.sh *)`. Your other settings stay as they are. After that, a new Spotframe version that changes the guide or helper updates them itself; it asks again only if it needs a new rule.
 4. Claude still asks before it changes your project or renders a new version. For hands-off reviews, run the Claude Code session you send reviews to in **Auto** mode.
 
 ## Using Spotframe
 
 - **A video Claude rendered:** ask Claude to *"show it in Spotframe"*.
-- **Any local video:** click **Open video…** or drop a file on the window.
+- **Any local video:** click **Open video** or drop a file on the window.
 - **Where Send goes:** to the Claude Code session Spotframe is attached to: the one that published it, or any session you attach with `/artifacts` or by pasting your Spotframe link. Click the line above the Send button to see which. With no session attached, Send becomes **Copy for Claude**: paste what it copies into any Claude Code chat.
 
 ## Keyboard shortcuts
@@ -99,7 +99,7 @@ The second build embeds your artifact's link into Spotframe's built-in Claude gu
 | <kbd>⇧</kbd> <kbd>←</kbd> / <kbd>⇧</kbd> <kbd>→</kbd> | Jump back / forward 5 seconds |
 | <kbd>C</kbd> | Compare with the last render |
 | <kbd>⌘</kbd> <kbd>Return</kbd> | Send, from the message box |
-| <kbd>⌘</kbd> <kbd>O</kbd> | Open video… |
+| <kbd>⌘</kbd> <kbd>O</kbd> | Open video |
 | <kbd>⌘</kbd> <kbd>P</kbd> | Switch video |
 | <kbd>⌘</kbd> <kbd>]</kbd> | Next video that needs you |
 | <kbd>⌘</kbd> <kbd>B</kbd> | Show / hide the notes sidebar |

@@ -87,11 +87,11 @@ await run("A", "never set up → set up", async () => {
   const s = await start({ access: "granted" }, { setUp: false });
   const { page } = s;
   await until(async () => (await stepsOf(page)).length === 2);
-  await A(page, "access-on-claude-never-set-up", "File access on, Claude Code never set up: the optional setup row, unnumbered, with Not now / Set up…, then step 1 Open a video, the one filled button.", "opening the app with access granted and no Spotframe rules or guide in ~/.claude.");
+  await A(page, "access-on-claude-never-set-up", "File access on, Claude Code never set up: the optional setup row, unnumbered, with Not now / Set up, then step 1 Open a video, the one filled button.", "opening the app with access granted and no Spotframe rules or guide in ~/.claude.");
   await small(page, () => shot("K", page, "small-access-on-claude-never-set-up", "File access on, Claude Code never set up, in the smallest window.", "resizing to 960×600."));
-  await page.click('#startList button:has-text("Set up…")');
+  await page.click('#startList button:has-text("Set up")');
   await until(() => visible(page, "#setup"));
-  await B(page, "setup-sheet", "The setup sheet as first opened.", "pressing Set up… on the start screen.");
+  await B(page, "setup-sheet", "The setup sheet as first opened.", "pressing Set up on the start screen.");
   await page.click("#scriptMore");
   await page.click("#guideMore");
   await sleep(150);
@@ -133,11 +133,11 @@ await run("A", "one new permission", async () => {
   setUpHome(home, RULES.slice(0, 2));
   const s2 = await start({ access: "granted" }, { home, setUp: false });
   await until(async () => (await stepsOf(s2.page)).length === 2);
-  await A(s2.page, "one-new-permission", "An update that needs one permission the earlier setup didn't have: an optional row with Review…, then Open video….", "opening the app in a home whose Claude Code settings have two of the three Spotframe rules.");
+  await A(s2.page, "one-new-permission", "An update that needs one permission the earlier setup didn't have: an optional row with Review, then Open video.", "opening the app in a home whose Claude Code settings have two of the three Spotframe rules.");
   await small(s2.page, () => shot("K", s2.page, "small-one-new-permission", "One new permission, in the smallest window.", "resizing to 960×600."));
-  await s2.page.click('#startList button:has-text("Review…")');
+  await s2.page.click('#startList button:has-text("Review")');
   await until(() => visible(s2.page, "#setup"));
-  await B(s2.page, "setup-sheet-one-new", "The setup sheet when one permission is new: that card is outlined and tagged New.", "pressing Review… on the start screen.");
+  await B(s2.page, "setup-sheet-one-new", "The setup sheet when one permission is new: that card is outlined and tagged New.", "pressing Review on the start screen.");
   await done(s2, "one new permission");
 });
 
@@ -161,7 +161,7 @@ await run("A", "setup can't write", async () => {
   fs.writeFileSync(path.join(home, ".claude/skills"), "a file where the skills folder should be");
   const s = await start({ access: "granted" }, { home, setUp: false });
   await until(async () => (await stepsOf(s.page)).length === 2);
-  await s.page.click('#startList button:has-text("Set up…")');
+  await s.page.click('#startList button:has-text("Set up")');
   await until(() => visible(s.page, "#setup"));
   await s.page.click("#setupWrite");
   await until(async () => (await text(s.page, "#setupState")).startsWith("Couldn't"), 3000);
@@ -210,7 +210,7 @@ await run("C", "notes", async () => {
   const s = await start(); const { page, home } = s;
   const V = filmAs(home, "harbor-launch.mp4", film("harbor-v1"));
   await openVideo(page, V); await settle(page);
-  await C(page, "video-open-no-notes", "A video just opened, no notes: the note field under the picture, the empty notes panel, Send off.", "Open video… and choosing harbor-launch.mp4.");
+  await C(page, "video-open-no-notes", "A video just opened, no notes: the note field under the picture, the empty notes panel, Send off.", "Open video and choosing harbor-launch.mp4.");
   await seekTo(page, 1.5);
   await page.focus("#stage"); await page.keyboard.press("n"); await sleep(250);
   await C(page, "add-note-mode", "After pressing N: the picture dims and the note field says how to aim.", "pressing N on the paused video.");
@@ -371,7 +371,7 @@ await run("D", "skill menu", async () => {
   await waitToast(page, /will use/);
   await hideToast(page);
   await page.click("#skillBtn"); await sleep(300);
-  await D(page, "skill-menu-file-attached", "A skill file attached: the button names its folder and the menu shows the full path.", "Choose skill file… and picking a SKILL.md in the Finder dialog.");
+  await D(page, "skill-menu-file-attached", "A skill file attached: the button names its folder and the menu shows the full path.", "Choose skill file and picking a SKILL.md in the Finder dialog.");
   await page.fill("#skillName", "motion-graphics-house-style-2026-final"); await page.keyboard.press("Enter");
   await sleep(300); await hideToast(page); await settle(page);
   await D(page, "skill-long-name", "A skill with a long name: the button cuts it off.", "typing a long name and pressing Return.");
@@ -613,7 +613,7 @@ await run("F", "ready bar", async () => {
   await F4(page, "two-new-versions-ready", "Two new versions waiting: the bar names the latest and adds “· 1 more”, which opens the switcher, with Open and × (Dismiss).", "Claude opening lantern-teaser-v2.mp4 as well.");
   await small(page, async () => { await settle(page); await F4(page, "small-two-new-versions-ready", "The same bar in the smallest window.", "resizing to 960×600."); });
   await page.click("#readyX"); await waitToast(page, /dismissed/); await settle(page, { toast: false });
-  await F4(page, "ready-bar-after-dismiss", "After × on the bar: that version is no longer offered (its file stays), the one waiting before it shows, and a toast says “lantern-teaser-v2.mp4 dismissed. Open it any time with Open video…”.", "pressing × on the bar.");
+  await F4(page, "ready-bar-after-dismiss", "After × on the bar: that version is no longer offered (its file stays), the one waiting before it shows, and a toast says “lantern-teaser-v2.mp4 dismissed. Open it any time with Open video.”.", "pressing × on the bar.");
   await done(s, "ready bar");
 });
 
@@ -679,7 +679,7 @@ await run("H", "dialogs", async () => {
   await page.click("#cfCancel");
   await seekTo(page, 2.2); await page.click("#cText"); await page.keyboard.insertText("The gull crosses the");
   await page.click("#openBtn"); await until(() => visible(page, "#confirm"));
-  await H(page, "open-another-half-typed", "Open video… while a note is half typed: asked before the file chooser opens.", "pressing Open video… with text in the note field.");
+  await H(page, "open-another-half-typed", "Open video while a note is half typed: asked before the file chooser opens.", "pressing Open video with text in the note field.");
   await page.click("#cfCancel"); await page.click("#cText"); await page.keyboard.press("Escape");
   const mk = (id, days, copy) => {
     const dir = path.join(home, ".spotframe/reviews", id);
@@ -694,7 +694,7 @@ await run("H", "dialogs", async () => {
   await H(page, "clear-old-reviews", "File → Clear Old Reviews… with two reviews older than 30 days.", "choosing it with two old review folders on disk.");
   await page.click("#cfCancel");
   await clickMenu(page, ["Help", "Keyboard Shortcuts"]); await until(() => visible(page, "#keys"));
-  await shot("I", page, "keyboard-shortcuts", "The Keyboard Shortcuts sheet, with the build number and Report a bug….", "choosing Help → Keyboard Shortcuts.");
+  await shot("I", page, "keyboard-shortcuts", "The Keyboard Shortcuts sheet, with the build number and Report a bug.", "choosing Help → Keyboard Shortcuts.");
   await done(s, "dialogs");
 });
 
@@ -716,8 +716,8 @@ await run("I", "errors", async () => {
   await I(page, "a-folder", "Claude asks to open a folder.", "Claude running the helper with a folder's path.");
   await hideToast(page);
   const odd = path.join(home, "Movies/talk.mov"); fs.writeFileSync(odd, Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from("ftypqt  "), Buffer.alloc(4084, 7)]));
-  await page.evaluate((f) => { window.__sf.nextPick = f; }, odd); await page.click((await visible(page, "#openBtn")) ? "#openBtn" : '#empty button:visible:has-text("Open video…")'); await waitAlert(page, /ffmpeg/);
-  await I(page, "unplayable-no-ffmpeg", "A video the app can't play, on a Mac without ffmpeg.", "choosing a file Chromium can't decode in Open video…, with no ffmpeg found.");
+  await page.evaluate((f) => { window.__sf.nextPick = f; }, odd); await page.click((await visible(page, "#openBtn")) ? "#openBtn" : '#empty button:visible:has-text("Open video")'); await waitAlert(page, /ffmpeg/);
+  await I(page, "unplayable-no-ffmpeg", "A video the app can't play, on a Mac without ffmpeg.", "choosing a file Chromium can't decode in Open video, with no ffmpeg found.");
   await hideToast(page);
   const junk = path.join(home, "Movies/export-failed.mp4"); fs.writeFileSync(junk, "not a video at all".repeat(100));
   writeOpen(sf, junk, null); await waitAlert(page, /empty or damaged/);
@@ -743,7 +743,7 @@ await run("I", "errors", async () => {
   await openVideo(page, V); await settle(page);
   await page.click("#swBtn"); await until(() => visible(page, "#swPop"));
   await until(async () => (await text(page, "#swPop")).includes("dropped-clip.mp4"), 3000);
-  await I(page, "dropped-video-cant-reopen", "A sent review of a video that was dropped on the window: its switcher row says to choose it with Open video…, and picking the row opens the file chooser.", "dropping a video, sending a note on it, opening another video, then opening the switcher.");
+  await I(page, "dropped-video-cant-reopen", "A sent review of a video that was dropped on the window: its switcher row says to choose it with Open video, and picking the row opens the file chooser.", "dropping a video, sending a note on it, opening another video, then opening the switcher.");
   await done(s, "errors");
   // The review copy, held for a few seconds so its toast can be seen.
   const s2 = await start({ access: "granted", ffmpeg: "/opt/homebrew/bin/ffmpeg", copySource: film("harbor-v1") }, { extraInit: `(() => { const u = window.claude.use; window.claude.use = async (n) => { const c = await u(n); if (n === "desktop" && c.childProcess && !c.childProcess.__slow) { const sp = c.childProcess.spawn; c.childProcess.spawn = (...a) => { const p = sp(...a), on = p.on; p.on = (e, f) => on(e, (...x) => setTimeout(() => f(...x), 6000)); return p; }; c.childProcess.__slow = true; } return c; }; })();` });
