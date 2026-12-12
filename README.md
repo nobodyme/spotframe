@@ -22,9 +22,13 @@
 
 ---
 
-Iterating on a video with an AI assistant usually means pasting screenshots, guessing timestamps and typing *"no, the callout slightly to the left."* Spotframe replaces that with a native review deck: you mark the frame, and Claude gets a precise visual brief. You can directly open a video from mac, or ask claude to open a generated video via Spotframe.
+> [!WARNING]
+> Spotframe is in early development and is not yet stable. Expect rough edges and breaking changes.
 
-Spotframe is a [Claude artifact](https://claude.ai) that you install as a Mac app from the Claude desktop app, so it talks directly to your Claude Code sessions. There's no separate server or account.
+Iterating on a video with an AI assistant usually means pasting screenshots, guessing timestamps and typing *"no, the callout slightly to the left."*
+
+Spotframe replaces that with a native review deck: you mark the frame, and Claude gets a precise visual brief. It is a [Claude artifact](https://claude.ai) that you can install as a Mac app from the Claude Desktop, so, you can directly open a video from mac, or ask claude to open a generated video via Spotframe. There's no separate server or account required.
+
 
 ## How it works
 
