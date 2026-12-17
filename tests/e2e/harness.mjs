@@ -25,7 +25,11 @@ export async function serve() {
   return { server, url: `http://127.0.0.1:${server.address().port}/` };
 }
 
-export const makeHome = () => fs.mkdtempSync(path.join(os.tmpdir(), "spotframe-e2e-"));
+// A throwaway home folder for one test session. They are removed when the run ends: a full run makes dozens, with
+// frame pictures and review copies in them, and left behind they add up to gigabytes in the system's temp folder.
+const homes = [];
+export const makeHome = () => { const home = fs.mkdtempSync(path.join(os.tmpdir(), "spotframe-e2e-")); homes.push(home); return home; };
+process.on("exit", () => { for (const home of homes) try { fs.rmSync(home, { recursive: true, force: true }); } catch {} });
 
 function bridge(home) {
   const real = (p) => (p.startsWith("~/") ? path.join(home, p.slice(2)) : p.startsWith("/") ? p : path.join(home, p));

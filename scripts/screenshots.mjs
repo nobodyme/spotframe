@@ -3,14 +3,16 @@
 // Renders a short, made-up title-card clip in two versions (the second with two of the
 // notes fixed), then drives the built app with the end-to-end test's stand-in runtime,
 // playing Claude's part through the files it would write: a review of the first version,
-// Send, Claude's progress, the new version and the Last render checks. Saves the round as
+// Send, Claude's progress, the new version, the Last render checks and the Send that takes
+// what is still wrong back, which starts round two. Saves the round as
 // build/workflow.gif and .mp4 (uploaded to GitHub, not kept in the repo) and the app icon,
 // exactly as the app draws it, to docs/screenshots/icon.png.
 import { chromium } from "playwright";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, BUILD, serve, openSession, sleep, until } from "../tests/e2e/harness.mjs";
+import { ROOT, BUILD, serve, openSession, makeHome, sleep, until } from "../tests/e2e/harness.mjs";
+import { setUpHome, openVideo, seekTo, writeProgress, reviewIdFor } from "../tests/ux/lib.mjs";
 
 const OUT = path.join(ROOT, "docs/screenshots");
 const WORK = path.join(BUILD, "shots");
@@ -72,10 +74,20 @@ const v2 = await renderClip("v2", path.join(WORK, "launch-card-v2.mp4"));
 
 /* ---------- the app ---------- */
 const { server, url } = await serve();
-const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 const text = (page, sel) => page.textContent(sel).then((t) => (t || "").trim()).catch(() => "");
 try {
-  const { page, home, errors } = await openSession(browser, url, { access: "granted" }, { scale: 2 });
+  // A home where Claude Code is already set up, so nothing but the video asks for attention.
+  const home = setUpHome(makeHome());
+  const sf = path.join(home, ".spotframe");
+  const movies = path.join(home, "Movies");
+  fs.mkdirSync(movies, { recursive: true });
+  const V1 = path.join(movies, "lumen-launch.mp4"), V2 = path.join(movies, "lumen-launch-v2.mp4");
+  fs.copyFileSync(v1, V1); fs.copyFileSync(v2, V2);
+  // The attached session handed this video to a session of its own; the line over Send names it.
+  fs.mkdirSync(sf, { recursive: true });
+  fs.writeFileSync(path.join(sf, "threads.json"), JSON.stringify({ [V1]: { name: "Lumen launch", session: "local_1" } }));
+
+  const { page, errors } = await openSession(browser, url, { access: "granted" }, { home, scale: 2 });
   await until(() => page.evaluate(() => document.title === "Spotframe"));
 
   // The icon, as the app hands it to the Dock.
@@ -83,9 +95,10 @@ try {
   if (!icon) throw new Error("the app never set its Dock icon");
   fs.writeFileSync(path.join(OUT, "icon.png"), Buffer.from(icon.split(",")[1], "base64"));
 
-  await page.evaluate((f) => { window.__sf.nextPick = f; }, v1);
-  await page.click("#openBtn");
-  await until(() => page.evaluate(() => document.getElementById("v").readyState >= 2 && !document.getElementById("frame").hidden), 8000);
+  if (!(await openVideo(page, V1))) throw new Error("the first version never opened");
+  // The line over Send names the video's session once the app next checks where Send goes (it does on focus).
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
+  if (!(await until(async () => (await text(page, "#routeLabel")) === "Sends to Lumen launch"))) throw new Error("the line over Send never named the session");
 
   // A pointer the recording can see (headless Chromium draws none).
   await page.evaluate(() => {
@@ -114,88 +127,120 @@ try {
       }
     })();
   };
+  const marks = [];
+  const mark = (what) => { marks.push({ what, at: Date.now() / 1000 }); };
 
-  let pos = [680, 430];
-  await page.mouse.move(...pos);
-  async function glide(x, y, steps = 18) { await page.mouse.move(x, y, { steps }); pos = [x, y]; }
+  await page.mouse.move(680, 430);
+  const glide = (x, y, steps = 18) => page.mouse.move(x, y, { steps });
+  // Everything it clicks is on screen already. Scrolling it into view anyway makes headless Chromium repaint
+  // the notes panel, and the recording catches it half drawn.
   async function clickOn(locator) {
-    await locator.scrollIntoViewIfNeeded();
     const b = await locator.boundingBox();
-    await glide(b.x + b.width / 2, b.y + b.height / 2);
-    await sleep(150);
+    await glide(b.x + b.width / 2, b.y + b.height / 2, 10);
+    await sleep(100);
     await page.mouse.down(); await page.mouse.up();
   }
-  const type = (s) => page.keyboard.type(s, { delay: 22 });
-  const seek = async (t) => { await page.evaluate((x) => { document.getElementById("v").currentTime = x; }, t); await sleep(250); };
+  const type = (s) => page.keyboard.type(s, { delay: 10 });
   const frac = (r) => [[r.x / W, r.y / H], [(r.x + r.w) / W, (r.y + r.h) / H]];
-  async function boxNote(rect, note) {
-    await page.focus("#stage");
-    await page.keyboard.press("n");
+  // Drag a box on the paused frame and write what should change there.
+  async function boxNote(t, rect, note) {
+    await seekTo(page, t);
     const b = await page.locator("#ov").boundingBox();
     const [[x1, y1], [x2, y2]] = frac(rect);
-    await glide(b.x + b.width * x1, b.y + b.height * y1);
-    await sleep(200);
+    await glide(b.x + b.width * x1, b.y + b.height * y1, 12);
+    await sleep(150);
     await page.mouse.down();
-    await glide(b.x + b.width * x2, b.y + b.height * y2, 24);
+    await glide(b.x + b.width * x2, b.y + b.height * y2, 14);
     await page.mouse.up();
-    await sleep(300);
+    await sleep(250);
     await type(note);
-    await sleep(300);
+    await sleep(250);
     await page.keyboard.press("Enter");
-    await sleep(700);
+    await sleep(600);
   }
-  const progress = (step, detail) => fs.writeFileSync(path.join(home, ".spotframe/reviews", rid, "progress.json"), JSON.stringify({ step, detail, at: new Date().toISOString() }));
-  let rid;
+  // Claude reports a step. The app reads reports once a second: wait until this one shows, then write the next
+  // a moment later, so it shows on the following read and every step stays up for a full second.
+  async function report(id, step, detail) {
+    writeProgress(sf, id, step, detail);
+    const expect = step === "ready" ? "Claude says it's done" : detail;
+    if (!(await until(async () => (await text(page, "#steps")).includes(expect), 3000, 50))) throw new Error("the progress never showed " + expect);
+    mark("progress " + step + ": " + detail);
+    await sleep(300);
+  }
+  const id1 = reviewIdFor(V1), id2 = reviewIdFor(V2);
 
-  await seek(0.2);
+  await seekTo(page, 0.2);
   record();
-  await sleep(600);
-  // Watch it, pause on the card, box two spots, then a note on the whole frame.
+  mark("video open");
+  await sleep(400);
+  // Watch it, pause on the card, box two spots, then a note on the whole frame and a message.
   await page.evaluate(() => document.getElementById("v").play());
-  await sleep(1800);
+  mark("plays");
+  await sleep(1500);
   await page.evaluate(() => document.getElementById("v").pause());
-  await seek(2);
-  await boxNote({ x: 3, y: 3, w: 190, h: 50 }, "Logo sits right on the edge. Give it the same margin as the title.");
-  await boxNote({ x: CTA.x - 10, y: CTA.y - 10, w: CTA.w + 20, h: CTA.h + 20 }, "The date is hard to read. White text on the violet.");
-  await seek(3.6);
+  mark("paused");
+  await sleep(400);
+  mark("first box");
+  await boxNote(2, { x: 3, y: 3, w: 190, h: 50 }, "Logo sits on the edge. Give it the title's margin.");
+  mark("second box");
+  await boxNote(2, { x: CTA.x - 10, y: CTA.y - 10, w: CTA.w + 20, h: CTA.h + 20 }, "The date is hard to read. Make it white.");
+  await seekTo(page, 3.6);
+  mark("whole-frame note");
   await clickOn(page.locator("#cText"));
   await type("Hold this card a second longer before the cut.");
   await page.keyboard.press("Enter");
-  await until(async () => (await page.locator("#noteList > li").count()) === 3);
+  if (!(await until(async () => (await page.locator("#noteList > li").count()) === 3))) throw new Error("the three notes never saved");
   await sleep(500);
+  mark("message");
   await clickOn(page.locator("#msgText"));
-  await type("Launch cut for Tuesday. Keep the pacing, fix the polish.");
+  await type("Launch cut for Tuesday. Keep the pacing.");
   await sleep(400);
-  await page.locator("#noteList > li").nth(1).locator("p").click();
-  await sleep(500);
+  await page.focus("#stage"); await page.keyboard.press("Escape");
+  mark("send label: " + (await text(page, "#sendBtn")) + " / " + (await text(page, "#routeLabel")));
+  await sleep(800);
 
-  // Send. Claude reports its progress, then sends the new version back.
+  // Out of the way of what Claude reports.
+  const rest = () => glide(1180, 540, 14);
+
+  // Send. Claude reports its progress, then opens the new version.
   await clickOn(page.locator("#sendBtn"));
-  await until(() => page.evaluate(() => window.__sf.comments.length === 1));
-  [rid] = fs.readdirSync(path.join(home, ".spotframe/reviews"));
-  await sleep(900);
-  progress("received", "Read 3 notes"); await sleep(1100);
-  progress("working", "Note 1 of 3: the logo margin"); await sleep(1100);
-  progress("working", "Note 2 of 3: the date's colour"); await sleep(1100);
-  progress("rendering", "launch-card-v2.mp4"); await sleep(1300);
-  progress("ready", "New version sent");
-  fs.writeFileSync(path.join(home, ".spotframe/open.json"), JSON.stringify({ path: v2, previous: rid }));
-  if (await until(() => visible(page, "#confirm"), 4000)) { await sleep(900); await clickOn(page.locator("#cfOk")); }
-  await until(async () => (await page.locator("#prevList > li").count()) === 3, 6000);
-  await sleep(900);
+  if (!(await until(() => page.evaluate(() => window.__sf.comments.length === 1)))) throw new Error("Send never posted");
+  mark("sent");
+  await rest();
+  await sleep(500);
+  await report(id1, "received", "Read 3 notes and your message");
+  await report(id1, "working", "Note 1 of 3: the logo margin");
+  await report(id1, "working", "Note 2 of 3: the date's colour");
+  await report(id1, "working", "Note 3 of 3: holding the card longer");
+  await report(id1, "rendering", "lumen-launch-v2.mp4");
+  await report(id1, "ready", "lumen-launch-v2.mp4");
+  fs.writeFileSync(path.join(sf, "open.json"), JSON.stringify({ path: V2, previous: id1 }));
+  if (!(await until(async () => (await page.locator("#prevList > li").count()) === 3, 8000))) throw new Error("the new version never listed the earlier notes");
+  mark("v2 open: " + (await text(page, "#fileLabel")));
+  await sleep(700);
 
-  // Check each earlier note on the new version.
+  // Check each earlier note on the new version, with its frame and spot on screen.
   const prev = (i) => page.locator("#prevList > li").nth(i);
-  await clickOn(prev(0).locator("p")); await sleep(700);
-  await clickOn(prev(0).locator("button.fix")); await sleep(500);
-  await clickOn(prev(1).locator("p")); await sleep(700);
-  await clickOn(prev(1).locator("button.fix")); await sleep(500);
-  await clickOn(prev(2).locator("button.wrong")); await sleep(600);
-  await clickOn(prev(1).locator("p"));
-  await until(async () => !(await visible(page, "#toast")), 5000);
-  await sleep(1500);
-  await sleep(1200);
+  for (const [i, kind] of [[0, "fix"], [1, "fix"], [2, "wrong"]]) {
+    await clickOn(prev(i).locator("p")); mark("select earlier note " + (i + 1)); await sleep(650);
+    await clickOn(prev(i).locator("button." + kind)); mark("marked " + kind); await sleep(450);
+  }
+  await page.focus("#stage"); await page.keyboard.press("Escape");
+  mark("send label: " + (await text(page, "#sendBtn")));
+  await sleep(600);
+
+  // Send what is still wrong back: round two begins.
+  await clickOn(page.locator("#sendBtn"));
+  if (!(await until(() => page.evaluate(() => window.__sf.comments.length === 2)))) throw new Error("the second Send never posted");
+  mark("sent again");
+  await rest();
+  await sleep(500);
+  await report(id2, "received", "Read 1 note");
+  await sleep(300);
   recording = false; await recorder;
+  const t0 = frames[0].at;
+  for (const m of marks) console.log(`  ${(m.at - t0).toFixed(1).padStart(5)} s  ${m.what}`);
+  console.log(`  ${(frames.at(-1).at - t0).toFixed(1).padStart(5)} s  end`);
 
   // Frames to an HD video, then to a GIF that autoplays in the README: as wide as fits
   // under GitHub's 10 MB upload limit (1536 or less), one palette, error-diffusion dither so gradients stay
